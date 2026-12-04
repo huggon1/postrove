@@ -59,6 +59,8 @@ npx skills add huggon1/postrove --skill postrove-reading --agent claude-code --c
 
 Use `--agent codex` or `--agent cursor` for those clients. Invoke the skill explicitly to read saved results. For an agent that cannot disable automatic invocation, save `SKILL.md` outside its skill search paths and attach it when needed.
 
+Use the [Postrove Browser skill](skills/postrove-browser/SKILL.md) to open and read pages in Postrove's visible Chrome window with its existing site sign-ins. With Node.js 24 on the same Mac or Windows PC, open the platform from Postrove's Members screen. Install the whole Skill folder in `~/.agents/skills/` to use `$postrove-browser` across Codex projects.
+
 ![Read a saved pixel-game tutorial with its summary, illustration, and original-text switch](assets/screenshots/reading-en.png)
 
 Reading rules define the content to capture. The Agent loads the relevant Skill for the observed page. Other pages use the general web rule, with the Agent identifying the main content and how to read it.

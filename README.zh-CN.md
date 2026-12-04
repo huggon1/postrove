@@ -59,6 +59,8 @@ npx skills add huggon1/postrove --skill postrove-reading --agent claude-code --c
 
 使用 Codex 或 Cursor 时，将参数改为 `--agent codex` 或 `--agent cursor`。需要读取收录结果时，主动调用这个 Skill。如果 Agent 无法关闭自动调用，请将 `SKILL.md` 保存到其 Skill 搜索路径之外，需要时在对话中附上。
 
+用 [Postrove Browser Skill](skills/postrove-browser/SKILL.md) 沿用 Postrove 中已有的网站登录，在可见的 Chrome 窗口中打开和阅读网页。在运行 Postrove 的同一台 Mac 或 Windows 电脑上准备 Node.js 24，并从 Postrove 的成员页面打开平台。将整个 Skill 文件夹安装到 `~/.agents/skills/` 后，即可在不同的 Codex 项目中调用 `$postrove-browser`。
+
 ![阅读页：查看像素小游戏教程的译文、摘要和配图，随时切回原文](assets/screenshots/reading-zh-CN.png)
 
 读取规则明确要采集的内容。Agent 按实际页面加载对应 Skill。其他页面使用通用网页规则，由 Agent 识别正文并选择读取方式。
