@@ -198,6 +198,69 @@ test("verified Bilibili aliases retain part identity", () => {
   );
 });
 
+test("Bilibili share links save recovered speech against the original link and verified part", async () => {
+  const f = fixture();
+  const collect = (url: string, navigations: Map<string, string>) =>
+    recoverCapturedVideo(
+      { url, browserUrl: url, includeReferences: false },
+      f.attemptId,
+      f.readers,
+      f.captures,
+      navigations,
+    );
+  for (const host of ["bili2233.cn", "b23.tv"]) {
+    const url = `https://${host}/example123?share_source=copy_web`;
+    assert.equal(collect(url, new Map()), undefined);
+    assert.equal(
+      collect(url, new Map([[url, f.collection.url.replace("p=2", "p=1")]])),
+      undefined,
+    );
+    const navigations = new Map([[url, f.collection.url]]);
+    const output = collect(url, navigations);
+    assert.ok(output, "Recover the captured transcript for the observed share link");
+    assert.deepEqual(output.materials[0].sourceCaptureIds, [f.id]);
+    const agent = {
+      run: async () => ({
+        output,
+        captureData: f.captures,
+        navigations,
+        sourceDiagnostics: new Map([
+          [url, readingDiagnostic("login_required", "access")],
+        ]),
+      }),
+    } as unknown as BrowserAgent;
+    const [material] = await new PlatformAccess(agent).collect(
+      randomUUID(),
+      url,
+      {
+        method: "generic_api",
+        modelId: "fixture",
+        api: "openai-completions",
+        baseUrl: "http://127.0.0.1:9/v1",
+        credential: "fictional",
+      },
+      new AbortController().signal,
+      false,
+    );
+    assert.equal(material.url, url);
+    assert.equal(material.source?.sourceUrl, url);
+    assert.equal(material.source?.resolvedSourceUrl, f.collection.url);
+    assert.equal(material.source?.platform, "bilibili");
+    assert.equal(material.source?.sourceKey, f.source.sourceKey);
+    assert.deepEqual(material.source?.evidence, f.source.evidence);
+    assert.equal(material.diagnostic, undefined);
+    assert.equal(
+      sourceSchema.safeParse({
+        ...material.source,
+        resolvedSourceUrl: f.collection.url.replace("p=2", "p=1"),
+      }).success,
+      false,
+    );
+  }
+  const other = "https://b23.tv.example.org/example123";
+  assert.equal(collect(other, new Map([[other, f.collection.url]])), undefined);
+});
+
 for (const metadataOnly of [false, true])
   test(`reader outcome owns the recovered diagnostic (${metadataOnly ? "metadata checkpoint" : "complete speech"})`, async () => {
     const f = fixture(metadataOnly);
