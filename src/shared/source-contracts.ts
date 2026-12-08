@@ -142,6 +142,21 @@ export const xhsShortUrlSchema = z
       /^\/(?:[ao]\/)?[A-Za-z0-9_-]{1,120}\/?$/.test(url.pathname)
     );
   }, "请输入小红书短链接");
+export const bilibiliShortUrlSchema = z
+  .string()
+  .max(4096)
+  .url()
+  .refine((value) => {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      ["b23.tv", "bili2233.cn"].includes(url.hostname) &&
+      /^\/[A-Za-z0-9]+\/?$/.test(url.pathname)
+    );
+  });
 export const webUrlSchema = z
   .string()
   .max(4096)
@@ -224,18 +239,17 @@ export const sourceSchema = z
   .superRefine((source, ctx) => {
     const evidenceUrl = source.resolvedSourceUrl ?? source.sourceUrl;
     const video = videoIdentity(evidenceUrl);
-    if (
-      source.resolvedSourceUrl &&
-      !(
-        source.platform === "xiaohongshu" &&
-        xhsShortUrlSchema.safeParse(source.sourceUrl).success &&
-        video?.platform === "xiaohongshu"
-      )
-    )
+    const validShareLink =
+      video?.platform === source.platform &&
+      ((source.platform === "bilibili" &&
+        bilibiliShortUrlSchema.safeParse(source.sourceUrl).success) ||
+        (source.platform === "xiaohongshu" &&
+          xhsShortUrlSchema.safeParse(source.sourceUrl).success));
+    if (source.resolvedSourceUrl && !validShareLink)
       ctx.addIssue({
         code: "custom",
         message:
-          "Resolved source requires a Xiaohongshu share link and original note",
+          "Resolved source must match the platform of a supported share link",
       });
     const canonical =
       source.platform === "youtube"

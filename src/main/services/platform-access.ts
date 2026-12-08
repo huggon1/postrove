@@ -14,6 +14,7 @@ import { webUrlSchema } from "../../shared/source-contracts";
 import type { PlatformBrowser } from "./platform-browser";
 import { randomUUID } from "node:crypto";
 import {
+  bilibiliShortUrlSchema,
   sourceSchema,
   imageUrlSchema,
   xPostUrlSchema,
@@ -235,36 +236,41 @@ export class PlatformAccess {
             ...(cachedUrl ? { cachedUrl } : {}),
           });
         }
-        const xhsSource = videoIdentity(finalUrl)?.platform === "xiaohongshu";
+        const resolvedVideo = videoIdentity(finalUrl);
+        const xhsSource = resolvedVideo?.platform === "xiaohongshu";
         const sourceUrl = item.url;
+        const submittedVideo = videoIdentity(sourceUrl);
+        const bilibiliShare =
+          resolvedVideo?.platform === "bilibili" &&
+          bilibiliShortUrlSchema.safeParse(sourceUrl).success;
+        const savedVideo =
+          submittedVideo ?? (xhsSource || bilibiliShare ? resolvedVideo : undefined);
         const readerCoverage = captures.find(
           (capture: BrowserCapture) => capture.readerCoverage,
         )?.readerCoverage;
         material.source = sourceSchema.parse({
           sourceUrl,
-          ...(xhsSource && !videoIdentity(sourceUrl)
+          ...(bilibiliShare || (xhsSource && !submittedVideo)
             ? { resolvedSourceUrl: finalUrl }
             : {}),
-          platform: xhsSource
-            ? "xiaohongshu"
-            : item === main
-              ? platform
-              : sourcePlatform(item.url),
+          platform:
+            xhsSource || bilibiliShare
+              ? resolvedVideo.platform
+              : item === main
+                ? platform
+                : sourcePlatform(item.url),
           title: material.title,
           sourceIdentity: String(item.sourceIdentity ?? material.title).slice(
             0,
             300,
           ),
-          ...((videoIdentity(item.url) ||
-            (xhsSource && videoIdentity(finalUrl))) &&
-          (sourcePlatform(finalUrl) === "bilibili" ||
-            captures.some(
-              (capture: BrowserCapture) =>
-                capture.evidence && "video" in capture.evidence,
+          ...(savedVideo &&
+          (resolvedVideo?.platform === "bilibili" ||
+            captures.some((capture: BrowserCapture) =>
+              capture.evidence && "video" in capture.evidence,
             ))
             ? {
-                sourceKey: (videoIdentity(item.url) || videoIdentity(finalUrl))!
-                  .sourceKey,
+                sourceKey: savedVideo.sourceKey,
               }
             : sourcePlatform(finalUrl) === "youtube" ||
                 sourcePlatform(finalUrl) === "reddit"

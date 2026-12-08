@@ -1,4 +1,5 @@
 import {
+  bilibiliShortUrlSchema,
   sourceSchema,
   webUrlSchema,
   xhsShortUrlSchema,
@@ -64,10 +65,12 @@ export function recoverCapturedVideo(
       navigations.get(collection.browserUrl) ?? collection.browserUrl;
     if (!matches(mainPage)) return false;
     if (videoIdentity(collection.url)) return matches(collection.url);
+    if (!navigations.has(collection.browserUrl)) return false;
+    if (video.platform === "bilibili")
+      return bilibiliShortUrlSchema.safeParse(collection.url).success;
     return (
-      xhsShortUrlSchema.safeParse(collection.url).success &&
-      navigations.has(collection.browserUrl) &&
-      video.platform === "xiaohongshu"
+      video.platform === "xiaohongshu" &&
+      xhsShortUrlSchema.safeParse(collection.url).success
     );
   });
   // Repeated reads can include a metadata checkpoint and a later speech capture.
