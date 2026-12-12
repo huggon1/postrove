@@ -1,6 +1,6 @@
 import { copy, repo, escapeHTML as e } from "./content.js";
 import { brand, icon, folio, topic, reading, manuscript } from "./art.js";
-import { renderDetails } from "./details.js";
+import { renderDemo, renderDetails } from "./details.js";
 import { editionPath } from "./routes.js";
 
 function feature(c, id, primary = false) {
@@ -26,7 +26,7 @@ function tour(c, language) {
     <a class="screen" href="${src("compare")}" target="_blank" rel="noopener" aria-label="${e(c.tabCompare)}">
       <noscript><img src="${src("compare")}" width="2200" height="1520" loading="lazy" alt="${e(c.tabCompare)}"></noscript>${icon("zoom")}
     </a>
-    <p class="caption"><a href="${repo}/releases/latest">${e(c.appCaption)}${icon("arrow")}</a></p>
+    <p class="caption">${e(c.appCaption)} <a href="${repo}/releases/tag/v0.2.5">${language === "en" ? "Release notes" : "版本说明"}${icon("arrow")}</a></p>
   </section>`;
 }
 
@@ -74,6 +74,7 @@ export function renderHomepage(language, { assetPrefix = "./" } = {}) {
             <a id="play-video" href="${film}"><span>${icon("play")}</span>${e(c.watch)}<small>0:32</small></a>
           </div>
           <small class="availability">${e(c.availability)}</small>
+          ${renderDemo(language)}
         </div>
         ${folio(true)}
       </section>

@@ -124,8 +124,18 @@ const legacy = legacyLanguageURL(location.href);
 if (legacy) location.replace(legacy);
 else {
   watchFilm();
-  updateLanguageLink();
-  window.addEventListener("hashchange", updateLanguageLink);
+  const demo = document.querySelector("#source-demo");
+  const syncSection = () => {
+    if (location.hash === "#source-demo") demo.open = true;
+    updateLanguageLink();
+  };
+  syncSection();
+  window.addEventListener("hashchange", syncSection);
+  demo.addEventListener("toggle", () => {
+    if (demo.open === (location.hash === "#source-demo")) return;
+    history.replaceState(history.state, "", demo.open ? "#source-demo" : location.pathname + location.search);
+    updateLanguageLink();
+  });
   examples();
   moveSlips();
 }
