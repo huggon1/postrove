@@ -2,11 +2,11 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "/box.js";
 
-const blue = "#304de8",
-  black = "#191c28",
+const graphite = "#222328",
+  black = "#19191a",
   warm = "#ff733b",
-  paper = "#f8f6ed",
-  white = "#fffef9";
+  paper = "#f8f8f9",
+  white = "#ffffff";
 const pi = Math.PI;
 const mix = (a, b, t) => a + (b - a) * t;
 const unit = (x) => Math.max(0, Math.min(1, x));
@@ -108,7 +108,7 @@ function keycap(parent, color, label) {
   gloss(
     obj,
     sheet(512, 512, (c) => {
-      c.shadowColor = "#26003855";
+      c.shadowColor = "#17171a55";
       c.shadowOffsetY = 4;
       c.shadowBlur = 2;
       type(c, label, 256, 414, label === "?" ? 494 : 368, white, "bold", "center", 0);
@@ -128,7 +128,7 @@ function opening(parent) {
   for (let j = -3; j <= 3; j++)
     for (let i = -4; i <= 4; i++) {
       if (!i && !j) continue;
-      const key = keycap(rig, blue, glyphs[(j * 9 + i + 40) % glyphs.length]);
+      const key = keycap(rig, graphite, glyphs[(j * 9 + i + 40) % glyphs.length]);
       keys.push({ key, i, j });
     }
   const ask = keycap(rig, warm, "?");
@@ -153,13 +153,13 @@ function opening(parent) {
     }
     const text = ease(t, 1.12, 1.55) * (1 - ease(t, 3.38, 3.64));
     c.globalAlpha = text;
-    type(c, "POSTROVE", 129, 120, 24, blue, "mono", "left", 0.075);
+    type(c, "POSTROVE", 129, 120, 24, graphite, "mono", "left", 0.075);
     type(c, "01   /   THE QUESTION", 1792, 120, 22, black, "mono", "right", 0.055);
-    stroke(c, "#191c2838", 2, 128, 155, 1792, 155);
+    stroke(c, "#19191a38", 2, 128, 155, 1792, 155);
     for (const [i, line] of ["How do I make", "a pixel game"].entries()) {
       const f = ease(t, 1.12 + i * 0.11, 1.62 + i * 0.11);
       c.globalAlpha = text * f;
-      type(c, line, 114, 502 + 185 * i + 65 * (1 - f), i ? 190 : 162, i ? blue : black, i ? "italic" : "bold");
+      type(c, line, 114, 502 + 185 * i + 65 * (1 - f), i ? 190 : 162, i ? graphite : black, i ? "italic" : "bold");
     }
     c.globalAlpha = 1;
   };
@@ -189,7 +189,7 @@ function plate(c, index) {
   const [site, ai, ink, tint, language] = [
     ["X", "Grok", black, "#e1e4ea", "EN"],
     ["Reddit", "Reddit AI", "#e55b21", "#ffdbc5", "EN"],
-    ["YouTube", "Gemini", blue, "#dbe2ff", "EN"],
+    ["YouTube", "Gemini", "#304de8", "#dbe2ff", "EN"],
     ["小红书", "点点", "#d82052", "#ffd6d8", "ZH"],
   ][index];
   type(c, "0" + (index + 1), 55, 102, 49, ink, "mono");
@@ -235,7 +235,7 @@ function plate(c, index) {
 }
 
 function sources(parent) {
-  ground(parent, blue, -2);
+  ground(parent, graphite, -2);
   const cards = Array.from({ length: 4 }, (_, i) => {
     const obj = group(parent);
     divider(obj, 3.88, 5.52, 0.075, 0.15, white);
@@ -294,7 +294,7 @@ function flag(parent) {
   return cut(parent, s, 0.09, warm);
 }
 function label(c, text, x, y, number) {
-  type(c, number + "   /   " + text, x, y, 23, blue, "mono", "left", 0.064);
+  type(c, number + "   /   " + text, x, y, 23, graphite, "mono", "left", 0.064);
 }
 function sourceCard(parent) {
   const card = group(parent);
@@ -312,22 +312,22 @@ function library(parent) {
   ground(parent, paper, -3.6);
   const box = group(parent),
     files = [];
-  divider(box, 7.23, 5, 0.22, 0.28, "#182baa").position.set(0, -0.77, -1.64);
-  brick(box, 7.28, 0.27, 3.1, 0.11, "#1938bd", 0, -3.18, 0);
+  divider(box, 7.23, 5, 0.22, 0.28, graphite).position.set(0, -0.77, -1.64);
+  brick(box, 7.28, 0.27, 3.1, 0.11, "#18191c", 0, -3.18, 0);
   for (const side of [-1, 1]) {
-    brick(box, 0.14, 3.55, 3.12, 0.066, "#233ad5", side * 3.55, -1.39, 0);
+    brick(box, 0.14, 3.55, 3.12, 0.066, "#26272b", side * 3.55, -1.39, 0);
   }
   for (let i = 0; i < 9; i++) {
     const file = group(box);
-    const stock = ["#adbbff", white, paper][i % 3];
+    const stock = ["#c8c9cd", white, paper][i % 3];
     divider(file, 6.67, 5.35, 0.079, 0.2, stock);
     const tab = divider(file, 1.73, 0.62, 0.075, 0.18, stock);
     tab.position.set([-2.47, -0.73, 1][i % 3], 2.75, -0.04);
     gloss(
       file,
       sheet(1200, 950, (c) => {
-        type(c, ["X", "Reddit", "YouTube"][i % 3], 66, 165, 98, blue);
-        for (let k = 0; k < 6; k++) stroke(c, "#ced2e3", 9, 70, 245 + k * 104, 1120, 245 + k * 104);
+        type(c, ["X", "Reddit", "YouTube"][i % 3], 66, 165, 98, graphite);
+        for (let k = 0; k < 6; k++) stroke(c, "#c8c9ca", 9, 70, 245 + k * 104, 1120, 245 + k * 104);
       }),
       6.61,
       5.23,
@@ -336,14 +336,14 @@ function library(parent) {
     files.push(file);
   }
   const front = group(box, 0, -1.44, 1.54);
-  divider(front, 7.3, 3.78, 0.19, 0.26, blue);
+  divider(front, 7.3, 3.78, 0.19, 0.26, graphite);
   gloss(
     front,
     sheet(1300, 650, (c) => {
       type(c, "Reading", 75, 326, 223, white);
-      stroke(c, "#afbaff", 3, 87, 422, 1214, 422);
+      stroke(c, "#aaabae", 3, 87, 422, 1214, 422);
       for (let i = 0; i < 28; i++) {
-        stroke(c, "#dbe2ff", 2, 87 + i * 17, 490, 87 + i * 17, i % 4 ? 530 : 566);
+        stroke(c, "#dadbde", 2, 87 + i * 17, 490, 87 + i * 17, i % 4 ? 530 : 566);
       }
       type(c, "POSTROVE", 1214, 552, 48, white, "mono", "right", 0.065);
     }),
@@ -384,14 +384,14 @@ function library(parent) {
     c.globalAlpha = a;
     label(c, "READING", 1090, 256, "03");
     type(c, "Save the", 1076, 484 + 72 * (1 - a), 167);
-    type(c, "source.", 1074, 676 + 72 * (1 - a), 200, blue, "italic");
+    type(c, "source.", 1074, 676 + 72 * (1 - a), 200, graphite, "italic");
   };
 }
 
 function brand(parent) {
   const desk = ground(parent, paper, -2.35);
   const logo = group(parent);
-  const leaves = ["#9ba9fd", "#dfe3ff", blue].map((color, i) => {
+  const leaves = ["#86898f", "#dadbde", graphite].map((color, i) => {
     const leaf = group(logo);
     divider(leaf, 5.62, 7.16, 0.21, 0.84, color);
     return leaf;
@@ -460,10 +460,28 @@ function leap(parent) {
       }),
     ),
   });
-  sky.scale.set(0.39, 0.39, 1);
+  sky.scale.set(0.3864, 0.3864, 1);
+  sky.position.y = 0.173;
   const stage = group(parent),
     level = group(stage);
   level.scale.setScalar(0.05);
+  // Match the last printed frame before the tutorial gains depth.
+  const guide = gloss(
+    level,
+    sheet(1280, 640, (c) => {
+      c.scale(4, 4);
+      c.fillStyle = "#cbd3ef";
+      c.font = "9px Arial";
+      c.letterSpacing = "2px";
+      c.fillText("PIXEL LAB / FICTIONAL DEMO", 24, 30);
+      c.strokeStyle = "#8ba3ff";
+      c.lineWidth = 3;
+      c.setLineDash([5, 8]);
+      c.stroke(new Path2D("M200 144Q243 67 315 130"));
+    }),
+    320, 160, -8, true,
+  );
+  guide.position.set(160, -80, -8);
   for (const [x, y, w] of [
     [-42, 192, 221],
     [272, 161, 112],
@@ -527,9 +545,12 @@ function leap(parent) {
       arc += Math.sin(pi * k);
       impact += Math.exp(-(((t - to) / 0.064) ** 2)) + 0.64 * Math.exp(-(((t - from + 0.024) / 0.055) ** 2));
     }
-    const aim = mix(193.5, 548, ease(t, 24.78, 27.71));
-    sky.position.x = -(aim - 193.5) * 0.021;
-    level.position.set(-aim * 0.05, 5.6 - 2.68 * chase, 0);
+    const aim = mix(mix(196.5, 193.5, angle), 548, ease(t, 24.78, 27.71));
+    sky.position.x = -0.431 - (aim - 196.5) * 0.021;
+    guide.material.opacity = 1 - ease(t, 24, 24.25);
+    guide.visible = guide.material.opacity > 0;
+    level.scale.z = mix(0.00125, 0.05, ease(t, 24, 24.45));
+    level.position.set(-aim * 0.05, 5.4 + 0.2 * angle - 2.68 * chase, 0);
     stage.rotation.set(0.22 * angle, 0.35 * angle - 0.56 * chase, 0.052 * angle - 0.087 * chase);
     hero.position.set(x, -y, 0);
     hero.rotation.set(0, 0.45 * angle + 0.33 * arc, -0.16 * arc);
@@ -566,13 +587,13 @@ function leap(parent) {
 // Registration points are measured in the demo's 1100 × 760 logical viewport.
 function workstation(parent, views, reading) {
   const selected = reading ? null : sourceCard(parent);
-  const background = reading ? "#e8eaff" : blue;
+  const background = reading ? "#eff0f1" : graphite;
   ground(parent, background, -2.06);
   const body = group(parent);
   const u = 0.011,
     w = u * 1100,
     h = u * 760;
-  const frame = divider(body, w + 0.12, h + 0.12, 0.14, 0.23, "#181b29");
+  const frame = divider(body, w + 0.12, h + 0.12, 0.14, 0.23, "#18191b");
   frame.position.z = -0.18;
   const prints = views.map((image) =>
     gloss(
@@ -592,9 +613,9 @@ function workstation(parent, views, reading) {
   const events = reading
     ? [[21.34, 206, 109]]
     : [
-        [9.86, 997, 516],
+        [9.86, 997, 430],
         [11.05, 770, 53],
-        [15.08, 979, 610],
+        [15.08, 979, 607],
       ];
   // A wipe replaces the text without ever superimposing two answers.
   function view(index, progress) {
@@ -627,7 +648,7 @@ function workstation(parent, views, reading) {
       const anchor = vec(0, 0.42, 0.06).applyEuler(selected.rotation).multiplyScalar(selected.scale.x);
       const lift = ease(t, 15.18, 15.83);
       selected.position
-        .set(mix(8.03, camera.position.x, lift), mix(-2.53, camera.position.y, lift), mix(0.64, 4.82, push))
+        .set(mix(8.03, camera.position.x, lift), mix(-2.5, camera.position.y, lift), mix(0.64, 4.82, push))
         .sub(anchor);
     }
     const alpha = open * (1 - ease(t, enter + 1.18, enter + 1.4));
@@ -641,10 +662,10 @@ function workstation(parent, views, reading) {
       87,
       (reading ? 591 : 644) + 74 * (1 - open),
       152,
-      reading ? blue : white,
+      reading ? graphite : white,
       "italic",
     );
-    if (reading) type(c, "language.", 87, 763 + 74 * (1 - open), 126, blue, "italic");
+    if (reading) type(c, "language.", 87, 763 + 74 * (1 - open), 126, graphite, "italic");
     const active = events.filter(([at]) => t >= at + 0.055).length;
     const index = Math.min(active, prints.length - 1);
     view(index, index ? ease(t, events[index - 1][0] + 0.055, events[index - 1][0] + 0.175) : 1);
@@ -696,14 +717,14 @@ export async function setup(width) {
   renderer.setSize(width, height, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.VSMShadowMap;
-  const key = place(world, new T.DirectionalLight(0xfff6f2, 2.15), -6, 10, 19);
+  const key = place(world, new T.DirectionalLight(0xffffff, 2.15), -6, 10, 19);
   key.castShadow = true;
   Object.assign(key.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 55 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow, { normalBias: 0.012, bias: -0.00025, radius: 17, blurSamples: 16 });
-  place(world, new T.HemisphereLight(0xf7faff, 0xc8d3ff, 1.95), 0, 1, 0);
-  place(world, new T.DirectionalLight(0xe8f2ff, 1.12), 9, 4, -5);
+  place(world, new T.HemisphereLight(0xffffff, 0xceced1, 1.95), 0, 1, 0);
+  place(world, new T.DirectionalLight(0xf6f6fa, 1.12), 9, 4, -5);
 
   // A separate camera pass derives focus blur from distance to the actual geometry.
   const target = new T.WebGLRenderTarget(width, height, {
