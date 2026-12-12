@@ -7,7 +7,11 @@ import { tmpdir } from "node:os";
 import { serialize } from "node:v8";
 import { topicListing } from "../../src/main/services/focus-search/listing";
 import { FocusSearchStore } from "../../src/main/storage/focus-search-store";
-import { visibleList } from "../../src/shared/visible-list";
+import {
+  knownVersions,
+  projectContent,
+} from "../../src/main/services/list-body";
+import { readBatches, visibleList } from "../../src/shared/visible-list";
 import { ForwardingStore } from "../../src/main/services/forwarding/store";
 import { RecordDeletions } from "../../src/main/services/record-deletions";
 import { savedReading } from "../fixtures/saved-reading";
@@ -131,4 +135,79 @@ test("a slow list reads its own offered bodies and cannot resurrect a later dele
   assert.deepEqual(await slow, first);
   assert.deepEqual(await refresh(), { ok: false, message: "cache miss" });
   assert.deepEqual(offers, [[], ["one"], ["one"], []]);
+});
+
+test("cold pages refresh visibility and live rows without chasing newly arriving bodies", async () => {
+  const large = "文".repeat(13 * 1024 * 1024);
+  const calls: string[][] = [];
+  const result = await readBatches(["existing"], async (request) => {
+    const known = knownVersions(request);
+    const n = calls.push(request.pending ?? []);
+    const ids = ["existing", "first", "second", "third", "fourth"];
+    if (n > 1) ids.splice(1, 1, "new-" + n);
+    const rows = ids.map((id) => ({
+      id,
+      ...projectContent(known, id, { large, page: n }),
+    }));
+    rows.push({
+      id: "live",
+      ...projectContent(known, undefined, { large: "", page: n }),
+    });
+    return { ok: true as const, value: rows };
+  });
+  assert.ok(result.ok);
+  assert.deepEqual(calls, [
+    [],
+    ["second", "third", "fourth"],
+    ["third", "fourth"],
+    ["fourth"],
+  ]);
+  assert.deepEqual(
+    result.value.map((r) => [r.id, r.content?.page]),
+    [
+      ["existing", undefined],
+      ["new-4", 4],
+      ["second", 2],
+      ["third", 3],
+      ["fourth", 4],
+      ["live", 4],
+    ],
+  );
+  const small = await readBatches([], async (request) => {
+    assert.equal(request.pending, undefined);
+    return {
+      ok: true as const,
+      value: [projectContent(knownVersions(request), "one", { text: "ok" })],
+    };
+  });
+  assert.ok(small.ok);
+});
+
+test("a newer in-flight refresh does not block using a completed snapshot", async () => {
+  const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let calls = 0;
+  const refresh = visibleList(
+    async (versions) => {
+      if (calls < gates.length) await gates[calls++].promise;
+      else assert.deepEqual(versions, ["ready"]);
+      return {
+        ok: true as const,
+        value: [
+          {
+            version: "ready",
+            content: versions.length ? undefined : { text: "ok" },
+          },
+        ],
+      };
+    },
+    (_, content) => content.text,
+    () => "cache miss",
+  );
+  const a = refresh(),
+    b = refresh();
+  gates[0].resolve();
+  await a;
+  assert.deepEqual(await refresh(), { ok: true, value: ["ok"] });
+  gates[1].resolve();
+  await b;
 });

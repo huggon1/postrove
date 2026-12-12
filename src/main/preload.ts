@@ -1,3 +1,4 @@
+import { readBatches, type Versioned } from "../shared/visible-list";
 import { botChannels } from "../shared/bot-contracts";
 import { capabilityChannels } from "../shared/capability-contracts";
 import { deletionChannels } from "../shared/deletion-contracts";
@@ -18,6 +19,12 @@ import {
 } from "../shared/ipc-contracts";
 
 const read = (channel: string) => () => ipcRenderer.invoke(channel);
+const list =
+  <Row extends Versioned<object>>(channel: string) =>
+  (versions: string[]) =>
+    readBatches<Row>(versions, (request) =>
+      ipcRenderer.invoke(channel, request),
+    );
 const send = (channel: string) => (value: unknown) =>
   ipcRenderer.invoke(channel, value);
 const pair = (channel: string) => (key: unknown, value: unknown) =>
@@ -81,7 +88,7 @@ const bridge: DesktopBridge = {
   deleteFollow: send(searchChannels.deleteFollow),
   exportTaskPiLogs: send("tasks:export-pi-logs"),
   focusSearchReports: read(searchChannels.reports),
-  topicReports: send(searchChannels.topicReports),
+  topicReports: list(searchChannels.topicReports),
   searchReadiness: send(searchChannels.readiness),
   openPlatformAccountAction: send(platformConnectionChannels.openAccountAction),
   startFocusSearch: send(searchChannels.start),
@@ -94,7 +101,7 @@ const bridge: DesktopBridge = {
   saveTaskBrowserVisible: send("preferences:save-task-browser"),
   unifiedTaskSnapshots: read(taskChannels.snapshots),
   taskActivities: send(taskChannels.activities),
-  readingTasks: send(forwardingChannels.tasks),
+  readingTasks: list(forwardingChannels.tasks),
   forwardingTasks: read(forwardingChannels.tasks),
   forwardingTask: send(forwardingChannels.task),
   addLink: send(forwardingChannels.add),

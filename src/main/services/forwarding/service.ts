@@ -1,4 +1,4 @@
-import { projectContent } from "../../../shared/visible-list";
+import { bodyVersion, projectContent } from "../list-body";
 import {
   readingDiagnostic,
   diagnoseReadingError,
@@ -178,6 +178,7 @@ function interrupt(task: ForwardingTaskRecord, message: string) {
 }
 
 export class ForwardingPipelineService {
+  private readonly session = randomUUID();
   private drainedWorkers = new WeakSet<ForwardingWorkerHandle>();
   private active = new Map<string, ActiveEntry>();
   private closed = false;
@@ -412,8 +413,13 @@ export class ForwardingPipelineService {
           } = task;
           const version =
             finishedAt && state !== "running" && state !== "queued"
-              ? [taskId, materialId, task.attemptId ?? task.resultId, state, task.updatedAt].join(
-                  "/",
+              ? bodyVersion(
+                  this.session,
+                  taskId,
+                  materialId,
+                  task.attemptId ?? task.resultId,
+                  state,
+                  task.updatedAt,
                 )
               : undefined;
           const source = report?.source ?? task.source;

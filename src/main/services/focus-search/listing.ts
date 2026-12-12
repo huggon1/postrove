@@ -1,9 +1,9 @@
-import { hash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type {
   FocusSearchReport,
   TopicView,
 } from "../../../shared/focus-search-contracts";
-import { knownVersions, projectContent } from "../../../shared/visible-list";
+import { bodyVersion, knownVersions, projectContent } from "../list-body";
 import type { FocusSearchStore } from "../../storage/focus-search-store";
 import type { ForwardingStore } from "../forwarding/store";
 import type { RecordDeletions } from "../record-deletions";
@@ -28,8 +28,7 @@ function revision(session: string, report: FocusSearchReport) {
     return;
   const stamp = [session, reportId, taskId, status, finishedAt];
   const runs = sections.map((s) => [s.sectionId, s.runId, s.state, s.finishedAt]);
-  const key = JSON.stringify([stamp, runs]);
-  return hash("sha256", key, "base64url");
+  return bodyVersion(stamp, runs);
 }
 
 export function topicListing(
