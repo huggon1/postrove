@@ -285,15 +285,19 @@ export class FeishuAdapter implements BotAdapter {
     });
     // WSClient waits for the handler before sending the transport acknowledgement.
     // Use the dispatcher directly so business persistence owns deduplication.
-    void client.start({
-      eventDispatcher: new EventDispatcher({
-        loggerLevel: LoggerLevel.error,
-        logger: { error() {}, warn() {}, info() {}, debug() {}, trace() {} },
-      }).register({
-        "im.message.receive_v1": receive,
-      }),
+    const eventDispatcher = new EventDispatcher({
+      loggerLevel: LoggerLevel.error,
+      logger: { error() {}, warn() {}, info() {}, debug() {}, trace() {} },
+    }).register({ "im.message.receive_v1": receive });
+    void client.start({ eventDispatcher }).catch(() => {
+      if (!signal.aborted) state("failed");
     });
-    const stop = () => client.close({ force: true });
+    let closed = false;
+    const stop = () => {
+      if (closed) return;
+      closed = true;
+      client.close({ force: true });
+    };
     signal.addEventListener("abort", stop, { once: true });
     return stop;
   }

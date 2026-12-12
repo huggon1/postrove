@@ -542,8 +542,8 @@ export async function initializeServices(
     changed,
   );
   stage("telegram_credentials");
-  if (profileMode === "installed" && (await telegramCredentials.getBotToken()))
-    await telegram.start();
+  const receiveTelegram =
+    profileMode === "installed" && !!(await telegramCredentials.getBotToken());
 
   const feishuStore = new FeishuStore(join(root, "feishu.json"));
   const feishuCredentials = new FeishuCredentialStore(
@@ -567,8 +567,6 @@ export async function initializeServices(
     reveal: async (value) => readLocalIntegrationSecret(value),
     changed,
   });
-  if (profileMode === "installed" && feishuCredentials.get())
-    await feishu.start();
 
   stage("ipc_registration");
   const expected = pathToFileURL(
@@ -895,6 +893,9 @@ export async function initializeServices(
     },
   );
 
+  // Wait for local validation and handlers, never for a remote bot to answer.
+  if (receiveTelegram) telegram.start();
+  if (profileMode === "installed") feishu.start();
   void results.repairHistory();
   return {
     executionGate,
@@ -906,7 +907,7 @@ export async function initializeServices(
         speechInstaller.shutdown(),
         forwarding.shutdown(),
         search.shutdown(),
-        telegram.stop(),
+        telegram.shutdown(),
         feishu.shutdown(),
       ]);
       await results.drain();

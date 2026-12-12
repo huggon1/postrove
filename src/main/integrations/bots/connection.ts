@@ -53,6 +53,7 @@ interface ConnectionOptions<C> {
 export class BotConnection<C> {
   private readonly lifetime = new AbortController();
   private mutation: Promise<unknown> = Promise.resolve();
+  private startup?: AbortController;
   private active?: {
     identity: BotIdentity;
     adapter: BotAdapter;
@@ -110,23 +111,38 @@ export class BotConnection<C> {
     });
   }
   start() {
-    return this.exclusive(() => this.restore());
+    if (this.startup || this.active || this.lifetime.signal.aborted) return;
+    const startup = (this.startup = new AbortController());
+    // The mutation queue owns the background work so shutdown still waits for it.
+    void this.exclusive(async () => {
+      try {
+        await this.restore(
+          AbortSignal.any([startup.signal, this.lifetime.signal]),
+        );
+      } finally {
+        this.startup = undefined;
+      }
+    });
   }
-  private async restore() {
+  private async restore(signal = this.lifetime.signal) {
     const credentials = this.options.credentials.get();
-    if (!credentials || this.active) return;
-    const adapter = this.options.adapter(credentials);
+    if (!credentials || this.active || signal.aborted) return;
+    this.connection = "connecting";
+    this.error = undefined;
+    this.options.changed();
     try {
-      const identity = botIdentitySchema.parse(
-        await adapter.verify(this.lifetime.signal),
-      );
-      this.lifetime.signal.throwIfAborted();
+      const adapter = this.options.adapter(credentials);
+      const identity = botIdentitySchema.parse(await adapter.verify(signal));
+      signal.throwIfAborted();
       await this.options.store.identity(identity);
-      this.lifetime.signal.throwIfAborted();
+      signal.throwIfAborted();
       this.accountId = identity.accountId;
       this.activate(adapter, identity);
     } catch {
-      if (this.lifetime.signal.aborted) return;
+      if (signal.aborted) {
+        this.connection = "disconnected";
+        return;
+      }
       this.connection = "failed";
       this.error = "机器人连接失败，请验证凭据后重试";
       this.options.changed();
@@ -151,7 +167,6 @@ export class BotConnection<C> {
       lastScan: 0,
       pendingReceives: new Set<Promise<void>>(),
     } as NonNullable<typeof this.active>;
-    this.active = active;
     this.error = undefined;
     active.close = adapter.connect(
       (value) => {
@@ -178,6 +193,7 @@ export class BotConnection<C> {
       },
       controller.signal,
     );
+    this.active = active;
     active.timer = setInterval(() => this.tick(active), 5000);
     this.tick(active);
   }
@@ -199,7 +215,7 @@ export class BotConnection<C> {
         if (Date.now() - active.lastScan >= 60_000) {
           await this.reconcile(active);
           active.lastScan = Date.now();
-          this.error = undefined;
+          if (this.connection !== "failed") this.error = undefined;
         }
         await active.inbox.drain();
       } catch {
@@ -278,6 +294,7 @@ export class BotConnection<C> {
     await this.save(credentials);
   }
   async clear() {
+    this.startup?.abort();
     return this.exclusive(async () => {
       await this.stop();
       await this.options.credentials.save(null);

@@ -27,7 +27,7 @@ export function registerTelegramIpc(
           await credentials.setBotToken(token);
           await service.saveIdentity(bot.username);
         } finally {
-          await service.start();
+          service.start();
         }
         changed();
       },
