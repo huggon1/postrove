@@ -13,6 +13,7 @@ export async function readVideoCheckpoint(
   directory: string,
   video: VideoIdentity,
   artifactKey: string,
+  completed = false,
 ): Promise<VideoTranscriptResult | undefined> {
   try {
     const source = sourceSchema.parse(
@@ -24,8 +25,10 @@ export async function readVideoCheckpoint(
       (source.evidence && source.evidence.artifactKey !== artifactKey)
     )
       return undefined;
-    source.completeness = "partial";
-    if (source.evidence) source.evidence.transcriptCoverage = "partial";
+    if (!completed) {
+      source.completeness = "partial";
+      if (source.evidence) source.evidence.transcriptCoverage = "partial";
+    }
     let references: { url: string; title: string }[] = [];
     try {
       const saved = JSON.parse(
@@ -45,8 +48,10 @@ export async function readVideoCheckpoint(
       outcome: "content",
       source,
       references,
-      diagnostic: readingDiagnostic("capture_incomplete", "transcription", {
-        failureCode: "transcript_interrupted",
+      ...(!completed && {
+        diagnostic: readingDiagnostic("capture_incomplete", "transcription", {
+          failureCode: "transcript_interrupted",
+        }),
       }),
     };
   } catch {

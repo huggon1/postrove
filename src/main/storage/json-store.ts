@@ -4,11 +4,18 @@ import { dirname } from "node:path";
 import type { ZodType } from "zod";
 import { renameWithRetry } from "./rename-with-retry";
 
-export async function writePrivateJson(file: string, value: unknown) {
+export function writePrivateJson(file: string, value: unknown) {
+  return writePrivateFile(file, JSON.stringify(value));
+}
+
+export async function writePrivateFile(
+  file: string,
+  content: string | Uint8Array,
+) {
   const temporary = `${file}.${randomUUID()}.tmp`;
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   try {
-    await writeFile(temporary, JSON.stringify(value), {
+    await writeFile(temporary, content, {
       mode: 0o600,
       flag: "wx",
     });
