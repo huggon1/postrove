@@ -118,7 +118,7 @@ export function CollectLink({
           {workspace.pending(linkScope) ? (
             <CircleNotch className="spin" />
           ) : (
-            <BookmarkIcon />
+            <BookOpen />
           )}
           {t("加入阅读")}
         </button>
@@ -136,7 +136,6 @@ export function CollectLink({
     </Modal>
   );
 }
-const BookmarkIcon = () => <BookOpen />;
 
 export function ReadingLibrary({
   workspace,
@@ -151,16 +150,14 @@ export function ReadingLibrary({
   query: string;
   onQuery(value: string): void;
 }) {
-  const items = [
-    ...workspace.content.reports,
-    ...(workspace.content.partialReports ?? []),
-  ]
-    .sort((a, b) => b.fetchedAt.localeCompare(a.fetchedAt))
-    .filter((item) =>
-      `${item.title} ${item.sourceUrl} ${item.summary}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-    );
+  const tasks = new Map(
+    workspace.content.tasks.map((task) => [task.taskId, task]),
+  );
+  const items = workspace.library.filter((item) =>
+    `${item.title} ${item.sourceUrl} ${item.summary}`
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  );
   return (
     <>
       <label className="library-search">
@@ -180,9 +177,7 @@ export function ReadingLibrary({
       <div className="library-grid">
         {items.map((item) => {
           const image = item.materials?.[0]?.source?.images[0];
-          const task = workspace.content.tasks.find(
-            (task) => task.taskId === item.taskId,
-          );
+          const task = tasks.get(item.taskId);
           return (
             <article className="reading-card" key={item.taskId}>
               <button
@@ -216,6 +211,7 @@ export function ReadingLibrary({
                 </button>
                 {item.summary && <p>{item.summary}</p>}
                 <div className="reading-card-footer">
+                  <Time value={item.fetchedAt} />
                   <span>
                     {stateLabel(
                       task?.status ||

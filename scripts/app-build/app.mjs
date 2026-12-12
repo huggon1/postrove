@@ -24,6 +24,7 @@ await sharp("assets/postrove-icon.svg", { density: 576 })
   .resize(1024, 1024)
   .png()
   .toFile("dist/assets/postrove.png");
+await copyFile("assets/folio.webp", "dist/assets/folio.webp");
 await copyFile("assets/postrove-mark.svg", "dist/assets/postrove-mark.svg");
 await copyFile("assets/postrove-icon.svg", "dist/assets/postrove-icon.svg");
 await build({
@@ -65,7 +66,10 @@ await build({
 await build({
   define,
   entryPoints: ["src/renderer/main.tsx"],
-  outfile: "dist/renderer/app.js",
+  outdir: "dist/renderer",
+  entryNames: "app",
+  chunkNames: "chunks/[name]-[hash]",
+  splitting: true,
   bundle: true,
   platform: "browser",
   format: "esm",

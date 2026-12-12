@@ -27,6 +27,13 @@ export function useWorkspace() {
     tasks: [],
     partialReports: [],
   });
+  const library = useMemo(
+    () =>
+      [...content.reports, ...(content.partialReports ?? [])].sort((a, b) =>
+        b.fetchedAt.localeCompare(a.fetchedAt),
+      ),
+    [content],
+  );
   const [settings, setSettings] = useState<UiSettings>();
   const [preferences, setPreferences] = useState<ApplicationPreferences>({
     language: "en",
@@ -186,6 +193,7 @@ export function useWorkspace() {
   const errorFor = (scope: string) => operations[scope]?.error ?? "";
   return {
     reports,
+    library,
     follows,
     members,
     content,

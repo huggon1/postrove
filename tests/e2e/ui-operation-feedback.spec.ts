@@ -1,9 +1,9 @@
 import { test, expect, type ElectronApplication } from "@playwright/test";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { launchChineseApplication } from "../support/application";
-import type { FocusSearchReport } from "../../src/shared/focus-search-contracts";
+import { demoTopic } from "../support/demo";
 
 // Production controls and IPC use a fresh fictional profile. Controlled failures
 // hold only the named operation, preserve successful account observations, and
@@ -421,13 +421,7 @@ test("account and speech read failures retain recovery controls and expert disab
 test("delete and update errors remain in their active confirmation dialogs in both languages", async ({}, info) => {
   const { profile, app, page } = await launch();
   try {
-    const demo = JSON.parse(
-      await readFile(
-        resolve("scripts/promo-video/demo-assets/fixture-zh-CN.json"),
-        "utf8",
-      ),
-    );
-    const report = demo["focus-search.json"].reports[0] as FocusSearchReport;
+    const report = demoTopic("zh-CN");
     report.question = "UI feedback topic";
     report.status = "running";
     await app.evaluate(({ ipcMain, BrowserWindow }, report) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useMemo } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 let diagramSequence = 0;
@@ -11,38 +11,42 @@ export function Markdown({
   images?: { url: string; cachedUrl?: string }[];
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const html = DOMPurify.sanitize(marked.parse(children, { async: false }), {
-    ALLOWED_TAGS: [
-      "p",
-      "br",
-      "strong",
-      "em",
-      "del",
-      "ul",
-      "ol",
-      "li",
-      "blockquote",
-      "pre",
-      "code",
-      "h1",
-      "h2",
-      "h3",
-      "h4",
-      "h5",
-      "h6",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-      "hr",
-      "a",
-      "img",
-    ],
-    ALLOWED_ATTR: ["href", "src", "alt", "title", "class"],
-    ALLOWED_URI_REGEXP: /^https:\/\//i,
-  });
+  const html = useMemo(
+    () =>
+      DOMPurify.sanitize(marked.parse(children, { async: false }), {
+        ALLOWED_TAGS: [
+          "p",
+          "br",
+          "strong",
+          "em",
+          "del",
+          "ul",
+          "ol",
+          "li",
+          "blockquote",
+          "pre",
+          "code",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "h5",
+          "h6",
+          "table",
+          "thead",
+          "tbody",
+          "tr",
+          "th",
+          "td",
+          "hr",
+          "a",
+          "img",
+        ],
+        ALLOWED_ATTR: ["href", "src", "alt", "title", "class"],
+        ALLOWED_URI_REGEXP: /^https:\/\//i,
+      }),
+    [children],
+  );
   useEffect(() => {
     let active = true;
     for (const image of root.current?.querySelectorAll("img") ?? []) {

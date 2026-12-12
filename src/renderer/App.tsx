@@ -4,7 +4,7 @@ import {
   BookmarkSimple,
   ChatCircle,
   Check,
-  CircleNotch,
+  MagnifyingGlass,
   Clock,
   GearSix,
   LinkSimple,
@@ -31,8 +31,6 @@ import { useWorkspace } from "./workspace/use-workspace";
 import {
   Avatar,
   IconButton,
-  Modal,
-  ModalHeader,
   Time,
   advisorName,
   isRunning,
@@ -51,14 +49,40 @@ import { ScheduleEditor, ScheduleList } from "./workspace/Schedules";
 import { Settings, type SettingsSection } from "./workspace/Settings";
 import "./workspace/workspace.css";
 import "./workspace/settings.css";
-import "./workspace/production.css";
-import "./workspace/layout-clarity.css";
+import "./workspace/details.css";
+import { Find, type Destination } from "./workspace/Find";
 
-type Page = "topics" | "reading" | "schedules" | "settings";
+type Page = Destination | "settings";
 export function App() {
   useLanguage();
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.isComposing ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key === "k") setFinding(true);
+      else if (key === "n") {
+        setPage("topics");
+        requestAnimationFrame(() =>
+          document.getElementById("message")?.focus(),
+        );
+      } else if (["1", "2", "3"].includes(key))
+        setPage((["topics", "reading", "schedules"] as const)[Number(key) - 1]);
+      else return;
+      event.preventDefault();
+    };
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, []);
   const [question, setQuestion] = useSessionDraft("composer.question", "");
   const [readingQuery, setReadingQuery] = useSessionDraft("reading.query", "");
   const [page, setPage] = useState<Page>("topics"),
@@ -87,10 +111,7 @@ export function App() {
   const active = workspace.reports.find(
     (report) => report.reportId === topicId || report.taskId === topicId,
   );
-  const reader = [
-    ...workspace.content.reports,
-    ...(workspace.content.partialReports ?? []),
-  ].find((report) => report.taskId === readerId);
+  const reader = workspace.library.find((report) => report.taskId === readerId);
   const enabled = workspace.members?.enabled;
   useEffect(() => {
     workspace.setError("");
@@ -98,7 +119,9 @@ export function App() {
   useEffect(() => {
     if (enabled)
       setRecipients((old) =>
-        old ? old.filter((id) => enabled.includes(id)) : enabled,
+        enabled.length
+          ? (old?.filter((id) => enabled.includes(id)) ?? enabled)
+          : undefined,
       );
   }, [enabled?.join(",")]);
   useEffect(() => {
@@ -186,10 +209,8 @@ export function App() {
             workspace.content.tasks.find(
               (task) =>
                 task.taskId ===
-                [
-                  ...workspace.content.reports,
-                  ...(workspace.content.partialReports ?? []),
-                ].find((item) => item.materialId === ref.id)?.taskId,
+                workspace.library.find((item) => item.materialId === ref.id)
+                  ?.taskId,
             )?.status,
           );
     if (active) {
@@ -212,9 +233,15 @@ export function App() {
       return reply;
     });
   }
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
   const next = workspace.follows
     .filter((follow) => !follow.paused && follow.nextRunAt)
     .sort((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!))[0];
+  const zone = next && normalizeSchedule(next.schedule).timeZone;
+  const fresh =
+    page === "topics" && !workspace.reports.length && !workspace.loading;
   const heading = t(
     {
       topics: "话题",
@@ -235,9 +262,17 @@ export function App() {
             <span className="brand-symbol" aria-hidden="true">
               <img src="../assets/postrove-mark.svg" alt="" />
             </span>
-            <span>
-              postrove<span className="brand-dot">.</span>
-            </span>
+            <span>postrove</span>
+          </button>
+          <button
+            className="find-trigger"
+            aria-label={t("搜索")}
+            onClick={() => setFinding(true)}
+            aria-keyshortcuts="Meta+k Control+k"
+          >
+            <MagnifyingGlass />
+            <span>{t("搜索")}</span>
+            <kbd>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
           <nav className="main-nav" aria-label={t("主导航")}>
             {(
@@ -254,13 +289,17 @@ export function App() {
                 onClick={() => setPage(id)}
               >
                 <Icon weight={page === id ? "fill" : "regular"} />
-                {t(label)}
+                <span>{t(label)}</span>
+                {id === "topics" && workspace.reports.some(unread) && (
+                  <i className="unread-dot" aria-hidden="true" />
+                )}
               </button>
             ))}
           </nav>
           <div className="top-actions">
             <IconButton label={t("管理成员")} onClick={() => openMembers()}>
               <Users />
+              <span>{t("管理成员")}</span>
             </IconButton>
             <IconButton
               label={t("设置")}
@@ -268,27 +307,30 @@ export function App() {
               onClick={() => setPage("settings")}
             >
               <GearSix />
+              <span>{t("设置")}</span>
             </IconButton>
           </div>
         </div>
       </header>
-      <main className={`page ${page !== "topics" ? "one-column" : ""}`}>
-        <section className="main-column">
+      <main
+        className={`page ${page !== "topics" ? "one-column" : ""}`}
+        data-page={page}
+      >
+        <section key={page} className="main-column">
           <div className="page-heading">
             <div>
               <h1>{heading}</h1>
-              {page !== "settings" && (
+              {page !== "settings" && !fresh && (
                 <span className="heading-count">
                   {page === "topics"
                     ? workspace.reports.length
                     : page === "schedules"
                       ? workspace.follows.length
-                      : workspace.content.reports.length +
-                        (workspace.content.partialReports?.length ?? 0)}
+                      : workspace.library.length}
                 </span>
               )}
             </div>
-            {page === "topics" ? (
+            {page === "topics" && !fresh ? (
               <div className="filter-tabs">
                 {[
                   { id: "all", label: "全部" },
@@ -337,6 +379,16 @@ export function App() {
           )}
           {page === "topics" && (
             <>
+              {fresh && (
+                <FirstTopic
+                  members={!!enabled?.length}
+                  openMembers={() => openMembers()}
+                  openModels={() => {
+                    setSettingsSection("models");
+                    setPage("settings");
+                  }}
+                />
+              )}
               <Composer
                 question={question}
                 onQuestion={setQuestion}
@@ -362,16 +414,14 @@ export function App() {
                     {t("载入中…")}
                   </div>
                 )}
-                {!workspace.loading && !reports.length && (
+                {!fresh && !workspace.loading && !reports.length && (
                   <div className="empty-state">
                     <ChatCircle />
                     <h2>
                       {t(
                         filter === "unread"
                           ? "未读话题都看完了"
-                          : filter === "scheduled"
-                            ? "还没有定时话题"
-                            : "发起第一个话题",
+                          : "还没有定时话题",
                       )}
                     </h2>
                   </div>
@@ -419,36 +469,38 @@ export function App() {
         </section>
         {page === "topics" && (
           <aside className="side-column">
-            <section className="members-aside">
-              <div className="section-title">
-                <h2>{t("我的成员")}</h2>
-                <IconButton label={t("添加成员")} onClick={() => openMembers()}>
-                  <Plus />
-                </IconButton>
-              </div>
-              {enabled?.map((id) => (
-                <button
-                  className="aside-person"
-                  key={id}
-                  onClick={() => openMembers(advisorById(id).connectionId)}
-                >
-                  <Avatar id={id} />
-                  <span>
-                    <strong>{advisorName(id)}</strong>
+            {!!enabled?.length && (
+              <section className="members-aside">
+                <div className="section-title">
+                  <h2>{t("我的成员")}</h2>
+                  <IconButton
+                    label={t("添加成员")}
+                    onClick={() => openMembers()}
+                  >
+                    <Plus />
+                  </IconButton>
+                </div>
+                {enabled?.map((id) => (
+                  <button
+                    className="aside-person"
+                    aria-label={`${advisorName(id)} ${t(sourceProfiles[advisorById(id).platform].name)}`}
+                    key={id}
+                    onClick={() => openMembers(advisorById(id).connectionId)}
+                  >
+                    <Avatar id={id} languageBadge={false} />
+                    <span>
+                      <strong>{t(advisorById(id).name)}</strong>
+                      <small>
+                        {t(sourceProfiles[advisorById(id).platform].name)}
+                      </small>
+                    </span>
                     <small>
-                      {t(sourceProfiles[advisorById(id).platform].name)}
+                      {t(advisorById(id).language === "en" ? "英文" : "中文")}
                     </small>
-                  </span>
-                  <span className="member-presence" />
-                </button>
-              ))}
-              {enabled && !enabled.length && (
-                <button className="aside-add" onClick={() => openMembers()}>
-                  <Plus />
-                  {t("添加成员")}
-                </button>
-              )}
-            </section>
+                  </button>
+                ))}
+              </section>
+            )}
             <section className="schedule-aside">
               <div className="section-title">
                 <h2>{t("下次发送")}</h2>
@@ -466,14 +518,9 @@ export function App() {
                 >
                   <span>
                     <Clock />
-                    <Time
-                      value={next.nextRunAt!}
-                      timeZone={normalizeSchedule(next.schedule).timeZone}
-                    />
+                    <Time value={next.nextRunAt!} timeZone={zone} />
                   </span>
-                  <small className="next-schedule-zone">
-                    {normalizeSchedule(next.schedule).timeZone}
-                  </small>
+                  <small className="next-schedule-zone">{zone}</small>
                   <strong>{next.question}</strong>
                   <ArrowRight />
                 </button>
@@ -494,6 +541,22 @@ export function App() {
           </aside>
         )}
       </main>
+      {finding && (
+        <Find
+          workspace={workspace}
+          onClose={() => setFinding(false)}
+          onOpen={(destination, id) => {
+            setFinding(false);
+            setPage(destination);
+            if (destination === "topics") openTopic(id);
+            else if (destination === "reading") setReaderId(id);
+            else
+              setSchedule({
+                value: workspace.follows.find((f) => f.followId === id),
+              });
+          }}
+        />
+      )}
       {active && (
         <TopicThread
           workspace={workspace}
@@ -564,55 +627,18 @@ export function App() {
         />
       )}
       {pendingDelete && (
-        <Modal
-          label={t("停止并删除")}
-          className="compact-modal"
+        <ConfirmDialog
+          title={t("停止并删除")}
+          cancelLabel={t("保留记录")}
+          confirmLabel={t("停止并删除")}
+          busy={workspace.busy}
+          error={workspace.error}
+          onConfirm={() => performRemove(pendingDelete)}
           onClose={() => {
-            if (!workspace.busy) {
-              workspace.clearError();
-              setPendingDelete(undefined);
-            }
+            workspace.clearError();
+            setPendingDelete(undefined);
           }}
-        >
-          <ModalHeader
-            title={t("停止并删除")}
-            onClose={() => {
-              if (!workspace.busy) {
-                workspace.clearError();
-                setPendingDelete(undefined);
-              }
-            }}
-          />
-          <div className="compact-body" aria-busy={workspace.busy}>
-            {workspace.error && (
-              <p className="inline-error" role="alert">
-                {workspace.error}
-              </p>
-            )}
-            <div className="config-actions">
-              <button
-                className="secondary"
-                disabled={workspace.busy}
-                onClick={() => {
-                  workspace.clearError();
-                  setPendingDelete(undefined);
-                }}
-              >
-                {t("保留记录")}
-              </button>
-              <button
-                className="primary"
-                disabled={workspace.busy}
-                onClick={() => void performRemove(pendingDelete)}
-              >
-                {workspace.busy && (
-                  <CircleNotch className="spin" aria-hidden="true" />
-                )}
-                {t("停止并删除")}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        />
       )}
       <div className="toast-stack">
         {undo.map((entry) => (
@@ -653,5 +679,55 @@ export function App() {
         }}
       />
     </>
+  );
+}
+
+function FirstTopic({
+  members,
+  openMembers,
+  openModels,
+}: {
+  members: boolean;
+  openMembers(): void;
+  openModels(): void;
+}) {
+  const [needsModel, setNeedsModel] = useState(false);
+  useEffect(() => {
+    let live = true;
+    bridge
+      .capabilityView()
+      .then((view) => {
+        if (live) setNeedsModel(!view.model);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="first-topic">
+      <div>
+        <h2>{t("发起第一个话题")}</h2>
+        {needsModel && (
+          <button onClick={openModels}>
+            <span>{t("后台模型")}</span>
+            <ArrowRight />
+          </button>
+        )}
+        {!members && (
+          <button onClick={openMembers}>
+            <span>{t("添加成员")}</span>
+            <ArrowRight />
+          </button>
+        )}
+        {!needsModel && members && (
+          <button onClick={() => document.getElementById("message")?.focus()}>
+            <span>{t("发起话题")}</span>
+            <ArrowRight />
+          </button>
+        )}
+      </div>
+      <img src="../assets/folio.webp" alt="" />
+    </div>
   );
 }

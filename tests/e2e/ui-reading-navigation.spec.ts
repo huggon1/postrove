@@ -286,7 +286,7 @@ for (const language of ["zh-CN", "en"] as const) {
       await choices.first().check();
       await expect(choices.last()).toBeChecked();
       await expect(thread.locator(".selection-bar")).toContainText(
-        label("已选 1 个来源", "1 sources selected"),
+        label("已选 1 个来源", "1 source selected"),
       );
       const source = thread.locator(".source-entry").first();
       await source

@@ -1,4 +1,6 @@
 {
+  "搜索话题、阅读和定时消息": "Search topics, reading and schedules",
+  "并排比较": "Compare",
   "内容": "Content",
   "任务": "Tasks",
   "设置": "Settings",
@@ -378,6 +380,9 @@
   "已复制路径": "Path copied",
   "结果文件暂不可用": "Result file is unavailable",
   "导出运行日志": "Export run logs",
+  "{0} 个来源.one": "{0} source",
+  "已选 {0} 个来源.one": "{0} source selected",
+  "{0} 个来源收取失败.one": "Could not collect {0} source",
   "{0} 个来源": "{0} sources",
   "收取": "Collect",
   "收取中": "Collecting",
