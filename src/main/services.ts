@@ -593,7 +593,7 @@ export async function initializeServices(
         speechInstaller.view(),
       ]);
       return {
-        model: !!models.view().current,
+        model: models.configured,
         chrome: !!chromeExecutable(),
         readers: { youtube, bilibili: bili, xiaohongshu: xhsAuth.installed() },
         speech: installation.readiness,
@@ -871,7 +871,7 @@ export async function initializeServices(
     expected,
     modelChannels,
     {
-      view: () => models.view(),
+      view: () => models.settings(),
       save: (input) => models.save(input),
       login: (input) => models.login(input),
       remove: (input) => models.remove(input),

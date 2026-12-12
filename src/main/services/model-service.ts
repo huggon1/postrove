@@ -66,7 +66,8 @@ export class ModelService {
     retiredIds: [],
     legacyMigrated: false,
   };
-  private catalog!: Runtime;
+  private catalog?: Runtime;
+  private loadingCatalog?: Promise<void>;
   private candidate?: Candidate;
   private runtimes = new Map<string, Runtime>();
   private drafts = new Set<string>();
@@ -153,7 +154,32 @@ export class ModelService {
       modelsStorePath: join(dir, "models-store.json"),
     };
   }
+  get configured() {
+    return !!this.data.activeId;
+  }
+  async settings() {
+    await this.ensureCatalog();
+    return this.view();
+  }
+  private ensureCatalog() {
+    // Only a connected model or its editor needs the SDK. Failed loads can retry.
+    return (this.loadingCatalog ??= this.loadCatalog().catch((error) => {
+      this.loadingCatalog = undefined;
+      throw error;
+    }));
+  }
+  private async loadCatalog() {
+    const { getSupportedThinkingLevels } = await piSdk();
+    this.supportedThinking = (model) => [...getSupportedThinkingLevels(model)];
+    const catalogDir = join(this.dependencies.root, "catalog");
+    this.catalog = await createModelRuntime({
+      authPath: join(catalogDir, "auth.json"),
+      modelsPath: join(catalogDir, "models.json"),
+      modelsStorePath: join(catalogDir, "models-store.json"),
+    });
+  }
   private async runtime(id: string) {
+    await this.ensureCatalog();
     let runtime = this.runtimes.get(id);
     if (!runtime) {
       runtime = await createModelRuntime(this.paths(id));
@@ -163,8 +189,6 @@ export class ModelService {
   }
   async open() {
     this.data = await this.store.load();
-    const { getSupportedThinkingLevels } = await piSdk();
-    this.supportedThinking = (model) => [...getSupportedThinkingLevels(model)];
     const retained = new Set(
       this.data.connections.map((connection) => connection.id),
     );
@@ -189,12 +213,6 @@ export class ModelService {
       this.data.retiredIds = [];
       await this.store.save(this.data);
     }
-    const catalogDir = join(this.dependencies.root, "catalog");
-    this.catalog = await createModelRuntime({
-      authPath: join(catalogDir, "auth.json"),
-      modelsPath: join(catalogDir, "models.json"),
-      modelsStorePath: join(catalogDir, "models-store.json"),
-    });
     if (this.data.activeId) {
       if (!this.data.legacyMigrated) {
         this.data.legacyMigrated = true;
@@ -313,7 +331,7 @@ export class ModelService {
     const candidate = this.candidate;
     const saved = this.data.connections.find((c) => c.id === candidate?.id);
     const providerMap = new Map(
-      this.catalog.getProviders().map((p) => [p.id, p]),
+      this.catalog?.getProviders().map((p) => [p.id, p]),
     );
     for (const runtime of this.runtimes.values())
       for (const provider of runtime.getProviders())
@@ -335,7 +353,7 @@ export class ModelService {
       providers: [...providerMap.values()]
         .map((provider) => ({
           id: provider.id,
-          builtin: !!this.catalog.getProvider(provider.id),
+          builtin: !!this.catalog?.getProvider(provider.id),
           name: provider.name,
           modelCount: provider.getModels().length,
           authMethods: [
@@ -402,8 +420,6 @@ export class ModelService {
     });
   }
   private async choose(providerId: string, connectionId?: string) {
-    const { getSupportedThinkingLevels } = await piSdk();
-    this.supportedThinking = (model) => [...getSupportedThinkingLevels(model)];
     const saved = connectionId
       ? this.data.connections.find(
           (c) => c.id === connectionId && c.providerId === providerId,
@@ -532,10 +548,6 @@ export class ModelService {
         !runtime.getModels(value.providerId).length
       )
         throw new Error("Pi models.json 校验失败，请检查供应商和模型配置");
-      const { getSupportedThinkingLevels } = await piSdk();
-      this.supportedThinking = (model) => [
-        ...getSupportedThinkingLevels(model),
-      ];
       this.candidate = {
         id,
         providerId: value.providerId,

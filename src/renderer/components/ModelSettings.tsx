@@ -258,7 +258,7 @@ export function ModelSettings({
       input?.focus();
       input?.scrollIntoView({ block: "nearest" });
     });
-  useSnapshot(async (signal) => {
+  const reload = useSnapshot(async (signal) => {
     const revision = ++observed.current;
     try {
       const reply = await bridge.modelView();
@@ -532,7 +532,7 @@ export function ModelSettings({
         action={
           <button
             className="primary small-primary"
-            disabled={busy}
+            disabled={busy || !view}
             onClick={() => {
               setEditingConnectionId(undefined);
               setEditing(true);
@@ -548,6 +548,23 @@ export function ModelSettings({
           </button>
         }
       />
+      {!view &&
+        (error ? (
+          <button
+            className="secondary"
+            onClick={() => {
+              setError("");
+              void reload();
+            }}
+          >
+            {t("重试")}
+          </button>
+        ) : (
+          <div className="loading-state" role="status">
+            <CircleNotch className="spin" />
+            {t("载入中…")}
+          </div>
+        ))}
       <div className="model-connection-list" aria-busy={busy}>
         {view?.connections.map((connection) => {
           const current =

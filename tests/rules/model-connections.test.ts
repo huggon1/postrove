@@ -298,3 +298,25 @@ test("incompatible model reasoning retains the saved model until parameters are 
     await cleanup();
   }
 });
+
+test("an empty library defers the provider catalog until the editor opens", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-empty-"));
+  const service = new ModelService({
+    root,
+    storage: { load: async () => null, save: async () => {} },
+    openLogin: async () => {},
+    changed: () => {},
+    check: async () => {},
+  });
+  t.after(async () => {
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await service.open();
+  assert.equal(service.configured, false);
+  await assert.rejects(stat(join(root, "catalog")), { code: "ENOENT" });
+  const [a, b] = await Promise.all([service.settings(), service.settings()]);
+  assert.ok(a.providers.length > 0);
+  assert.deepEqual(a.providers, b.providers);
+  assert.equal(a.current, null);
+});
