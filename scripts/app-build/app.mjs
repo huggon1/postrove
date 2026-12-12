@@ -15,11 +15,14 @@ const identity = {
   builtAt: new Date().toISOString(),
 };
 const define = { __POSTROVE_BUILD_IDENTITY__: JSON.stringify(identity) };
-await rm("dist", { recursive: true, force: true });
-await mkdir("dist/renderer", { recursive: true });
-await mkdir("dist/assets", { recursive: true });
-await mkdir("dist/platforms", { recursive: true });
-await mkdir("dist/worker", { recursive: true });
+// The homepage can be previewed while rebuilding or testing the desktop.
+await Promise.all(
+  ["main", "renderer", "assets", "worker", "platforms"].map(async (name) => {
+    const dir = `dist/${name}`;
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+  }),
+);
 await sharp("assets/postrove-icon.svg", { density: 576 })
   .resize(1024, 1024)
   .png()
