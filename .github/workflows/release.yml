@@ -49,13 +49,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "${PACKAGE_RUN_ID}" =~ ^[0-9]+$ ]]
-          metadata="${RUNNER_TEMP}/upgrade-source.json"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${PACKAGE_RUN_ID}" > "${metadata}"
-          source_sha=$(jq -er 'select(.path == ".github/workflows/release.yml") | .head_sha' "${metadata}")
-          git fetch origin "${source_sha}"
-          git diff --quiet "${source_sha}" "${GITHUB_SHA}" -- \
-            src assets packaging electron-builder.yml scripts/app-build package.json package-lock.json \
-            || { echo 'Production inputs changed; prepare fresh signed packages.'; exit 1; }
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$PACKAGE_RUN_ID"
+          metadata="$RUNNER_TEMP/upgrade-source.json"
+          gh api "$run" > "$metadata"
+          gh api "$run/jobs?per_page=100" | node scripts/checks/ci.mjs verify-upgrade-source "$metadata"
 
   package:
     name: macOS arm64 package
