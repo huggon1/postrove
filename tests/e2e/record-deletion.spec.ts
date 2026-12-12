@@ -1,28 +1,23 @@
-import { launchChineseApplication } from "../support/application";
-import { test, expect } from "@playwright/test";
-import { mkdtemp, mkdir, writeFile, readFile, rm, cp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { test, expect, button, saveJson } from "../support/desktop";
+import { cp } from "node:fs/promises";
 import { createServer } from "node:http";
 
 // Failure cases: deletion removes a linked result or follow, undo loses identity,
 // restart resurrects a hidden record, active deletion skips Stop confirmation,
 // a repeated candidate reuses a deleted output, or invalid IPC changes history.
-test("record deletion preserves independent results and persists undo and visibility", async ({}, info) => {
+test("record deletion preserves independent results and persists undo and visibility", async ({
+  profile,
+  desktop,
+  serve,
+}, info) => {
   test.setTimeout(120_000);
-  const root = await mkdtemp(join(tmpdir(), "postrove-deletion-"));
-  const profile = join(root, "profile");
-  await mkdir(profile);
-  await writeFile(
-    join(profile, "model-connection.json"),
-    JSON.stringify({
-      method: "generic_api",
-      baseUrl: "http://127.0.0.1:1",
-      api: "openai-completions",
-      modelId: "fixture",
-      apiKey: "fictional",
-    }),
-  );
+  await saveJson(profile, "model-connection.json", {
+    method: "generic_api",
+    baseUrl: "http://127.0.0.1:1",
+    api: "openai-completions",
+    modelId: "fixture",
+    apiKey: "fictional",
+  });
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
@@ -77,22 +72,10 @@ test("record deletion preserves independent results and persists undo and visibi
     else if (req.url === "/summary") res.end(JSON.stringify("保存的摘要。"));
     else res.end("{}");
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const launch = () =>
-    launchChineseApplication({
-      args: ["."],
-      env: {
-        ...process.env,
-        POSTROVE_RUN_MODE: "test",
-        POSTROVE_TEST_DATA: profile,
-        POSTROVE_TEST_WORKERS: resolve("build/test-workers"),
-        POSTROVE_TEST_ENDPOINT: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
-        POSTROVE_EVAL_DENY_KEYCHAIN: "1",
-      },
-    });
-  let app = await launch();
+  const endpoint = await serve(server);
+  const launch = () => desktop({ mode: "test", endpoint, workers: "default" });
+  let { app, page } = await launch();
   try {
-    let page = await app.firstWindow();
     await page.evaluate(() =>
       window.postrove.saveAdvisorSettings({ enabled: ["x-grok-en"] }),
     );
@@ -132,50 +115,41 @@ test("record deletion preserves independent results and persists undo and visibi
     };
     await expect.poll(async () => (await tasks())[0]?.state).toBe("completed");
     const parsed = (await tasks())[0];
-    await page
-      .getByRole("navigation", { name: "主导航" })
-      .getByRole("button", { name: "阅读", exact: true })
-      .click();
+    await button(
+      page.getByRole("navigation", { name: "主导航" }),
+      "阅读",
+    ).click();
     // Main commits completion before the debounced workspace snapshot reaches React.
     await expect(page.locator(".reading-card-footer")).toContainText("已完成");
-    await page.getByRole("button", { name: "删除内容", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Deletion source", exact: true }),
-    ).toHaveCount(0);
-    await page.getByRole("button", { name: "撤销", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Deletion source", exact: true }),
-    ).toBeVisible();
+    await button(page, "删除内容").click();
+    await expect(button(page, "Deletion source")).toHaveCount(0);
+    await button(page, "撤销").click();
+    await expect(button(page, "Deletion source")).toBeVisible();
     expect((await tasks())[0].materialId).toBe(parsed.materialId);
     await page.evaluate(
       (id) => window.postrove.deleteRecord({ kind: "task", id }),
       parsed.taskId,
     );
-    await expect(
-      page.getByRole("button", { name: "Deletion source", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "删除内容", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Deletion source", exact: true }),
-    ).toHaveCount(0);
+    await expect(button(page, "Deletion source")).toBeVisible();
+    await button(page, "删除内容").click();
+    await expect(button(page, "Deletion source")).toHaveCount(0);
     expect((await collect()).ok).toBe(true);
     await expect.poll(async () => (await tasks())[0]?.state).toBe("completed");
     expect((await tasks())[0].taskId).not.toBe(parsed.taskId);
-    await page
-      .getByRole("navigation", { name: "主导航" })
-      .getByRole("button", { name: "话题", exact: true })
-      .click();
+    await button(
+      page.getByRole("navigation", { name: "主导航" }),
+      "话题",
+    ).click();
     await page
       .getByRole("button", { name: /^Deletion review question/ })
       .click();
     let thread = page.getByRole("dialog", { name: "话题详情" });
-    await thread.getByRole("button", { name: "删除话题", exact: true }).click();
+    await button(thread, "删除话题").click();
     await expect(
       page.getByRole("button", { name: /^Deletion review question/ }),
     ).toHaveCount(0);
     await app.close();
-    app = await launch();
-    page = await app.firstWindow();
+    ({ app, page } = await launch());
     await expect(
       page.getByRole("button", { name: /^Deletion review question/ }),
     ).toHaveCount(0);
@@ -193,19 +167,15 @@ test("record deletion preserves independent results and persists undo and visibi
     );
     await page.getByRole("button", { name: /^Active deletion/ }).click();
     thread = page.getByRole("dialog", { name: "话题详情" });
-    await thread.getByRole("button", { name: "删除话题", exact: true }).click();
+    await button(thread, "删除话题").click();
     const confirmation = page.getByRole("dialog", {
       name: "停止并删除",
       exact: true,
     });
     await expect(confirmation).toBeVisible();
-    await confirmation
-      .getByRole("button", { name: "保留记录", exact: true })
-      .click();
-    await thread.getByRole("button", { name: "删除话题", exact: true }).click();
-    await confirmation
-      .getByRole("button", { name: "停止并删除", exact: true })
-      .click();
+    await button(confirmation, "保留记录").click();
+    await button(thread, "删除话题").click();
+    await button(confirmation, "停止并删除").click();
     await expect(confirmation).toBeHidden();
     const journal = await page.evaluate(() =>
       window.postrove.recordDeletions(),
@@ -247,7 +217,5 @@ test("record deletion preserves independent results and persists undo and visibi
         recursive: true,
       });
     }
-    await new Promise<void>((done) => server.close(() => done()));
-    await rm(root, { recursive: true, force: true });
   }
 });

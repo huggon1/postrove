@@ -1,13 +1,6 @@
-import {
-  test,
-  expect,
-  chromium,
-  _electron as electron,
-} from "@playwright/test";
-import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { expect, chromium } from "@playwright/test";
+import { test, complete } from "../support/agent";
+
 import { readXhsVideoContext } from "../../src/main/services/xiaohongshu-video-context";
 
 test("XHS video context uses the task document, preserves guest cookies and separates access challenges", async () => {
@@ -112,17 +105,13 @@ for (const scenario of [
     label: "another video's diagnostic at its requested address",
   },
 ]) {
-  test(`XHS video Agent retains ${scenario.label}`, async ({}, info) => {
-    const root = await mkdtemp(join(tmpdir(), "postrove-xhs-agent-"));
+  test(`XHS video Agent retains ${scenario.label}`, async ({ agent }, info) => {
     const full =
       "https://www.xiaohongshu.com/explore/abcdef1234567890abcdef12?xsec_token=fictional-browser-access";
     const intake = scenario.short ? "https://xhslink.com/o/fictional" : full;
     let calls = 0;
     let unobservedRejected = false;
-    const server = createServer(async (req, res) => {
-      let raw = "";
-      for await (const part of req) raw += part;
-      const input = JSON.parse(raw);
+    const { app, endpoint } = await agent("xiaohongshu", (input, res) => {
       const results = input.messages
         .filter((message: any) => message.role === "tool")
         .map((message: any) => {
@@ -179,90 +168,56 @@ for (const scenario of [
         res.end("{}");
         return;
       }
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      const delta = output
-        ? { role: "assistant", content: JSON.stringify(output) }
-        : {
-            role: "assistant",
-            tool_calls: [
-              {
-                index: 0,
-                id: `xhs-${calls}`,
-                type: "function",
-                function: { name, arguments: JSON.stringify(args) },
-              },
-            ],
-          };
-      for (const [value, reason] of [
-        [delta, null],
-        [{}, output ? "stop" : "tool_calls"],
-      ])
-        res.write(
-          `data: ${JSON.stringify({ id: `xhs-${calls}`, object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta: value, finish_reason: reason }] })}\n\n`,
-        );
-      res.end("data: [DONE]\n\n");
-    });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
-    const endpoint = `http://127.0.0.1:${(server.address() as any).port}/v1`;
-    const app = await electron.launch({
-      args: [resolve("build/test-workers/xiaohongshu-app.mjs")],
-      env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-    });
-    try {
-      const result = await app.evaluate(
-        async (_electron, input) => (globalThis as any).collectXhsVideo(input),
-        { endpoint, ...scenario },
+      complete(
+        res,
+        output
+          ? { content: JSON.stringify(output) }
+          : { id: `xhs-${calls}`, name, args },
+        `xhs-${calls}`,
       );
-      expect(unobservedRejected).toBe(true);
-      expect(result.extractions).toBe(1);
-      expect(result.materials).toHaveLength(1);
-      const material = result.materials[0];
-      expect(material.url).toBe(intake);
-      expect(material.source.sourceUrl).toBe(intake);
-      if (scenario.short) expect(material.source.resolvedSourceUrl).toBe(full);
-      expect(material.source.platform).toBe("xiaohongshu");
-      expect(material.source.markdown).toContain("Written page description");
-      expect(material.source.images).toHaveLength(1);
-      if (scenario.mediaFailure)
-        expect(material.source.evidence).toBeUndefined();
-      else {
-        expect(material.source.evidence.provenance.source).toBe(
-          "application_asr",
-        );
-        expect(material.source.evidence.visualCoverage).toBe("unknown");
-        expect(material.source.markdown).toContain(
-          "Recognized spoken fixture content.",
-        );
-        expect(material.source.evidence.segments[0].url).toBe(full);
-      }
-      if (scenario.mediaFailure || scenario.speechFailure) {
-        expect(result.diagnostics[full].stage).toBe(
-          scenario.mediaFailure ? "access" : "transcription",
-        );
-        expect(result.diagnostics[full].evidence.failureCode).toBe(
-          scenario.mediaFailure
-            ? "access_parameters_invalid"
-            : "process_failed",
-        );
-        expect(material.diagnostic).toEqual(result.diagnostics[full]);
-      } else expect(material.diagnostic).toBeUndefined();
-      if (scenario.referenceFailure) {
-        expect(result.diagnostics[result.reference].code).toBe(
-          "login_required",
-        );
-        expect(result.diagnostics[result.reference].stage).toBe("captions");
-        expect(result.diagnostics[full]).toBeUndefined();
-      }
-      await info.attach("controlled-xhs-reading.json", {
-        body: JSON.stringify(result, null, 2),
-        contentType: "application/json",
-      });
-    } finally {
-      await app.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      await rm(root, { recursive: true, force: true });
+    });
+    const result = await app.evaluate(
+      async (_electron, input) => (globalThis as any).collectXhsVideo(input),
+      { endpoint, ...scenario },
+    );
+    expect(unobservedRejected).toBe(true);
+    expect(result.extractions).toBe(1);
+    expect(result.materials).toHaveLength(1);
+    const material = result.materials[0];
+    expect(material.url).toBe(intake);
+    expect(material.source.sourceUrl).toBe(intake);
+    if (scenario.short) expect(material.source.resolvedSourceUrl).toBe(full);
+    expect(material.source.platform).toBe("xiaohongshu");
+    expect(material.source.markdown).toContain("Written page description");
+    expect(material.source.images).toHaveLength(1);
+    if (scenario.mediaFailure) expect(material.source.evidence).toBeUndefined();
+    else {
+      expect(material.source.evidence.provenance.source).toBe(
+        "application_asr",
+      );
+      expect(material.source.evidence.visualCoverage).toBe("unknown");
+      expect(material.source.markdown).toContain(
+        "Recognized spoken fixture content.",
+      );
+      expect(material.source.evidence.segments[0].url).toBe(full);
     }
+    if (scenario.mediaFailure || scenario.speechFailure) {
+      expect(result.diagnostics[full].stage).toBe(
+        scenario.mediaFailure ? "access" : "transcription",
+      );
+      expect(result.diagnostics[full].evidence.failureCode).toBe(
+        scenario.mediaFailure ? "access_parameters_invalid" : "process_failed",
+      );
+      expect(material.diagnostic).toEqual(result.diagnostics[full]);
+    } else expect(material.diagnostic).toBeUndefined();
+    if (scenario.referenceFailure) {
+      expect(result.diagnostics[result.reference].code).toBe("login_required");
+      expect(result.diagnostics[result.reference].stage).toBe("captions");
+      expect(result.diagnostics[full]).toBeUndefined();
+    }
+    await info.attach("controlled-xhs-reading.json", {
+      body: JSON.stringify(result, null, 2),
+      contentType: "application/json",
+    });
   });
 }

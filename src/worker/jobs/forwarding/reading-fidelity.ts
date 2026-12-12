@@ -15,7 +15,60 @@ function executable(token: Token): token is Tokens.Code {
     token.text,
   );
 }
-export function preserveReadingSyntax(original: string, translated: string) {
+const destinations = (list: Token[]) =>
+  list.filter(
+    (t): t is Tokens.Link | Tokens.Image =>
+      t.type === "link" || t.type === "image",
+  );
+
+// A correction may still localize one pathname. Only restore it when both
+// sequences anchor the same unique token. Parsing again checks the result.
+function restorePath(original: Token[], translated: Token[], text: string) {
+  const before = destinations(original);
+  const after = destinations(translated);
+  if (before.length !== after.length) return text;
+  const changes = before.flatMap((token, i) =>
+    token.type !== after[i].type || token.href !== after[i].href ? [i] : [],
+  );
+  if (changes.length !== 1) return text;
+  const source = before[changes[0]],
+    draft = after[changes[0]];
+  const url = URL.parse(source.href),
+    other = URL.parse(draft.href);
+  if (
+    source.type !== draft.type ||
+    !url ||
+    !other ||
+    url.protocol !== "https:" ||
+    url.origin !== other.origin ||
+    url.username ||
+    url.password ||
+    other.username ||
+    other.password ||
+    before.some((token) => token !== source && token.href === draft.href) ||
+    after.some((token) => token !== draft && token.href === source.href) ||
+    draft.raw.split(draft.href).length !== 2 ||
+    text.split(draft.raw).length !== 2
+  )
+    return text;
+  const restored = text.replace(draft.raw, () =>
+    draft.raw.replace(draft.href, () => source.href),
+  );
+  const links = destinations(tokens(restored));
+  return links.length === before.length &&
+    links.every(
+      (token, i) =>
+        token.type === before[i].type && token.href === before[i].href,
+    )
+    ? restored
+    : text;
+}
+
+export function preserveReadingSyntax(
+  original: string,
+  translated: string,
+  repairPath = false,
+) {
   const source = tokens(original),
     output = tokens(translated);
   let text = translated;
@@ -39,21 +92,16 @@ export function preserveReadingSyntax(original: string, translated: string) {
       text = text.replace(pattern, (raw) => replacements.get(raw)!);
     }
   }
+  if (repairPath) text = restorePath(source, tokens(text), text);
   const restored = tokens(text);
   const urls = (list: Token[]) =>
-    list.flatMap((t) =>
-      t.type === "link" || t.type === "image" ? [t.href] : [],
-    );
+    new Set(destinations(list).map((t) => t.href));
   const expected = urls(source),
     actual = urls(restored);
-  const missing = [...new Set(expected.filter((url) => !actual.includes(url)))];
-  const invented = [
-    ...new Set(
-      actual.filter(
-        (url) => !expected.includes(url) && !original.includes(url),
-      ),
-    ),
-  ];
+  const missing = [...expected].filter((url) => !actual.has(url));
+  const invented = [...actual].filter(
+    (url) => !expected.has(url) && !original.includes(url),
+  );
   const missingCode = source
     .filter(executable)
     .some(

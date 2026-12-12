@@ -57,54 +57,30 @@ export function Members({
     setBusy(true);
     setError("");
     try {
-      const reply =
-        kind === "check"
-          ? await bridge.platformStatus(current.connectionId)
-          : await (kind === "login"
-              ? bridge.loginPlatform(current.connectionId)
-              : kind === "home"
-                ? bridge.openPlatformHome(current.connectionId)
-                : bridge.logoutPlatform(current.connectionId));
-      if (!reply.ok) {
-        setError(reply.message);
-        if (kind === "check")
-          setStatus((old) => ({
-            ...old,
-            [current.connectionId]: {
-              ...old[current.connectionId],
-              state: "error",
-              error: t("状态读取失败"),
-            },
-          }));
-        return false;
+      const id = current.connectionId;
+      if (kind !== "check") {
+        const reply = await {
+          login: bridge.loginPlatform,
+          home: bridge.openPlatformHome,
+          logout: bridge.logoutPlatform,
+        }[kind](id);
+        if (!reply.ok) {
+          setError(reply.message);
+          return false;
+        }
+        if (kind !== "home") setWaiting(kind === "login");
       }
-      const check = await bridge.platformStatus(current.connectionId);
-      if (check.ok) {
-        setStatus((old) => ({
-          ...old,
-          [current.connectionId]: {
-            ...check.value,
-            state: "ready",
-            signedIn: check.value.signedIn,
-            installed:
-              "installed" in check.value ? !!check.value.installed : true,
-          },
-        }));
-        if (kind === "check" && !check.value.signedIn)
-          setError(t("尚未检测到登录"));
-      } else {
-        setError(t("状态读取失败"));
-        setStatus((old) => ({
-          ...old,
-          [current.connectionId]: {
-            ...old[current.connectionId],
-            state: "error",
-            error: t("状态读取失败"),
-          },
-        }));
-      }
-      if (kind === "login") setWaiting(true);
-      if (kind === "logout") setWaiting(false);
+      const check = await bridge.platformStatus(id);
+      setStatus((old) => ({
+        ...old,
+        [id]: check.ok
+          ? { ...check.value, state: "ready" }
+          : { ...old[id], state: "error", error: t("状态读取失败") },
+      }));
+      if (!check.ok)
+        setError(kind === "check" ? check.message : t("状态读取失败"));
+      else if (kind === "check" && !check.value.signedIn)
+        setError(t("尚未检测到登录"));
       return check.ok;
     } catch {
       setError(t("平台登录操作未完成，请稍后重试"));

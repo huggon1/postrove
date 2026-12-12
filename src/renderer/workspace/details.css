@@ -1,0 +1,230 @@
+@import "./schedules.css";
+
+/* One native dialog stack, including confirmations and the search switcher */
+.modal {
+  padding: 0; max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px);
+  background: var(--surface); color: var(--ink); border: 0; border-radius: 16px;
+  box-shadow: 0 16px 80px #0002,0 1px 5px #0001; overflow: hidden;
+}
+.modal[open] { animation: lift .26s var(--ease) }
+.modal::backdrop { background: #00000042; backdrop-filter: blur(3px); animation: fade .19s }
+@keyframes lift { from { opacity: .1; translate: 0 11px; scale: .99 } }
+.dialog-frame { display: flex; flex-direction: column; height: 100%; max-height: inherit; min-height: 0 }
+.modal-top, .modal-header-actions, .reply-author, .reply-language-tools, .reply-section-head,
+.receipt-row, .receipt-actions, .sources-heading, .selection-bar, .reader-toolbar, .reader-task-actions,
+.reader-meta, .content-language-modes, .source-tile, .thread-end, .receipt-reason, .topic-connection-feedback,
+.reply-error, .reply-waiting, .workspace-error, .toast { display: flex; align-items: center; gap: 10px }
+.modal-top { min-height: 58px; flex: none; padding: 11px 19px 11px 26px; border-bottom: var(--hairline) }
+.modal-top h2 { font-size: 16px; letter-spacing: -.02em; font-weight: 620 }
+.modal-header-actions { gap: 4px }
+.modal-title { min-width: 0 }
+.compact-modal { width: 460px }
+.compact-body { padding: 22px 26px 26px; overflow: auto }
+.compact-body > .config-field:first-child { margin-top: 0 }
+.toast { padding: 10px 15px; border-radius: 10px; background: var(--ink); color: white; box-shadow: 0 4px 14px #13132422 }
+.toast > svg { color: #a6ebca }
+.toast .text-button:hover { color: #b1c5ff }
+.inline-error, .workspace-error, .topic-connection-feedback, .reply-error {
+  font-size: 13px; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 8px; color: #963724; background: #fff1eb; margin: 10px 0;
+}
+.workspace-error > span, .topic-connection-feedback > span { flex: 1 }
+.topic-connection-feedback { flex-wrap: wrap }
+.topic-connection-feedback button, .workspace-error button { color: inherit }
+.thread-connection-feedback, .thread-action-error { margin: 4px 24px }
+.finder { margin: min(13vh,105px) auto auto; width: 650px; max-height: min(580px,75dvh); border-radius: 14px }
+.find-input { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: var(--hairline); color: var(--muted) }
+.find-input input { font-size: 17px; outline: none; border: 0; background: transparent; color: var(--ink); padding-inline: 4px }
+.finder #results { overflow-y: auto; padding: 7px }
+.finder [role=option] { width: 100%; display: flex; align-items: center; gap: 10px; border-radius: 8px; text-align: left; padding: 12px }
+.finder [aria-selected=true] { background: var(--accent-light); color: var(--ink) }
+.finder [role=option]:hover { background: var(--soft) }
+.finder [role=option] > small { width: 110px; flex: none; font-size: 12px; color: var(--muted) }
+.finder [role=option] span, .finder [role=option] span small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.finder [role=option] span small { color: var(--muted); margin-top: 2px }
+.finder [role=option] svg { width: 16px; margin-left: auto }
+.finder p { color: var(--muted); margin: 36px auto 50px }
+
+/* Continuous and side-by-side reading share a single set of reply nodes */
+.thread-modal, .reader-modal { width: min(1010px,94vw); height: min(95dvh,1120px) }
+.reader-modal { width: min(888px,94vw) }
+.thread-modal.comparing { width: min(1440px,96vw) }
+.thread-scroll, .reader-scroll { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; scroll-padding-top: 8px }
+.thread-scroll { padding: 0 clamp(24px,5.2vw,80px) 46px }
+.thread-question { margin-top: 23px; padding-bottom: 23px; border-bottom: var(--hairline) }
+.thread-question h1 { margin-top: 9px; font-size: clamp(22px,2.6vw,30px); white-space: pre-wrap; letter-spacing: -.03em }
+.reply-jump-nav {
+  display: flex; padding: 8px 20px; gap: 5px; overflow-x: auto; flex: none; scrollbar-width: thin;
+  background: var(--paper); border-bottom: var(--hairline);
+}
+.reply-jump-nav button { display: flex; flex: none; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 7px; font-size: 12px }
+.reply-jump-nav button:is(:focus-visible,:hover) { color: var(--accent); background: var(--accent-light) }
+.reply-section-head { justify-content: space-between; padding: 12px 0; flex-wrap: wrap }
+.reply-section-head > div, .receipt-actions { display: flex; gap: 6px; flex-wrap: wrap }
+.reply-section-head > .inline-error { flex-basis: 100% }
+.reply-section-head button:last-child, .source-tile .tiny-button { color: var(--accent); background-color: var(--accent-light) }
+.full-reply { padding: 13px 0 32px; min-width: 0; outline-offset: 4px }
+.full-reply + .full-reply { border-top: var(--hairline); padding-top: 28px }
+.full-reply:focus { outline: none }
+.full-reply:focus .reply-author strong { color: var(--accent) }
+.reply-author { gap: 13px }
+.reply-author > div { display: grid; gap: 2px; min-width: 0 }
+.reply-author strong { font-size: 15px; font-weight: 630 }
+.reply-author > div > span, .reader-meta, .receipt-source-state { color: var(--muted); font-size: 12px }
+.reply-body { padding-left: 48px; overflow-wrap: anywhere }
+.reply-language-tools { justify-content: space-between; flex-wrap: wrap; margin: 16px 0; gap: 5px }
+.content-language-modes { gap: 0; background: var(--soft); border-radius: 8px; padding: 3px; flex-shrink: 0 }
+.content-language-modes button { font-size: 12px; padding-inline: 11px; border-radius: 6px; min-height: 32px; color: var(--muted); font-weight: 520 }
+.content-language-modes button[aria-pressed=true] { color: var(--ink); background: white; box-shadow: 0 1px 3px #20203a1c }
+.content-language-modes button:enabled:hover { color: var(--accent) }
+.submitted-question, .receipt-panel, .reader-receipt { background: var(--soft); padding: 13px 16px; border-radius: 9px; font-size: 13px; overflow-wrap: anywhere }
+.submitted-question { white-space: pre-wrap; margin-bottom: 16px }
+.submitted-question span { font-size: 12px; color: var(--muted) }
+.reply-waiting { margin: 14px 0; font-size: 13px; color: var(--muted) }
+.receipt-panel { margin: 14px 0 }
+.receipt-item { padding: 7px 0; border-bottom: var(--hairline) }
+.receipt-row strong { flex: 1; font-weight: 550 }
+.receipt-reason { align-items: start; margin: 5px 0; font-size: 12px }
+.receipt-source-state { margin-left: 33px }
+.receipt-actions { justify-content: flex-end; padding-top: 6px }
+.thread-end { justify-content: center; color: var(--muted); font-size: 12px; margin-top: 20px }
+.thread-end span { flex: 1; border-top: var(--hairline) }
+.thread-end svg { width: 16px }
+.thread-end b { font-weight: 500 }
+.thread-end.outcome-failed, .thread-end.outcome-partial { color: #ae451b }
+.reply-sources { margin: 18px 0 0 }
+.sources-heading { justify-content: space-between; color: var(--muted); font-size: 12px }
+.sources-heading > span { display: flex; align-items: center; gap: 5px }
+.sources-heading svg { width: 16px }
+.source-tile { padding: 12px 14px; margin-top: 6px; border-radius: 9px; border: var(--hairline); background: var(--paper) }
+.source-tile.selected { background: var(--accent-light); border-color: var(--accent) }
+.source-mark { flex: none; color: var(--muted) }
+.source-title { text-align: left; flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 5px; font-size: 13px; align-items: start; overflow-wrap: anywhere }
+.source-title strong { font-weight: 580 }
+.source-title:hover { color: var(--accent) }
+.source-title small { color: var(--muted); font-size: 12px; grid-row: 2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.source-title > svg { width: 15px; color: var(--muted); grid-area: 1/2 }
+.selection-bar { justify-content: space-between; flex: none; padding: 14px 22px; background: white; border-top: var(--hairline); flex-wrap: wrap; font-size: 13px }
+.selection-bar .inline-error { flex: 1 }
+.comparing .thread-scroll { padding-inline: 26px }
+.comparing .reply-list {
+  display: grid; grid-auto-flow: column; grid-auto-columns: max(320px, calc((100% - 18px)/2));
+  gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 10px;
+}
+.comparing .full-reply {
+  scroll-snap-align: start; border: var(--hairline); border-radius: 12px; padding: 18px;
+  max-height: max(320px,calc(100dvh - 234px)); overflow-y: auto; scrollbar-width: thin;
+}
+.comparing .reply-body { padding-left: 0 }
+.comparing .source-mark { display: none }
+.comparing .full-reply:focus-within { border-color: #bcbcbc }
+@media(min-width:1300px) {
+  .comparing .reply-list:has(> :nth-child(3)) { grid-auto-columns: calc((100% - 36px)/3) }
+}
+
+/* Library and document typesetting */
+.library-search {
+  display: flex; align-items: center; gap: 8px; max-width: 100%; border-block: var(--hairline);
+  margin-bottom: 26px; padding: 7px 3px; color: var(--muted);
+}
+.library-search:focus-within { color: var(--accent); border-bottom-color: currentColor }
+.library-search input { border: 0; outline: none; background: transparent; color: var(--ink); padding-inline: 6px }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(256px,100%),1fr)); gap: 32px 22px }
+.reading-card { display: flex; flex-direction: column; min-width: 0; transition: transform .24s var(--ease) }
+.reading-card:hover { transform: translateY(-2px) }
+.reading-cover {
+  display: grid; place-items: center; height: 158px; width: 100%; overflow: hidden; border-radius: 10px;
+  background: repeating-linear-gradient(-45deg,transparent 0 8px,#ffffff47 8px 9px),#e0e5fa;
+  position: relative; color: #586ebc;
+}
+.reading-cover:is(.xiaohongshu,.youtube,.reddit) { background-color: #f6ddd2; color: #b45832 }
+.reading-cover:is(.github,.x) { background-color: #dee9e6; color: #446964 }
+.reading-cover > svg { width: 44px; height: 44px }
+.reading-cover > img { position: absolute; width: 100%; height: 100%; object-fit: cover; inset: 0 }
+.reading-origin { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fffc; color: var(--ink); padding: 4px 8px; font-size: 12px; font-weight: 540; border-radius: 5px; backdrop-filter: blur(8px) }
+.reading-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 15px 2px 0 }
+.reading-card-title { align-self: start; text-align: left }
+.reading-card-title h2 { font-size: 18px; font-weight: 620; line-height: 1.35; letter-spacing: -.02em }
+.reading-card-body > p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.65; font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
+.reading-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 3px; border-top: var(--hairline); color: var(--muted); font-size: 12px; flex-wrap: wrap }
+.reading-card-footer time { font-size: 11px }
+.reading-card-footer .icon-button:hover { color: var(--danger) }
+.reader-controls { border-bottom: var(--hairline); background: var(--paper); padding: 8px clamp(14px,3vw,36px); max-height: 39%; overflow: auto; flex: none }
+.reader-toolbar { justify-content: space-between; flex-wrap: wrap; gap: 4px }
+.reader-task-actions { flex-wrap: wrap; gap: 5px }
+.reader-receipt { margin: 9px 0 3px; background: white; border: var(--hairline) }
+.reader-receipt p { color: var(--danger); margin-top: 6px }
+.material-select { display: flex; align-items: center; gap: 16px; font-size: 13px; margin: 8px 0 3px }
+.material-select > span { flex: none; color: var(--muted) }
+.material-select select { padding: 6px 10px; text-overflow: ellipsis }
+.reader-article { max-width: 735px; margin: auto; padding: 32px 35px 70px; overflow-wrap: anywhere }
+.reader-meta { flex-wrap: wrap; gap: 8px 14px; margin-bottom: 11px }
+.reader-meta > span { font-weight: 590; color: var(--accent) }
+.reader-article h1 { font-size: clamp(28px,3.5vw,40px); letter-spacing: -.035em; margin-bottom: 23px }
+.reader-introduction { margin: 0 0 25px; padding-left: 17px; border-left: 3px solid var(--line); color: #424242; font-size: 16px; line-height: 1.68 }
+.markdown { font-size: 15px; line-height: 1.75; color: #262626; overflow-wrap: anywhere }
+.reader-article .markdown { font-size: 16px; line-height: 1.83 }
+.markdown p { margin-bottom: 1em }
+.markdown :is(h1,h2,h3,h4,h5,h6) { font-family: inherit; font-weight: 620; line-height: 1.36; margin: 1.5em 0 .6em; color: var(--ink); letter-spacing: -.02em }
+.markdown h1 { font-size: 25px }
+.markdown h2 { font-size: 21px }
+.markdown h3 { font-size: 18px }
+.markdown > :first-child { margin-top: 0 }
+.markdown a { color: #2860aa; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #2860aa66 }
+.markdown blockquote { border-left: 3px solid #ccc; margin: 1em 0; padding: 1px 18px; color: var(--muted) }
+.markdown pre { background: var(--soft); border-radius: 9px; padding: 16px; overflow: auto; font-size: 14px; line-height: 1.6 }
+.markdown code { font: .88em var(--mono) }
+.markdown :not(pre)>code { background: var(--soft); border-radius: 4px; padding: 2px 4px }
+.markdown img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 20px auto }
+.markdown table { display: block; overflow: auto; max-width: 100%; font-size: 14px; border-collapse: collapse }
+.markdown :is(td,th) { padding: 8px 12px; border: var(--hairline); text-align: left }
+.markdown th { background: var(--soft) }
+.markdown :is(ul,ol) { padding-left: 1.7em }
+.markdown li { margin: .3em 0 }
+.markdown hr { border: 0; border-top: var(--hairline); margin: 28px 0 }
+.markdown svg { width: auto; height: auto; max-width: 100% }
+
+/* Schedule index */
+.schedule-card { display: grid; grid-template-columns: 110px 1fr auto; align-items: start; gap: 22px; padding: 24px 0; border-top: var(--hairline) }
+.schedule-time { display: grid; gap: 4px; color: var(--accent) }
+.schedule-time > svg { width: 18px }
+.schedule-time > strong { font-size: 24px; font-weight: 520; font-variant-numeric: tabular-nums }
+.schedule-card.paused .schedule-time { color: var(--muted) }
+.schedule-time > span, .schedule-name, .schedule-zone, .schedule-content > p { font-size: 12px; color: var(--muted) }
+.schedule-content { min-width: 0; overflow-wrap: anywhere }
+.schedule-content h2 { font-size: 19px; margin-bottom: 7px }
+.schedule-recipients, .schedule-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.schedule-recipients { margin-bottom: 12px }
+.schedule-switch { margin-top: 0 }
+@media(max-width:740px) {
+  .schedule-card { grid-template-columns: 78px minmax(0,1fr); gap: 15px }
+  .schedule-actions { grid-column: 2; justify-content: flex-end }
+  .schedule-time strong { font-size: 20px }
+  .reply-body { padding-left: 0 }
+  .compare-mode span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .modal-header-actions { flex-wrap: wrap; justify-content: flex-end; gap: 2px }
+  .thread-modal .modal-title { flex: none }
+  .source-mark { display: none }
+}
+@media(max-width:600px) {
+  .modal { max-width: calc(100% - 20px); max-height: calc(100dvh - 24px); border-radius: 13px }
+  .modal:is(.reader-modal,.thread-modal) { max-width: none; max-height: none; width: 100vw; height: 100dvh; border-radius: 0 }
+  .modal-top { padding: 8px 10px 8px 16px; min-height: 51px; gap: 4px }
+  .modal-top h2 { font-size: 15px }
+  .modal-header-actions button, .reply-section-head .text-button, .reader-task-actions .text-button { padding-inline: 6px; gap: 4px }
+  .thread-modal .modal-title { display: none }
+  .thread-modal .modal-header-actions { flex: 1 }
+  .thread-modal .modal-header-actions > :first-child { margin-right: auto }
+  .thread-scroll, .comparing .thread-scroll { padding-inline: 16px }
+  .reply-jump-nav { padding-inline: 9px }
+  .reply-section-head { gap: 4px }
+  .reply-section-head h3 { font-size: 12px }
+  .source-tile { padding: 8px 10px }
+  .reader-article { padding: 25px 20px 60px }
+  .reader-meta { gap: 4px 8px }
+  .reader-task-actions { margin-left: auto }
+  .content-language-modes button { padding-inline: 8px }
+  .comparing .reply-list { grid-auto-columns: 94% }
+  .comparing .full-reply { padding: 12px }
+  .finder [role=option] > small { width: 69px }
+  .toast-stack { bottom: 76px }
+}

@@ -61,6 +61,8 @@ test("documentation and homepage-only changes skip all application jobs", () => 
     "website/media/demo.mp4",
     "scripts/homepage/build.mjs",
     "assets/screenshots/topic-en.png",
+    "assets/film/postrove.mp4",
+    "scripts/film/render.mjs",
   ];
   for (const event of [mainPR, devPR, push, manual]) {
     for (const changedFiles of [[], files, ...files.map((file) => [file])])
@@ -76,6 +78,8 @@ test("runtime Markdown, shared artwork, tooling, tests and unknown paths keep ap
     "assets/postrove-icon.svg",
     "assets/postrove-mark.svg",
     "assets/new.png",
+    "assets/folio.webp",
+    ".github/actions/dependencies/action.yml",
     "package.json",
     "package-lock.json",
     "electron-builder.yml",

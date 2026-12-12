@@ -4,6 +4,10 @@ Commands run from the repository root with Node.js 24 or later and npm.
 
 For branch or worktree creation, PRs, batch promotion, and urgent release fixes, follow the [contribution workflow](contributing.md).
 
+## Try the desktop in a minute
+
+Run `npm ci` once, then `npm run demo` or `npm run demo -- --language zh-CN`. Open the pixel-game topic, compare replies, search for the tutorial and switch to its original text. These records are fictional. The command creates a temporary review profile and removes it on exit. Quit the app to finish. Use a persistent review profile for real setup.
+
 ## Run the application from source
 
 ```sh
@@ -23,6 +27,10 @@ The selected directory retains its records across launches. A separate path defa
 
 In Windows PowerShell, set the same profile with `$env:POSTROVE_TEST_DATA = "$PWD/tmp/dev-profile"` before running `npm run dev`.
 
+## Storage on macOS
+
+Normal startup and reviews use local credential files. Old Chrome profiles with a native marker remain untouched when Postrove selects the isolated store. Sign in once there. Update the complete [Browser skill](../skills/postrove-browser/) to follow the session selector. Older encrypted Telegram or model credentials can be replaced through normal setup. [Storage contracts](data-contracts.md#development-profiles-and-execution-identity) describe explicit legacy options and their system-prompt risk.
+
 ## Work with platform content
 
 Install Google Chrome and configure the platform connection in Members. Shared Chrome retains site sessions under the selected profile. Reddit supports guest use. `npm run setup:xhs` prepares the optional Xiaohongshu note reader. `npm run setup:youtube` downloads and verifies pinned yt-dlp and Deno for original YouTube captions and Bilibili native captions; browser capture supplies fallback. Bilibili caption reading reuses the shared browser session when its subtitle endpoint requires sign-in. `npm run prepare:runtime` prepares both packaged readers.
@@ -33,17 +41,11 @@ Install Google Chrome and configure the platform connection in Members. Shared C
 
 ## Preview the homepage
 
-`npm run homepage:dev` builds the [homepage](../website/index.html) and serves its output at `http://127.0.0.1:4317`. Add `-- --port 4320` to select another port. Restart the preview after source changes. The preview also accepts the published `/postrove/` path prefix.
+Run `npm run homepage:dev` and open [English](http://127.0.0.1:4317/postrove/) or [简体中文](http://127.0.0.1:4317/postrove/zh-CN/). Add `#film` to open the player. Use `-- --port 4320` for another port or `-- --dir dist/homepage` to serve an existing build. Rebuild after editing.
 
-`npm run homepage:build` writes complete English and Simplified Chinese HTML, shared artwork, and `sitemap.xml` into `dist/homepage/`. Preview an existing output directory with `npm run homepage:dev -- --dir dist/homepage`.
+`npm run homepage:build` renders both languages, the four-view desktop tour, the player and the press kit into `dist/homepage/`. [Content](../website/content.js) owns copy. [Artwork](../website/art.js) places the shared objects. The [film guide](../scripts/film/README.md) covers source frames, score, captions and rendering. Refresh screenshots before re-rendering the film. Regenerate the sixteen card images with `node scripts/homepage/posters.mjs` and rebuild the site to package both ZIP downloads. Inspect [the gallery](http://127.0.0.1:4317/postrove/cards.html) before committing.
 
-The homepage presents platform AI, multilingual members, source collection, forwarded posts, reading enhancements, and local material in that order. A final architecture section presents Pi, model access, browser and content agents, and local storage. The reading section shows summaries for collected material, automatic translation, and structured text; it also states that AI replies support translation. `website/content.js` owns their bilingual copy and illustrated sample content. `website/videos.js` selects the public introductory films; `website/media/` contains their posters and timed captions. The build places English at `/` and Simplified Chinese at `/zh-CN/`. The language link opens the corresponding page, film, illustrations, and application screenshots. Each language URL selects its own content on a fresh visit. The preview redirects existing `?lang=zh-CN` links through HTTP; GitHub Pages uses `website/main.js` to open the corresponding language URL after page load.
-
-`website/render.js` supplies the body used by the build. `website/details.js` presents setup, platform, and data-handling answers from the root READMEs. `website/metadata.js` supplies each page's title, description, canonical URL, language alternates, and structured product facts. `website/main.js` enables video playback, reading-version controls, and screenshot tabs on the generated page. `tests/rules/homepage.test.mjs` checks the built HTML, local links and artwork, metadata, sitemap, and preview routes in a temporary directory.
-
-Open `/cards.html` for the eight portrait feature cards and PNG downloads. The cards share the homepage's content and artwork, with portrait layouts in `website/cards.css`. `/cards.html?id=translate&lang=zh-CN` opens one fixed 1080 × 1440 composition. After changing shared artwork or copy, render each card in both languages, capture the complete composition at 1080 × 1440 pixels, and replace the PNGs and ZIP archives in `website/exports/`. Check every card for text clipping, artwork overlap, and readable type at phone width.
-
-The [Homepage workflow](../.github/workflows/pages.yml) builds the static homepage on related pull requests. Updates to homepage files on `main`, or a manual workflow run on `main`, publish that artifact to [GitHub Pages](https://huggon1.github.io/postrove/). The build uses Node.js built-ins. The [screenshot guide](../assets/screenshots/README.md) owns the shared promotional captures.
+[Homepage CI](../.github/workflows/pages.yml) builds related PRs. Deployment uses main and the reviewed static files. App builds preserve the preview folder and the package includes only desktop outputs.
 
 ## Create an installation package
 

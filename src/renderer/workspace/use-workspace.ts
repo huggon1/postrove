@@ -27,6 +27,13 @@ export function useWorkspace() {
     tasks: [],
     partialReports: [],
   });
+  const library = useMemo(
+    () =>
+      [...content.reports, ...(content.partialReports ?? [])].sort((a, b) =>
+        b.fetchedAt.localeCompare(a.fetchedAt),
+      ),
+    [content],
+  );
   const [settings, setSettings] = useState<UiSettings>();
   const [preferences, setPreferences] = useState<ApplicationPreferences>({
     language: "en",
@@ -82,15 +89,10 @@ export function useWorkspace() {
   useEffect(() => {
     alive.current = true;
     void refresh();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = bridge.onChanged(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void refresh(), 120);
-    });
+    const off = bridge.onChanged(() => void refresh());
     return () => {
       alive.current = false;
       generation.current++;
-      clearTimeout(timer);
       off();
     };
   }, [refresh]);
@@ -186,6 +188,7 @@ export function useWorkspace() {
   const errorFor = (scope: string) => operations[scope]?.error ?? "";
   return {
     reports,
+    library,
     follows,
     members,
     content,

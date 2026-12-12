@@ -4,7 +4,11 @@ Postrove presents questions as topics. Selected AI members reply independently t
 
 ## Workspace
 
-The top navigation contains Topics, Reading, and Scheduled messages. Settings and Members open from the top bar. A topic contains the original question, selected members, their replies, source links, and member receipts. Opening a card shows its conversation. The topic list supports all, unread, and scheduled views.
+The desktop sidebar opens Topics, Reading, Scheduled sends, Members and Settings. It collapses to an icon rail. Smaller windows use compact navigation. An empty workspace offers a direct path to each missing prerequisite. A topic keeps the original question, each member's answer, its source links and its receipt together. The topic list supports all, unread and scheduled views.
+
+Search opens with Command/Ctrl+K. It matches visible topic questions, replies, source names and links, reading text in either language, and schedules. Arrow keys select a match. Enter opens it and Escape returns to the draft. Command/Ctrl+N focuses the composer. Command/Ctrl+1, 2 and 3 switch between Topics, Reading and Scheduled sends. Command/Ctrl+Backslash toggles the desktop sidebar.
+
+Compare places existing replies side by side. Member shortcuts move focus to a specific answer. Switching layouts retains source selections. Each member's version, receipts, collection and retry actions retain their existing scope.
 
 The composer sends the question to its selected enabled members. An HTTPS address or a domain address opens Add link. Source collection offers individual, selected, and all-source actions. Each source title opens its original page; the adjacent Reading action opens its collected reading record. Selecting either occurrence of a repeated source selects that source once across member replies. AI members produce independent replies to the original question.
 
@@ -12,7 +16,7 @@ The renderer tracks pending states, errors, and retry actions by operation scope
 
 The current renderer session retains composer questions, schedule drafts, model-editor fields, and bot setup fields across page changes and temporary dismissal. Explicit Cancel discards schedule and model-editor drafts. Sending a topic or saving a schedule or model consumes its submitted draft. Bot verification clears the submitted secret. Credential drafts stay in renderer memory for the current window session.
 
-The composer presents selected members as a summary. Choose recipients opens the selection menu; an empty selection displays that control's label.
+Remove a recipient directly in the composer or use Choose recipients to change the set for this send. Removing a recipient keeps that expert enabled in Members. When the selection empties, show the picker label. Command/Ctrl+Enter sends a ready question or opens link intake. Partial sends require the explicit button.
 
 Postrove checks the active OAuth model connection on startup, when the window becomes active or the device resumes, and when the active model changes. It uses the provider's existing credential refresh. A confirmed authorization failure blocks manual topic sends and opens the active connection's authentication step. The composer retains the question throughout recovery. Each selected, sign-in-required platform uses existing local session evidence. When other recipients are available, an explicit send action submits only those members. Reddit remains eligible for guest use. An unknown state or temporary connection failure allows the send. Link intake keeps its separate action.
 

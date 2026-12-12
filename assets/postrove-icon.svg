@@ -1,23 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128" role="img" aria-label="Postrove">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="deep" x1="15" y1="9" x2="113" y2="129" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#314CD0"/>
-      <stop offset=".53" stop-color="#4264EB"/>
-      <stop offset="1" stop-color="#7896FF"/>
+    <linearGradient id="paper" x2=".24" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ebebed"/>
     </linearGradient>
-    <linearGradient id="white" x1="37" y1="24" x2="91" y2="98" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#E8F1FF"/>
+    <linearGradient id="ink" x2=".26" y2="1">
+      <stop stop-color="#42434A"/>
+      <stop offset=".56" stop-color="#222328"/>
+      <stop offset="1" stop-color="#121317"/>
     </linearGradient>
-    <linearGradient id="ice" x1="31" y1="27" x2="97" y2="101" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#E2F7FF"/>
-      <stop offset="1" stop-color="#8BC6FF"/>
-    </linearGradient>
+    <filter id="lift" x="-.3" y="-.3" width="1.6" height="1.7">
+      <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#101010" flood-opacity=".25"/>
+    </filter>
   </defs>
-  <rect x="3" y="3" width="122" height="122" rx="28" fill="url(#deep)"/>
-  <rect x="3.5" y="3.5" width="121" height="121" rx="27.5" fill="none" stroke="#CFDFFF" stroke-opacity=".25"/>
-  <path d="M38 29H68C88 29 100 40 100 57C100 75 87 86 68 86H56L38 102V29Z" fill="#162A9C" opacity=".2" transform="translate(0 4)"/>
-  <path d="M38 29H68C88 29 100 40 100 57C100 75 87 86 68 86H56V69H67C77 69 82 65 82 57C82 50 77 46 67 46H56V86L38 102V29Z" fill="url(#white)"/>
-  <path d="M38 102L56 86H68C80 86 89 82 95 74L76 90L57 104C52 108 43 107 38 102Z" fill="url(#ice)"/>
-  <path d="M56 46H67C73 46 77 48 80 52L91 41C85 33 78 29 68 29H38L56 46Z" fill="#FFF" opacity=".7"/>
+  <rect x="6" y="7" width="116" height="116" rx="26" fill="#d1d1d4"/>
+  <rect x="6" y="5" width="116" height="116" rx="26" fill="url(#paper)"/>
+  <g transform="translate(16 14)" filter="url(#lift)">
+    <rect x="10" y="12" width="58" height="71" rx="9" fill="#86898F" transform="rotate(-14 39 48)"/>
+    <rect x="19" y="9" width="58" height="73" rx="8" fill="#DADBDE" transform="rotate(-4 48 46)"/>
+    <g transform="rotate(8 55 50)">
+      <rect x="26" y="12" width="57" height="73" rx="8" fill="url(#ink)"/>
+      <path fill="#fff" fill-rule="evenodd" d="M39 27h18a14 14 0 0 1 0 28h-7v11H39zm11 9v10h6a5 5 0 0 0 0-10z"/>
+      <path d="M62 66h11v25l-5.5-4-5.5 4z" fill="#ff733b"/>
+    </g>
+  </g>
 </svg>

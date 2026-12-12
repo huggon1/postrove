@@ -79,7 +79,11 @@ export async function executeContent(
         " Repair the draft using the original. Return the complete result with the exact original link destinations, code and identifiers.",
       onPartial,
     );
-    checked = preserveReadingSyntax(input.text, output);
+    checked = preserveReadingSyntax(
+      input.text,
+      output,
+      input.operation !== "format_content",
+    );
   }
   if (!checked.valid) throw new Error("Content preservation check failed");
   return checked.text;

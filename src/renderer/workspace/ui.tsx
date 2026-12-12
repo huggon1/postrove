@@ -9,7 +9,6 @@ import {
 import { User, X } from "@phosphor-icons/react";
 import { advisorById, type AdvisorId } from "../../shared/advisor-contracts";
 import { t, useLanguage } from "../i18n";
-import "./ui-overlays.css";
 
 export function Avatar({
   id,
