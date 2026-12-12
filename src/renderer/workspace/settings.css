@@ -1,47 +1,31 @@
-.settings-layout {
-  display: grid;
-  grid-template-columns: 183px minmax(0, 1fr);
-  gap: 32px;
-  align-items: start;
-}
 .settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px 0;
-  position: sticky;
-  top: 24px;
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin;
+  white-space: nowrap; padding-bottom: 9px; margin-bottom: 15px;
 }
 .settings-nav button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 13px 15px;
-  border-radius: 8px;
-  text-align: left;
-  font-size: 13px;
-  color: var(--muted);
+  flex: none; display: flex; align-items: center; gap: 7px; padding: 10px 12px;
+  font-size: 13px; color: var(--muted); border-radius: 8px; text-align: left;
 }
-.settings-nav button:hover {
-  background: var(--accent-light);
-}
-.settings-nav button[aria-current] {
-  color: var(--accent);
-  background: var(--accent-light);
-  font-weight: 600;
-}
+.settings-nav svg { width: 17px; height: 17px }
+.settings-nav button:hover { background: var(--soft); color: var(--ink) }
+.settings-nav button[aria-current] { background: var(--accent-light); color: var(--ink); font-weight: 550 }
 .settings-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 7px 0 26px;
-  min-height: 66px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 7px 0 20px; min-height: 60px;
 }
-.settings-section-head h2 {
-  font-size: 25px;
-  letter-spacing: -0.6px;
-  font-weight: 640;
+.settings-section-head h2 { font-size: 20px; letter-spacing: -.025em; font-weight: 600 }
+@media (min-width: 936px) {
+  .page[data-page=settings] .main-column { max-width: 850px }
+  .topbar:not(.collapsed) + .page .settings-nav {
+    position: fixed; z-index: 6; inset: 267px auto 113px 0; width: var(--rail);
+    padding: 8px 15px; margin: 0; flex-direction: column; gap: 2px;
+    overflow: auto; -webkit-app-region: no-drag;
+  }
+  .settings-nav button:hover { background: #00000009 }
+  .settings-nav button[aria-current] { background: #eaeaea }
+}
+@media (max-height: 540px) and (min-width: 936px) {
+  .topbar:not(.collapsed) + .page .settings-nav { top: 225px }
 }
 .inbox-connections {
   display: grid;
@@ -1586,58 +1570,7 @@
     animation: none;
   }
 }
-@media (min-width: 1100px) {
-  html:lang(en) .settings-layout {
-    grid-template-columns: 205px minmax(0, 1fr);
-  }
-}
-@media (max-width: 1100px) {
-  .settings-layout {
-    gap: 30px;
-    grid-template-columns: 155px minmax(0, 1fr);
-  }
-  .settings-nav button {
-    padding: 13px 10px;
-    font-size: 12px;
-  }
-  .settings-nav svg {
-    width: 18px;
-  }
-  .settings-section-head h2 {
-    font-size: 23px;
-  }
-}
-@media (max-width: 1099px) {
-  .settings-layout {
-    grid-template-columns: minmax(0,1fr);
-    gap: 15px;
-    min-height: 0;
-  }
-  .settings-nav {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    scrollbar-width: none;
-    white-space: nowrap;
-    padding: 0 0 8px;
-    gap: 4px;
-  }
-  .settings-nav button {
-    padding: 10px 12px;
-    gap: 6px;
-    flex: none;
-  }
-  .settings-nav button > svg {
-    width: 16px;
-  }
-  .settings-section-head {
-    padding: 13px 0 23px;
-  }
-}
 @media (max-width: 600px) {
-  .settings-layout {
-    gap: 14px;
-  }
   .settings-nav {
     margin-left: -5px;
     margin-right: -5px;

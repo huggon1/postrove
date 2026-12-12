@@ -199,6 +199,7 @@ export function ModelSettings({
   onReauthorizeHandled?(): void;
 } = {}) {
   const [view, setView] = useState<ModelView>();
+  const observed = useRef(0);
   const [editingConnectionId, setEditingConnectionId] = useState<string>();
   const [editing, setEditing] = useState(false),
     [step, setStep] = useState(0),
@@ -257,13 +258,12 @@ export function ModelSettings({
       input?.scrollIntoView({ block: "nearest" });
     });
   useEffect(() => {
-    let active = true,
-      version = 0;
+    let active = true;
     const load = async () => {
-      const revision = ++version;
+      const revision = ++observed.current;
       try {
         const reply = await bridge.modelView();
-        if (!active || revision !== version) return;
+        if (!active || revision !== observed.current) return;
         if (reply.ok) setView(reply.value);
         else setError(t(reply.message));
       } catch {
@@ -291,7 +291,7 @@ export function ModelSettings({
     const pendingNew = editorDrafts.get("new");
     if (
       !editingConnectionId &&
-      pendingNew?.candidateId &&
+      pendingNew?.candidateId === view.selected.id &&
       pendingNew.providerId === view.selected.providerId &&
       !view.connections.some(
         (connection) => connection.id === view.selected!.id,
@@ -327,6 +327,38 @@ export function ModelSettings({
     } finally {
       setBusy(false);
     }
+  }
+  async function chooseProvider() {
+    const custom = connectionMode === "custom";
+    if (custom) {
+      try {
+        jsonObject(customJson);
+      } catch {
+        const message = t("请填写有效的 JSON 对象");
+        setError(message);
+        setFieldErrors({ customJson: message });
+        focusField("customJson");
+        return;
+      }
+    }
+    await action(async () => {
+      const reply = await (custom
+        ? bridge.configureModelCatalog({
+            providerId: customProvider,
+            modelsJson: customJson,
+          })
+        : bridge.selectModelConnection({ providerId }));
+      if (!reply.ok) return reply;
+      // Never display the previous provider's authentication methods while
+      // waiting for a batched workspace notification.
+      const next = await bridge.modelView();
+      if (!next.ok) return next;
+      if (!next.value.selected) throw new Error("Missing model candidate");
+      observed.current++;
+      setView(next.value);
+      setStep(1);
+      return reply;
+    });
   }
   const selected = view?.selected;
   const selectedMatchesEditor =
@@ -785,34 +817,7 @@ export function ModelSettings({
                       ? !providerId
                       : !customProvider.trim() || !customJson.trim())
                   }
-                  onClick={async () => {
-                    if (connectionMode === "custom") {
-                      try {
-                        jsonObject(customJson);
-                      } catch {
-                        setError(t("请填写有效的 JSON 对象"));
-                        setFieldErrors({
-                          customJson: t("请填写有效的 JSON 对象"),
-                        });
-                        focusField("customJson");
-                        return;
-                      }
-                      if (
-                        await action(() =>
-                          bridge.configureModelCatalog({
-                            providerId: customProvider,
-                            modelsJson: customJson,
-                          }),
-                        )
-                      )
-                        setStep(1);
-                    } else if (
-                      await action(() =>
-                        bridge.selectModelConnection({ providerId }),
-                      )
-                    )
-                      setStep(1);
-                  }}
+                  onClick={() => void chooseProvider()}
                 >
                   {t("继续")}
                   <ArrowRight />

@@ -13,7 +13,7 @@ export function platformStatusLabel(status?: PlatformStatus) {
   if (status?.signedIn === undefined) return t("正在读取…");
   return t(status.signedIn ? "已连接" : "未连接");
 }
-export function usePlatformStatus() {
+export function usePlatformStatus(active = true) {
   const [status, setStatus] = useState<Record<string, PlatformStatus>>({});
   const alive = useRef(true),
     revision = useRef(0);
@@ -48,6 +48,7 @@ export function usePlatformStatus() {
     );
   }, []);
   useEffect(() => {
+    if (!active) return;
     alive.current = true;
     void load();
     const off = bridge.onChanged(() => void load());
@@ -56,6 +57,6 @@ export function usePlatformStatus() {
       revision.current++;
       off();
     };
-  }, [load]);
+  }, [load, active]);
   return [status, setStatus, load] as const;
 }

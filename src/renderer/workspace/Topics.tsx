@@ -302,7 +302,7 @@ export function Composer({
                 </button>
               );
             })}
-          {!enabled.length && (
+          {!enabled.length && workspace.reports.length > 0 && (
             <button className="text-button" onClick={onMembers}>
               <Plus />
               {t("添加成员")}
@@ -310,7 +310,11 @@ export function Composer({
           )}
         </div>
         <div className="compose-actions">
-          <div className="recipient-menu-wrap" ref={menu.root}>
+          <div
+            className="recipient-menu-wrap"
+            ref={menu.root}
+            hidden={!enabled.length}
+          >
             <IconButton
               ref={menu.trigger}
               disabled={busy}

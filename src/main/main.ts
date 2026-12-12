@@ -60,9 +60,18 @@ if (!locked) {
   releaseProfile();
   app.on("quit", () => rmSync(ownerPath, { force: true }));
 
+  // A stream of worker progress must refresh the window even before it goes quiet.
+  let changeTimer: NodeJS.Timeout | undefined;
   const changed = () => {
-    for (const window of BrowserWindow.getAllWindows())
-      window.webContents.send(channels.changed);
+    if (changeTimer || shuttingDown) return;
+    changeTimer = setTimeout(() => {
+      changeTimer = undefined;
+      if (!shuttingDown)
+        for (const window of BrowserWindow.getAllWindows())
+          if (!window.webContents.isDestroyed())
+            window.webContents.send(channels.changed);
+    }, 100);
+    changeTimer.unref();
   };
 
   const open = () => {

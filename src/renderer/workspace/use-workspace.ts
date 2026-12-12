@@ -89,15 +89,10 @@ export function useWorkspace() {
   useEffect(() => {
     alive.current = true;
     void refresh();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = bridge.onChanged(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void refresh(), 120);
-    });
+    const off = bridge.onChanged(() => void refresh());
     return () => {
       alive.current = false;
       generation.current++;
-      clearTimeout(timer);
       off();
     };
   }, [refresh]);
