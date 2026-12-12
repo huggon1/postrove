@@ -17,149 +17,116 @@ import {
   type DesktopBridge,
 } from "../shared/ipc-contracts";
 
+const read = (channel: string) => () => ipcRenderer.invoke(channel);
+const send = (channel: string) => (value: unknown) =>
+  ipcRenderer.invoke(channel, value);
+const pair = (channel: string) => (key: unknown, value: unknown) =>
+  ipcRenderer.invoke(channel, key, value);
+const subscribe = (channel: string) => (listener: () => void) => {
+  const handler = () => listener();
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
+
 const bridge: DesktopBridge = {
-  capabilityView: () => ipcRenderer.invoke(capabilityChannels.view),
-  openChromeDownload: () => ipcRenderer.invoke(capabilityChannels.chrome),
-  speechInstallView: () => ipcRenderer.invoke(capabilityChannels.speechView),
-  installSpeech: () => ipcRenderer.invoke(capabilityChannels.install),
-  cancelSpeechInstall: () => ipcRenderer.invoke(capabilityChannels.cancel),
-  readingSiteStatus: (id) => ipcRenderer.invoke(readingSiteChannels.status, id),
-  refreshReadingSiteAccount: (id) =>
-    ipcRenderer.invoke(readingSiteChannels.refreshAccount, id),
-  openReadingSiteHome: (id) => ipcRenderer.invoke(readingSiteChannels.home, id),
-  loginReadingSite: (id) => ipcRenderer.invoke(readingSiteChannels.login, id),
-  logoutReadingSite: (id) => ipcRenderer.invoke(readingSiteChannels.logout, id),
-  platformStatus: (id) =>
-    ipcRenderer.invoke(platformConnectionChannels.status, id),
-  refreshPlatformAccount: (id) =>
-    ipcRenderer.invoke(platformConnectionChannels.refreshAccount, id),
-  openPlatformHome: (id) =>
-    ipcRenderer.invoke(platformConnectionChannels.home, id),
-  loginPlatform: (id) =>
-    ipcRenderer.invoke(platformConnectionChannels.login, id),
-  logoutPlatform: (id) =>
-    ipcRenderer.invoke(platformConnectionChannels.logout, id),
-  advisorSettings: () => ipcRenderer.invoke("advisors:view"),
-  saveAdvisorSettings: (input) => ipcRenderer.invoke("advisors:save", input),
+  capabilityView: read(capabilityChannels.view),
+  openChromeDownload: read(capabilityChannels.chrome),
+  speechInstallView: read(capabilityChannels.speechView),
+  installSpeech: read(capabilityChannels.install),
+  cancelSpeechInstall: read(capabilityChannels.cancel),
+  readingSiteStatus: send(readingSiteChannels.status),
+  refreshReadingSiteAccount: send(readingSiteChannels.refreshAccount),
+  openReadingSiteHome: send(readingSiteChannels.home),
+  loginReadingSite: send(readingSiteChannels.login),
+  logoutReadingSite: send(readingSiteChannels.logout),
+  platformStatus: send(platformConnectionChannels.status),
+  refreshPlatformAccount: send(platformConnectionChannels.refreshAccount),
+  openPlatformHome: send(platformConnectionChannels.home),
+  loginPlatform: send(platformConnectionChannels.login),
+  logoutPlatform: send(platformConnectionChannels.logout),
+  advisorSettings: read("advisors:view"),
+  saveAdvisorSettings: send("advisors:save"),
   cancelAdvisorRun: (taskId, sectionId) =>
     ipcRenderer.invoke(searchChannels.cancelSection, { taskId, sectionId }),
   revealResult: (kind, taskId) =>
     ipcRenderer.invoke("results:reveal", { kind, taskId }),
   copyResultPath: (kind, taskId) =>
     ipcRenderer.invoke("results:copy-path", { kind, taskId }),
-  saveReadingLanguage: (language) =>
-    ipcRenderer.invoke("preferences:save-reading-language", language),
-  botStatus: (channel) => ipcRenderer.invoke(botChannels.status, channel),
-  saveBotCredentials: (channel, credentials) =>
-    ipcRenderer.invoke(botChannels.save, channel, credentials),
-  clearBotCredentials: (channel) =>
-    ipcRenderer.invoke(botChannels.clear, channel),
-  verifyBot: (channel) => ipcRenderer.invoke(botChannels.verify, channel),
-  authorizeBotChat: (channel, id) =>
-    ipcRenderer.invoke(botChannels.authorize, channel, id),
-  revokeBotChat: (channel, id) =>
-    ipcRenderer.invoke(botChannels.revoke, channel, id),
-  startBotRegistration: (channel) =>
-    ipcRenderer.invoke(botChannels.register, channel),
-  cancelBotRegistration: (channel) =>
-    ipcRenderer.invoke(botChannels.cancelRegistration, channel),
-  recordDeletions: () => ipcRenderer.invoke(deletionChannels.view),
-  deleteRecord: (record) => ipcRenderer.invoke(deletionChannels.delete, record),
-  undoDeletion: (id) => ipcRenderer.invoke(deletionChannels.undo, id),
-  clearEndedTasks: () => ipcRenderer.invoke(deletionChannels.clearEnded),
-  applicationUpdates: () => ipcRenderer.invoke(updateChannels.view),
-  checkForUpdates: () => ipcRenderer.invoke(updateChannels.check),
-  downloadUpdate: () => ipcRenderer.invoke(updateChannels.download),
-  cancelUpdateDownload: () => ipcRenderer.invoke(updateChannels.cancelDownload),
-  installUpdate: (wait) => ipcRenderer.invoke(updateChannels.install, wait),
-  cancelUpdateWait: () => ipcRenderer.invoke(updateChannels.cancelWait),
-  dismissUpdateSuccess: () => ipcRenderer.invoke(updateChannels.dismissSuccess),
-  onUpdateChanged: (listener) => {
-    const handler = () => listener();
-    ipcRenderer.on(updateChannels.changed, handler);
-    return () => ipcRenderer.removeListener(updateChannels.changed, handler);
-  },
-  follows: () => ipcRenderer.invoke(searchChannels.follows),
-  saveFollow: (input) => ipcRenderer.invoke(searchChannels.saveFollow, input),
-  updateFollow: (input) =>
-    ipcRenderer.invoke(searchChannels.updateFollow, input),
+  saveReadingLanguage: send("preferences:save-reading-language"),
+  botStatus: send(botChannels.status),
+  saveBotCredentials: pair(botChannels.save),
+  clearBotCredentials: send(botChannels.clear),
+  verifyBot: send(botChannels.verify),
+  authorizeBotChat: pair(botChannels.authorize),
+  revokeBotChat: pair(botChannels.revoke),
+  startBotRegistration: send(botChannels.register),
+  cancelBotRegistration: send(botChannels.cancelRegistration),
+  recordDeletions: read(deletionChannels.view),
+  deleteRecord: send(deletionChannels.delete),
+  undoDeletion: send(deletionChannels.undo),
+  clearEndedTasks: read(deletionChannels.clearEnded),
+  applicationUpdates: read(updateChannels.view),
+  checkForUpdates: read(updateChannels.check),
+  downloadUpdate: read(updateChannels.download),
+  cancelUpdateDownload: read(updateChannels.cancelDownload),
+  installUpdate: send(updateChannels.install),
+  cancelUpdateWait: read(updateChannels.cancelWait),
+  dismissUpdateSuccess: read(updateChannels.dismissSuccess),
+  onUpdateChanged: subscribe(updateChannels.changed),
+  follows: read(searchChannels.follows),
+  saveFollow: send(searchChannels.saveFollow),
+  updateFollow: send(searchChannels.updateFollow),
   setFollowPaused: (followId, paused) =>
     ipcRenderer.invoke(searchChannels.pauseFollow, { followId, paused }),
-  deleteFollow: (followId) =>
-    ipcRenderer.invoke(searchChannels.deleteFollow, followId),
-  exportTaskPiLogs: (taskId) =>
-    ipcRenderer.invoke("tasks:export-pi-logs", taskId),
-  focusSearchReports: () => ipcRenderer.invoke(searchChannels.reports),
-  searchReadiness: (ids) => ipcRenderer.invoke(searchChannels.readiness, ids),
-  openPlatformAccountAction: (id) =>
-    ipcRenderer.invoke(platformConnectionChannels.openAccountAction, id),
-  startFocusSearch: (input) => ipcRenderer.invoke(searchChannels.start, input),
-  retryFocusSearch: (taskId) =>
-    ipcRenderer.invoke(searchChannels.retry, taskId),
-  cancelFocusSearch: (taskId) =>
-    ipcRenderer.invoke(searchChannels.cancel, taskId),
-  addSearchCandidates: (input) => ipcRenderer.invoke(searchChannels.add, input),
-  openSearchCandidate: (input) =>
-    ipcRenderer.invoke(searchChannels.open, input),
-  preferences: () => ipcRenderer.invoke("preferences:view"),
-  saveLanguage: (language) => ipcRenderer.invoke("preferences:save", language),
-  saveTaskBrowserVisible: (visible) =>
-    ipcRenderer.invoke("preferences:save-task-browser", visible),
-  unifiedTaskSnapshots: () => ipcRenderer.invoke(taskChannels.snapshots),
-  taskActivities: (taskId) =>
-    ipcRenderer.invoke(taskChannels.activities, taskId),
-  readingTasks: (versions) =>
-    ipcRenderer.invoke(forwardingChannels.tasks, versions),
-  forwardingTasks: () => ipcRenderer.invoke(forwardingChannels.tasks),
-  forwardingTask: (taskId) =>
-    ipcRenderer.invoke(forwardingChannels.task, taskId),
-  addLink: (url) => ipcRenderer.invoke(forwardingChannels.add, url),
-  retryForwarding: (taskId) =>
-    ipcRenderer.invoke(forwardingChannels.retry, taskId),
-  cancelForwarding: (taskId) =>
-    ipcRenderer.invoke(forwardingChannels.cancel, taskId),
-  openSource: (materialId) =>
-    ipcRenderer.invoke(forwardingChannels.openSource, materialId),
-  openRepositoryLink: (url) =>
-    ipcRenderer.invoke(forwardingChannels.openRepositoryLink, url),
-  telegramStatus: () => ipcRenderer.invoke(telegramChannels.status),
-  saveTelegramBotToken: (token) =>
-    ipcRenderer.invoke(telegramChannels.saveToken, token),
-  clearTelegramBotToken: () => ipcRenderer.invoke(telegramChannels.clearToken),
-  verifyTelegramBot: () => ipcRenderer.invoke(telegramChannels.verifyBot),
-  authorizeTelegramChat: (chatId) =>
-    ipcRenderer.invoke(telegramChannels.authorizeChat, chatId),
-  revokeTelegramChat: (chatId) =>
-    ipcRenderer.invoke(telegramChannels.revokeChat, chatId),
-  modelView: () => ipcRenderer.invoke(modelChannels.view),
-  saveModel: (input) => ipcRenderer.invoke(modelChannels.save, input),
-  loginModel: (input) => ipcRenderer.invoke(modelChannels.login, input),
-  selectModelConnection: (input) =>
-    ipcRenderer.invoke(modelChannels.select, input),
-  activateModelConnection: (input) =>
-    ipcRenderer.invoke(modelChannels.activate, input),
-  removeModelConnection: (input) =>
-    ipcRenderer.invoke(modelChannels.remove, input),
-  configureModelCatalog: (input) =>
-    ipcRenderer.invoke(modelChannels.configure, input),
-  respondModelAuth: (input) => ipcRenderer.invoke(modelChannels.respond, input),
-  openModelAuthUrl: (url) => ipcRenderer.invoke(modelChannels.openAuthUrl, url),
-  cancelModelLogin: () => ipcRenderer.invoke(modelChannels.cancelLogin),
-  refreshModels: (connectionId) =>
-    ipcRenderer.invoke(modelChannels.refresh, connectionId),
-  checkModel: () => ipcRenderer.invoke(modelChannels.check),
-  cancelModelCheck: () => ipcRenderer.invoke(modelChannels.cancelCheck),
-  xStatus: () => ipcRenderer.invoke(xChannels.status),
-  loginX: () => ipcRenderer.invoke(xChannels.login),
-  logoutX: () => ipcRenderer.invoke(xChannels.logout),
-  xhsStatus: () => ipcRenderer.invoke(xhsChannels.status),
-  loginXhs: () => ipcRenderer.invoke(xhsChannels.login),
-  logoutXhs: () => ipcRenderer.invoke(xhsChannels.logout),
-  onChanged: (listener) => {
-    const handler = () => listener();
-    ipcRenderer.on(channels.changed, handler);
-    return () => ipcRenderer.removeListener(channels.changed, handler);
-  },
+  deleteFollow: send(searchChannels.deleteFollow),
+  exportTaskPiLogs: send("tasks:export-pi-logs"),
+  focusSearchReports: read(searchChannels.reports),
+  searchReadiness: send(searchChannels.readiness),
+  openPlatformAccountAction: send(platformConnectionChannels.openAccountAction),
+  startFocusSearch: send(searchChannels.start),
+  retryFocusSearch: send(searchChannels.retry),
+  cancelFocusSearch: send(searchChannels.cancel),
+  addSearchCandidates: send(searchChannels.add),
+  openSearchCandidate: send(searchChannels.open),
+  preferences: read("preferences:view"),
+  saveLanguage: send("preferences:save"),
+  saveTaskBrowserVisible: send("preferences:save-task-browser"),
+  unifiedTaskSnapshots: read(taskChannels.snapshots),
+  taskActivities: send(taskChannels.activities),
+  readingTasks: send(forwardingChannels.tasks),
+  forwardingTasks: read(forwardingChannels.tasks),
+  forwardingTask: send(forwardingChannels.task),
+  addLink: send(forwardingChannels.add),
+  retryForwarding: send(forwardingChannels.retry),
+  cancelForwarding: send(forwardingChannels.cancel),
+  openSource: send(forwardingChannels.openSource),
+  openRepositoryLink: send(forwardingChannels.openRepositoryLink),
+  telegramStatus: read(telegramChannels.status),
+  saveTelegramBotToken: send(telegramChannels.saveToken),
+  clearTelegramBotToken: read(telegramChannels.clearToken),
+  verifyTelegramBot: read(telegramChannels.verifyBot),
+  authorizeTelegramChat: send(telegramChannels.authorizeChat),
+  revokeTelegramChat: send(telegramChannels.revokeChat),
+  modelView: read(modelChannels.view),
+  saveModel: send(modelChannels.save),
+  loginModel: send(modelChannels.login),
+  selectModelConnection: send(modelChannels.select),
+  activateModelConnection: send(modelChannels.activate),
+  removeModelConnection: send(modelChannels.remove),
+  configureModelCatalog: send(modelChannels.configure),
+  respondModelAuth: send(modelChannels.respond),
+  openModelAuthUrl: send(modelChannels.openAuthUrl),
+  cancelModelLogin: read(modelChannels.cancelLogin),
+  refreshModels: send(modelChannels.refresh),
+  checkModel: read(modelChannels.check),
+  cancelModelCheck: read(modelChannels.cancelCheck),
+  xStatus: read(xChannels.status),
+  loginX: read(xChannels.login),
+  logoutX: read(xChannels.logout),
+  xhsStatus: read(xhsChannels.status),
+  loginXhs: read(xhsChannels.login),
+  logoutXhs: read(xhsChannels.logout),
+  onChanged: subscribe(channels.changed),
 };
 
 contextBridge.exposeInMainWorld("postrove", bridge);

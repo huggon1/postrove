@@ -5,7 +5,7 @@ import {
   xChannels,
   xhsChannels,
 } from "../../shared/ipc-contracts";
-import { handle } from "../ipc";
+import { handle, isMainFrame } from "../ipc";
 import type { PlatformBrowser } from "./platform-browser";
 
 /** Current site IDs and the original X/XHS calls share the same validated operations. */
@@ -29,11 +29,7 @@ export function registerPlatformIpc(
           : undefined;
     for (const [action, channel] of Object.entries(group)) {
       handle(channel, async (event, ...args: unknown[]) => {
-        if (
-          event.senderFrame !== event.sender.mainFrame ||
-          event.senderFrame?.url !== expected ||
-          args.length !== (legacy ? 0 : 1)
-        )
+        if (!isMainFrame(event, expected) || args.length !== (legacy ? 0 : 1))
           return invalid;
         const site =
           legacy ??

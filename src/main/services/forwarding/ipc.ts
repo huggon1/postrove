@@ -1,17 +1,9 @@
-import { handle } from "../../ipc";
+import { handle, isMainFrame } from "../../ipc";
 import { shell } from "electron";
 import { z } from "zod";
 import { forwardingChannels } from "../../../shared/ipc-contracts";
 import { webUrlSchema } from "../../../shared/source-contracts";
 import type { ForwardingPipelineService } from "./service";
-
-function isMainFrame(event: Electron.IpcMainInvokeEvent, expected: string) {
-  return (
-    !!event.senderFrame &&
-    event.senderFrame === event.sender.mainFrame &&
-    event.senderFrame.url === expected
-  );
-}
 
 export function registerForwardingIpc(
   service: ForwardingPipelineService,
