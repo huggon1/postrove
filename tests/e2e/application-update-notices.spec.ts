@@ -24,6 +24,8 @@ for (const language of ["zh-CN", "en"] as const) {
     });
 
     const english = language === "en";
+    await page.emulateMedia({ colorScheme: english ? "dark" : "light" });
+    const surface = english ? "rgb(41, 41, 41)" : "rgb(255, 255, 255)";
     const notices = page.locator(".update-toast");
     const success = page.locator(".update-toast-success");
     await expect(success).toContainText("0.1.0");
@@ -63,7 +65,7 @@ for (const language of ["zh-CN", "en"] as const) {
           800 - (width <= 600 ? 82 : 24),
         );
         expect(bound.border).toBe("1px");
-        expect(bound.background).toBe("rgb(255, 255, 255)");
+        expect(bound.background).toBe(surface);
         for (const action of bound.actions) {
           expect(action.left).toBeGreaterThan(bound.left);
           expect(action.right).toBeLessThan(bound.right);
@@ -130,7 +132,7 @@ for (const language of ["zh-CN", "en"] as const) {
       expect(bound.top).toBeGreaterThanOrEqual(0);
       expect(bound.bottom).toBeLessThanOrEqual(800 - (width <= 600 ? 82 : 24));
       expect(bound.border).toBe("1px");
-      expect(bound.background).toBe("rgb(255, 255, 255)");
+      expect(bound.background).toBe(surface);
       for (const paragraph of bound.text) {
         expect(paragraph.left).toBeGreaterThan(bound.left);
         expect(paragraph.right).toBeLessThan(bound.right);

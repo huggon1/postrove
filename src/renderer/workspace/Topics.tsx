@@ -1,3 +1,4 @@
+import { useSearchJump, type SearchTarget } from "./Find";
 import { sourceProfiles } from "../../shared/source-profiles";
 import { forwardingInputSchema } from "../../shared/source-contracts";
 import { useEffect, useId, useRef, useState } from "react";
@@ -534,6 +535,7 @@ export function TopicCard({
 }
 
 export function TopicThread({
+  target,
   workspace,
   report,
   initialReceipts = false,
@@ -546,6 +548,7 @@ export function TopicThread({
   workspace: Workspace;
   report: FocusSearchReport;
   initialReceipts?: boolean;
+  target?: SearchTarget;
   onClose(): void;
   onRead(taskId: string): void;
   onDelete(): void;
@@ -568,7 +571,10 @@ export function TopicThread({
   const [receipts, setReceipts] = useState(initialReceipts),
     [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState(new Set<string>());
-  const [original, setOriginal] = useState(new Set<string>()),
+  useSearchJump(scroll, target);
+  const [original, setOriginal] = useState(
+      new Set<string>(target?.original && target.anchor ? [target.anchor] : []),
+    ),
     [prompt, setPrompt] = useState(new Set<string>());
   const [savingTarget, setSavingTarget] = useState<string>();
   const saving = !!savingTarget;

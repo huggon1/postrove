@@ -1,8 +1,3 @@
-.schedule-config-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-  gap: 12px;
-}
 .recipient-field {
   border: 0;
   padding: 0;
@@ -134,7 +129,7 @@
 }
 .schedule-weekdays button[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .schedule-presets {
@@ -162,7 +157,7 @@
 }
 .schedule-every input,
 .schedule-every select {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
   min-height: 42px;
@@ -222,7 +217,7 @@
 }
 .schedule-preview time {
   font-variant-numeric: tabular-nums;
-  color: #52627a;
+  color: var(--muted);
 }
 .schedule-preview small,
 .schedule-zone {
@@ -258,9 +253,9 @@
   appearance: none;
   width: 38px;
   height: 23px;
-  border: 1px solid #d5d5d5;
+  border: 1px solid var(--strong-line);
   border-radius: 20px;
-  background: #d5d5d5;
+  background: var(--strong-line);
   position: relative;
   flex: none;
   margin: 3px 8px 0 0;
@@ -270,12 +265,13 @@
   background: var(--accent);
   border-color: var(--accent);
 }
+.schedule-switch:checked:after { background: var(--on-accent) }
 .schedule-switch:after {
   content: "";
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
   position: absolute;
   top: 2px;
   left: 2px;
@@ -320,7 +316,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .schedule-switch:after {
+  .schedule-switch:checked:after { background: var(--on-accent) }
+.schedule-switch:after {
     transition: none;
   }
 }

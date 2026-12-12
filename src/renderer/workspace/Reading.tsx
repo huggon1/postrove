@@ -1,3 +1,4 @@
+import { readingMatch, revealMatch, type SearchTarget } from "./Find";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sourceProfiles } from "../../shared/source-profiles";
 import { forwardingInputSchema } from "../../shared/source-contracts";
@@ -145,7 +146,7 @@ export function ReadingLibrary({
   onQuery,
 }: {
   workspace: Workspace;
-  onOpen(taskId: string): void;
+  onOpen(taskId: string, target?: SearchTarget): void;
   onDelete(id: string): void;
   query: string;
   onQuery(value: string): void;
@@ -153,11 +154,11 @@ export function ReadingLibrary({
   const tasks = new Map(
     workspace.content.tasks.map((task) => [task.taskId, task]),
   );
-  const items = workspace.library.filter((item) =>
-    `${item.title} ${item.sourceUrl} ${item.summary}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
+  const needle = query.trim().toLowerCase();
+  const items = workspace.library.flatMap((item) => {
+    const target = readingMatch(item, needle);
+    return target ? [{ item, target: needle ? target : undefined }] : [];
+  });
   return (
     <>
       <label className="library-search">
@@ -175,14 +176,14 @@ export function ReadingLibrary({
         )}
       </label>
       <div className="library-grid">
-        {items.map((item) => {
+        {items.map(({ item, target }) => {
           const image = item.materials?.[0]?.source?.images[0];
           const task = tasks.get(item.taskId);
           return (
             <article className="reading-card" key={item.taskId}>
               <button
                 className={`reading-cover ${item.platform}`}
-                onClick={() => onOpen(item.taskId)}
+                onClick={() => onOpen(item.taskId, target)}
                 aria-label={tf("阅读：{0}", item.title)}
               >
                 {image ? (
@@ -205,7 +206,7 @@ export function ReadingLibrary({
               <div className="reading-card-body">
                 <button
                   className="reading-card-title"
-                  onClick={() => onOpen(item.taskId)}
+                  onClick={() => onOpen(item.taskId, target)}
                 >
                   <h2>{item.title}</h2>
                 </button>
@@ -252,12 +253,14 @@ type ReaderSession = {
 const readerSessions = new Map<string, ReaderSession>();
 
 export function ReadingView({
+  target,
   workspace,
   report,
   onClose,
 }: {
   workspace: Workspace;
   report: UiForwardingReport;
+  target?: SearchTarget;
   onClose(): void;
 }) {
   const session = useRef<ReaderSession>(
@@ -267,12 +270,15 @@ export function ReadingView({
       positions: {},
     },
   ).current;
-  const [materialId, setMaterialId] = useState(session.materialId),
-    [original, setOriginal] = useState(session.original),
+  const [materialId, setMaterialId] = useState(
+      target?.anchor ?? session.materialId,
+    ),
+    [original, setOriginal] = useState(target?.original ?? session.original),
     [receipts, setReceipts] = useState(false),
     [copiedPath, setCopiedPath] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const restoringPosition = useRef(false);
+  const jumpPending = useRef(target?.needle ? target : undefined);
   const scope = (action: string) => `reading:${report.taskId}:${action}`;
   const [lastAction, setLastAction] = useState<string>();
   const actionError =
@@ -339,17 +345,20 @@ export function ReadingView({
     const element = scroll.current;
     if (!element) return;
     const position = session.positions[positionKey] ?? 0;
-    let restoring = position > 0;
+    const match = jumpPending.current;
+    let restoring = !!match || position > 0;
     restoringPosition.current = restoring;
     const restore = () => {
       if (!restoring) return;
       for (const image of element.querySelectorAll("img"))
         image.loading = "eager";
-      element.scrollTop = position;
+      if (match) revealMatch(element, match);
+      else element.scrollTop = position;
     };
     const observer = new ResizeObserver(restore);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
     const stopRestoring = () => {
+      jumpPending.current = undefined;
       restoring = false;
       restoringPosition.current = false;
       observer.disconnect();
@@ -362,10 +371,14 @@ export function ReadingView({
     document.addEventListener("keydown", stopRestoring, true);
     if (!restoring) element.scrollTop = 0;
     restore();
-    const frame = requestAnimationFrame(restore);
+    const frame = requestAnimationFrame(() => {
+      restore();
+      jumpPending.current = undefined;
+    });
     return () => {
       cancelAnimationFrame(frame);
-      stopRestoring();
+      observer.disconnect();
+      if (match) CSS.highlights.delete("found");
       element.removeEventListener("load", restore, true);
       element.removeEventListener("error", restore, true);
       element.removeEventListener("wheel", stopRestoring);

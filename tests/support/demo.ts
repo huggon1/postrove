@@ -305,8 +305,11 @@ export async function seedDemo(profile: string, language: keyof typeof copy) {
     });
   const dir = join(profile, "material-images");
   await mkdir(dir, { recursive: true });
-  for (const id of [imageId, blueImageId]) {
-    await sharp("tests/support/pixel-lab.svg").png().toFile(join(dir, id));
+  for (const [id, art] of [
+    [imageId, "pixel"],
+    [blueImageId, "motion"],
+  ]) {
+    await sharp(`tests/support/${art}-lab.svg`).png().toFile(join(dir, id));
     await writeFile(join(dir, id + ".type"), "image/png");
   }
   return c;

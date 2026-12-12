@@ -22,6 +22,7 @@ for (const lang of ["en", "zh-CN"]) {
       },
     });
     const page = await app.firstWindow();
+    await page.emulateMedia({ colorScheme: "light" });
     await page.route(/^https?:/, (route) => route.abort());
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));

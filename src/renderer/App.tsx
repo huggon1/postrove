@@ -51,7 +51,7 @@ import { Settings, type SettingsSection } from "./workspace/Settings";
 import "./workspace/workspace.css";
 import "./workspace/settings.css";
 import "./workspace/details.css";
-import { Find, type Destination } from "./workspace/Find";
+import { Find, type Destination, type SearchTarget } from "./workspace/Find";
 
 type Page = Destination | "settings";
 export function App() {
@@ -59,6 +59,7 @@ export function App() {
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
   const [collapsed, setCollapsed] = useState(false);
+  const [target, setTarget] = useState<SearchTarget>();
   const [finding, setFinding] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -119,6 +120,7 @@ export function App() {
   const enabled = workspace.members?.enabled;
   useEffect(() => {
     workspace.setError("");
+    if (!topicId && !readerId) setTarget(undefined);
   }, [topicId, readerId, !!link, !!schedule, memberOpen, workspace.setError]);
   useEffect(() => {
     if (enabled)
@@ -450,7 +452,10 @@ export function App() {
               query={readingQuery}
               onQuery={setReadingQuery}
               workspace={workspace}
-              onOpen={setReaderId}
+              onOpen={(id, match) => {
+                setTarget(match);
+                setReaderId(id);
+              }}
               onDelete={(id) => void remove({ kind: "parsed", id })}
             />
           )}
@@ -561,7 +566,8 @@ export function App() {
         <Find
           workspace={workspace}
           onClose={() => setFinding(false)}
-          onOpen={(destination, id) => {
+          onOpen={(destination, id, match) => {
+            if (destination !== "schedules") setTarget(match);
             setFinding(false);
             setPage(destination);
             if (destination === "topics") openTopic(id);
@@ -577,6 +583,7 @@ export function App() {
         <TopicThread
           workspace={workspace}
           report={active}
+          target={target}
           initialReceipts={receipts}
           onClose={() => setTopicId("")}
           onRead={setReaderId}
@@ -604,6 +611,7 @@ export function App() {
         <ReadingView
           workspace={workspace}
           report={reader}
+          target={active ? undefined : target}
           onClose={() => setReaderId("")}
         />
       )}
