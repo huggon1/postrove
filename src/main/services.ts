@@ -38,6 +38,7 @@ import {
 } from "../shared/focus-search-contracts";
 import { FocusSearchStore } from "./storage/focus-search-store";
 import { FocusSearchService } from "./services/focus-search/service";
+import { registerPlatformIpc } from "./services/platform-ipc";
 import { PlatformBrowser } from "./services/platform-browser";
 import { BrowserAgent, type SearchProgress } from "./services/browser-agent";
 import { searchChannels } from "../shared/ipc-contracts";
@@ -47,14 +48,7 @@ import type { Language } from "../shared/language";
 import { app, clipboard, safeStorage, shell, utilityProcess } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  channels,
-  modelChannels,
-  platformConnectionChannels,
-  readingSiteChannels,
-  xChannels,
-  xhsChannels,
-} from "../shared/ipc-contracts";
+import { channels, modelChannels } from "../shared/ipc-contracts";
 import { TaskStore } from "./storage/task-store";
 import { ForwardingStore } from "./services/forwarding/store";
 import { ForwardingPipelineService } from "./services/forwarding/service";
@@ -92,7 +86,6 @@ import {
   advisorIdSchema,
   allowsGuest,
   type AdvisorId,
-  platformConnectionIdSchema,
   platformConnections,
   legacyAdvisor,
 } from "../shared/advisor-contracts";
@@ -978,121 +971,7 @@ export async function initializeServices(
       }
     });
   stage("external_ipc");
-  for (const channel of Object.values(platformConnectionChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length !== 1
-      )
-        return { ok: false, message: "无效的请求" };
-      const id = platformConnectionIdSchema.safeParse(args[0]);
-      if (!id.success) return { ok: false, message: "无效的请求" };
-      const connection = platformConnections.find(
-        (item) => item.id === id.data,
-      )!;
-      try {
-        if (channel === platformConnectionChannels.status)
-          return { ok: true, value: await browser.status(connection.site) };
-        if (channel === platformConnectionChannels.login)
-          await browser.login(connection.site);
-        else if (channel === platformConnectionChannels.refreshAccount)
-          await browser.refreshAccount(connection.site);
-        else if (channel === platformConnectionChannels.home)
-          await browser.openHome(connection.site);
-        else if (channel === platformConnectionChannels.openAccountAction)
-          await browser.openAccountAction(connection.site);
-        else await browser.logout(connection.site);
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: channel.endsWith(":refresh-account")
-            ? "账号名称刷新失败，请稍后重试"
-            : "平台登录操作未完成，请稍后重试",
-        };
-      }
-    });
-
-  for (const channel of Object.values(readingSiteChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length !== 1 ||
-        args[0] !== "bilibili"
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === readingSiteChannels.status)
-          return { ok: true, value: await browser.status("bilibili") };
-        if (channel === readingSiteChannels.login)
-          await browser.login("bilibili");
-        else if (channel === readingSiteChannels.refreshAccount)
-          await browser.refreshAccount("bilibili");
-        else if (channel === readingSiteChannels.home)
-          await browser.openHome("bilibili");
-        else await browser.logout("bilibili");
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: channel.endsWith(":refresh-account")
-            ? "账号名称刷新失败，请稍后重试"
-            : "平台登录操作未完成，请稍后重试",
-        };
-      }
-    });
-
-  for (const channel of Object.values(xChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === xChannels.status)
-          return { ok: true, value: await browser.status("x") };
-        if (channel === xChannels.login) await browser.login("x");
-        else await browser.logout("x");
-        return { ok: true, value: undefined };
-      } catch {
-        return { ok: false, message: "X 登录状态操作未完成，请稍后重试" };
-      }
-    });
-
-  for (const channel of Object.values(xhsChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === xhsChannels.status)
-          return { ok: true, value: await browser.status("xiaohongshu") };
-        if (channel === xhsChannels.login) {
-          await browser.login("xiaohongshu");
-          return { ok: true, value: undefined };
-        }
-        await browser.logout("xiaohongshu");
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: xhsAuth!.installed()
-            ? "小红书连接未完成，请检查网络或稍后重试"
-            : "小红书组件不可用，请重新安装应用",
-        };
-      }
-    });
+  registerPlatformIpc(browser, expected, () => xhsAuth!.installed());
 
   for (const channel of Object.values(modelChannels))
     handle(channel, async (event, ...args: unknown[]) => {

@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   accountSession,
+  accountSites,
+  loginSites,
+  signedIn,
   savedAccountsSchema,
 } from "../../src/main/services/platform-account";
 
@@ -46,4 +49,18 @@ test("account session fingerprints follow only the selected platform authenticat
     }).success,
     false,
   );
+});
+
+
+test("session checks use the same platform domains and credentials as account fingerprints", () => {
+  for (const site of loginSites) {
+    const { home, cookies } = accountSites[site];
+    const active = cookies.map(([name]) => ({ name, domain: new URL(home).hostname, expires: -1 }));
+    assert.equal(signedIn(site, active), true);
+    assert.equal(signedIn(site, active.slice(1)), false);
+    assert.equal(signedIn(site, active.map(c => ({...c, domain: c.domain + ".invalid"}))), false);
+    assert.equal(signedIn(site, active.map(c => ({...c, expires: 0}))), false);
+  }
+  assert.equal(signedIn("x", [{name: "auth_token", domain: ".x.com", expires: -1}]), false);
+  assert.equal(signedIn("gemini", [{name: "SID", domain: ".google.com", expires: -1}]), true);
 });

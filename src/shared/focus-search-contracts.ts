@@ -3,6 +3,8 @@ import {
   advisorIdSchema,
   advisorById,
   advisorRouteFor,
+  advisorRoutes,
+  legacyAdvisor,
   type PlatformConnectionId,
 } from "./advisor-contracts";
 import { xPostUrlSchema, xhsNoteUrlSchema } from "./source-contracts";
@@ -10,12 +12,9 @@ import { redditPost, youtubeVideo } from "./source-profiles";
 import { followScheduleSchema } from "./schedule-contracts";
 export { followScheduleSchema } from "./schedule-contracts";
 
-export const searchPlatformSchema = z.enum([
-  "xiaohongshu",
-  "x",
-  "youtube",
-  "reddit",
-]);
+export const searchPlatformSchema = z.enum(
+  advisorRoutes.map((route) => route.platform),
+);
 export const searchPeriodSchema = z.enum(["day", "week", "month", "all"]);
 export const startFocusSearchSchema = z
   .object({
@@ -204,7 +203,7 @@ export const focusSearchReportSchema = z
           ? advisorById(section.advisorId).platform !== section.platform ||
             advisorById(section.advisorId).language !== section.promptLanguage
           : section.promptLanguage !==
-            (["x", "reddit"].includes(section.platform) ? "en" : "zh-CN")
+            advisorById(legacyAdvisor(section.platform)).language
       )
         ctx.addIssue({
           code: "custom",
@@ -221,18 +220,6 @@ export const focusSearchReportSchema = z
         });
       pairs.add(pair);
       sectionIds.add(section.sectionId);
-      if (section.advisorId) {
-        const advisor = advisorById(section.advisorId);
-        if (
-          (section.connectionId &&
-            section.connectionId !== advisor.connectionId) ||
-          (section.routeId && section.routeId !== advisorRouteFor(advisor).id)
-        )
-          ctx.addIssue({
-            code: "custom",
-            message: "Advisor route or connection mismatch",
-          });
-      }
       for (const candidate of section.candidates) {
         if (candidates.has(candidate.candidateId))
           ctx.addIssue({
@@ -269,23 +256,10 @@ export const focusSearchReportSchema = z
       submitted.add(submission.postKey);
     }
   });
-export const saveFollowSchema = z
-  .object({
-    name: z.string().trim().min(1).max(200).optional(),
-    question: z.string().trim().min(1).max(10000),
-    platforms: z
-      .array(searchPlatformSchema)
-      .min(1)
-      .refine((ids) => new Set(ids).size === ids.length),
-    period: searchPeriodSchema.default("all"),
-    advisorIds: z
-      .array(advisorIdSchema)
-      .min(1)
-      .refine((ids) => new Set(ids).size === ids.length)
-      .optional(),
-    schedule: followScheduleSchema,
-  })
-  .strict();
+export const saveFollowSchema = startFocusSearchSchema.extend({
+  name: z.string().trim().min(1).max(200).optional(),
+  schedule: followScheduleSchema,
+});
 export const updateFollowSchema = saveFollowSchema.extend({
   followId: z.string().uuid(),
 });

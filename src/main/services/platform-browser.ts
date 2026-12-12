@@ -10,33 +10,15 @@ import { BrowserTaskQueue } from "./browser-task-queue";
 import {
   accountFromPage,
   accountFromSession,
-  accountHomes,
+  accountSites,
+  loginSites,
+  signedIn,
   accountSession,
   savedAccountsSchema,
   type PlatformAccount,
   type LoginSite,
 } from "./platform-account";
-type BrowserSite = Platform | "gemini";
-const loginSites = [
-  "x",
-  "xiaohongshu",
-  "gemini",
-  "reddit",
-  "bilibili",
-] as const;
-const loginUrls: Record<LoginSite, string> = {
-  x: "https://x.com/i/flow/login",
-  xiaohongshu: "https://www.xiaohongshu.com/explore",
-  gemini: "https://gemini.google.com/app",
-  reddit: "https://www.reddit.com/login/",
-  bilibili: "https://passport.bilibili.com/login",
-};
-const accountActionUrls: Record<Exclude<LoginSite, "bilibili">, string> = {
-  x: "https://x.com/i/grok",
-  xiaohongshu: "https://www.xiaohongshu.com/ai_chat",
-  gemini: "https://gemini.google.com/app",
-  reddit: "https://www.reddit.com/answers/",
-};
+type BrowserSite = Platform | LoginSite;
 const sessionCookieSchema = z.array(
   z.object({
     name: z.string(),
@@ -45,41 +27,6 @@ const sessionCookieSchema = z.array(
   }),
 );
 type SessionCookies = z.infer<typeof sessionCookieSchema>;
-const sessionDomains: Record<LoginSite, RegExp> = {
-  x: /(^|\.)x\.com$/,
-  xiaohongshu: /(^|\.)xiaohongshu\.com$/,
-  gemini: /(^|\.)google\.com$/,
-  reddit: /(^|\.)reddit\.com$/,
-  bilibili: /(^|\.)bilibili\.com$/,
-};
-function signedIn(
-  site: LoginSite,
-  cookies: { name: string; domain?: string; expires: number }[],
-  legacyMetadata = false,
-) {
-  const groups =
-    site === "x"
-      ? [["auth_token"], ["ct0"]]
-      : site === "xiaohongshu"
-        ? [["web_session"]]
-        : site === "gemini"
-          ? [["__Secure-1PSID", "__Secure-3PSID", "SID"]]
-          : site === "bilibili"
-            ? [["SESSDATA"]]
-            : [["reddit_session"]];
-  return groups.every((names) =>
-    cookies.some(
-      (c) =>
-        names.includes(c.name) &&
-        ((!!c.domain && sessionDomains[site].test(c.domain)) ||
-          // The previous launcher saved X/XHS cookie names and expiry only.
-          (legacyMetadata &&
-            !c.domain &&
-            (site === "x" || site === "xiaohongshu"))) &&
-        (c.expires === -1 || c.expires > Date.now() / 1000),
-    ),
-  );
-}
 export function isPlatformAiEntry(raw: string) {
   try {
     const u = new URL(raw);
@@ -447,7 +394,7 @@ export class PlatformBrowser {
       try {
         await page.setViewportSize({ width: 1280, height: 900 });
         if (this.contextHeadless) await this.chrome.useChromeIdentity(page);
-        await page.goto(accountHomes[site], {
+        await page.goto(accountSites[site].home, {
           waitUntil: "commit",
           timeout: 20000,
         });
@@ -469,11 +416,11 @@ export class PlatformBrowser {
     await this.saveStatus(site, context);
   }
   openHome(platform: LoginSite) {
-    return this.openVisiblePage(platform, accountHomes[platform]);
+    return this.openVisiblePage(platform, accountSites[platform].home);
   }
 
   openAccountAction(platform: Exclude<LoginSite, "bilibili">) {
-    return this.openVisiblePage(platform, accountActionUrls[platform]);
+    return this.openVisiblePage(platform, accountSites[platform].action);
   }
 
   private openVisiblePage(platform: LoginSite, url: string) {
@@ -503,7 +450,7 @@ export class PlatformBrowser {
     const page = await context.newPage();
     this.loginPages.set(platform, page);
     this.pendingLogins.add(platform);
-    await page.goto(loginUrls[platform], { waitUntil: "domcontentloaded" });
+    await page.goto(accountSites[platform].login, { waitUntil: "domcontentloaded" });
     await page.bringToFront();
     page.on("close", () => {
       if (this.loginPages.get(platform) === page)
@@ -519,7 +466,7 @@ export class PlatformBrowser {
   private async clearLogin(platform: LoginSite) {
     const context = await this.openQueuedContext(platform);
     await context.clearCookies({
-      domain: sessionDomains[platform],
+      domain: accountSites[platform].domain,
     });
     await this.chrome.clearPreviousSession(join(this.root, platform));
     const login = this.loginPages.get(platform);

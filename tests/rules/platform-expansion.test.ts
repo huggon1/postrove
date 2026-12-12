@@ -6,6 +6,10 @@ import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import {
   advisors,
+  advisorIdSchema,
+  advisorRoutes,
+  platformConnections,
+  legacyAdvisor,
   advisorById,
   advisorRouteFor,
   allowsGuest,
@@ -114,7 +118,12 @@ test("each expert binds its route while Gemini languages share their account and
   assert.equal(advisorRouteFor(zh).id, "youtube-gemini");
   assert.equal(zh.skill, en.skill);
   assert.equal(allowsGuest("reddit-web"), true);
+  assert.equal(advisorIdSchema.options.length, advisors.length);
+  assert.equal(new Set(advisorRoutes.map(({ id }) => id)).size, advisorRoutes.length);
   for (const advisor of advisors) {
+    const route = advisorRouteFor(advisor);
+    assert.equal(platformConnections.find((item) => item.id === advisor.connectionId)?.name, advisor.name);
+    assert.equal(advisorById(legacyAdvisor(advisor.platform)).language, route.legacy);
     assert.equal(
       searchInstruction(advisor.platform, "question", "all", advisor.language),
       `question\n\n${sourceEnhancement(advisor.platform, advisor.language)}`,
