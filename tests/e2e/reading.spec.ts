@@ -1,22 +1,21 @@
-import { launchChineseApplication } from "../support/application";
+import { test, expect, button, saveJson } from "../support/desktop";
 import sharp from "sharp";
-import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 // Failure cases: references recurse; an attachment failure hides the main text;
 // language switches change saved output;
 // images lose their position; restart loses saved partial materials.
-test("reading preserves materials, partial output, frozen language and restart recovery", async ({}, info) => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-reading-"));
-  const profile = join(root, "profile");
-  await mkdir(profile);
-  await writeFile(
-    join(profile, "business-generation.json"),
-    JSON.stringify({ generation: "search-follow-v1", state: "committed" }),
-  );
+test("reading preserves materials, partial output, frozen language and restart recovery", async ({
+  profile,
+  desktop,
+  serve,
+}, info) => {
+  await saveJson(profile, "business-generation.json", {
+    generation: "search-follow-v1",
+    state: "committed",
+  });
   const cacheId = "b".repeat(64);
   await mkdir(join(profile, "material-images"));
   await writeFile(
@@ -154,38 +153,27 @@ test("reading preserves materials, partial output, frozen language and restart r
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(output));
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const endpoint = `http://127.0.0.1:${(server.address() as any).port}`;
-  await writeFile(
-    join(profile, "model-connection.json"),
-    JSON.stringify({
-      method: "generic_api",
-      api: "openai-completions",
-      modelId: "fixture",
-      apiKey: "fictional",
-      baseUrl: endpoint,
-    }),
-  );
-  let app: Awaited<ReturnType<typeof launchChineseApplication>> | undefined;
+  const endpoint = await serve(server);
+  await saveJson(profile, "model-connection.json", {
+    method: "generic_api",
+    api: "openai-completions",
+    modelId: "fixture",
+    apiKey: "fictional",
+    baseUrl: endpoint,
+  });
   const launch = async () => {
-    app = await launchChineseApplication({
-      args: ["."],
-      env: {
-        ...process.env,
-        POSTROVE_RUN_MODE: "test",
-        POSTROVE_TEST_DATA: profile,
-        POSTROVE_TEST_WORKERS: resolve("build/test-workers"),
-        POSTROVE_TEST_ENDPOINT: endpoint,
-      },
+    const { app, page } = await desktop({
+      mode: "test",
+      workers: "default",
+      endpoint,
     });
-    const page = await app.firstWindow();
     await expect(
       page.getByRole("navigation", { name: "主导航" }),
     ).toBeVisible();
-    return page;
+    return { app, page };
   };
   try {
-    let page = await launch();
+    let { app, page } = await launch();
     const add = async (url: string) => {
       const reply = await page.evaluate(
         (url) => window.postrove.addLink(url),
@@ -200,13 +188,11 @@ test("reading preserves materials, partial output, frozen language and restart r
       ).tasks.find((task: any) => task.taskId === taskId);
     const id = await add("https://example.com/main");
     await expect.poll(async () => (await saved(id)).state).toBe("failed");
-    await page
-      .getByRole("navigation", { name: "主导航" })
-      .getByRole("button", { name: "阅读", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Main fixture", exact: true })
-      .click();
+    await button(
+      page.getByRole("navigation", { name: "主导航" }),
+      "阅读",
+    ).click();
+    await button(page, "Main fixture").click();
     const reader = page.getByRole("dialog", { name: "阅读内容" });
     await expect(
       reader.getByRole("heading", { name: "主内容", exact: true }).first(),
@@ -217,9 +203,9 @@ test("reading preserves materials, partial output, frozen language and restart r
       300,
     );
     await expect(reader.locator(".markdown svg")).toBeVisible();
-    await reader.getByRole("button", { name: "原文", exact: true }).click();
+    await button(reader, "原文").click();
     await expect(reader.locator(".markdown")).toContainText("First paragraph");
-    await reader.getByRole("button", { name: "阅读版本", exact: true }).click();
+    await button(reader, "阅读版本").click();
     await expect(reader.locator(".markdown")).toContainText("第一段");
     const selector = reader.getByRole("combobox", {
       name: "材料",
@@ -232,23 +218,21 @@ test("reading preserves materials, partial output, frozen language and restart r
     await page.screenshot({
       path: info.outputPath("partial-material-reader.png"),
     });
-    await reader.getByRole("button", { name: "关闭", exact: true }).click();
+    await button(reader, "关闭").click();
     await page.evaluate(() => window.postrove.saveReadingLanguage("en"));
     const english = await add("https://example.com/english");
     await expect.poll(async () => (await saved(english)).state).toBe("failed");
     expect((await saved(id)).outputLanguage).toBe("zh-CN");
     expect((await saved(english)).outputLanguage).toBe("en");
     const before = JSON.stringify((await saved(id)).materials);
-    await app!.close();
-    page = await launch();
+    await app.close();
+    ({ app, page } = await launch());
     expect(JSON.stringify((await saved(id)).materials)).toBe(before);
-    await page
-      .getByRole("navigation", { name: "主导航" })
-      .getByRole("button", { name: "阅读", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Main fixture", exact: true })
-      .click();
+    await button(
+      page.getByRole("navigation", { name: "主导航" }),
+      "阅读",
+    ).click();
+    await button(page, "Main fixture").click();
     await expect(page.getByRole("dialog", { name: "阅读内容" })).toContainText(
       "第一段",
     );
@@ -268,9 +252,5 @@ test("reading preserves materials, partial output, frozen language and restart r
       ),
       contentType: "application/json",
     });
-    await app?.close();
-    server.closeAllConnections();
-    await new Promise<void>((done) => server.close(() => done()));
-    await rm(root, { recursive: true, force: true });
   }
 });

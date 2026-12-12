@@ -1,17 +1,13 @@
-import { test, expect } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { test } from "../support/platform";
+import { expect } from "@playwright/test";
 import type { BrowserContext } from "playwright-core";
-import { PlatformBrowser } from "../../src/main/services/platform-browser";
 
 for (const warmHeadless of [false, true])
-  test(`account home opens after navigation commits ${warmHeadless ? "from a headless session" : "from a cold profile"}`, async () => {
+  test(`account home opens after navigation commits ${warmHeadless ? "from a headless session" : "from a cold profile"}`, async ({
+    platform,
+  }) => {
     test.setTimeout(90000);
-    const root = await mkdtemp(join(tmpdir(), "postrove-home-navigation-"));
-    const browser = new PlatformBrowser(root, () => {}, undefined, {
-      headless: true,
-    });
+    const browser = platform({ headless: true });
     let releaseScript!: () => void;
     const scriptReady = new Promise<void>(
       (resolve) => (releaseScript = resolve),
@@ -99,36 +95,19 @@ for (const warmHeadless of [false, true])
       );
     } finally {
       releaseScript();
-      await browser.shutdown();
-      await rm(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 300,
-      });
     }
   });
 
-test("account home reports a failed document navigation", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-home-failure-"));
-  const browser = new PlatformBrowser(root, () => {}, undefined, {
-    headless: false,
-  });
-  try {
-    const context = await browser.context("xiaohongshu", false);
-    await context.route("https://www.xiaohongshu.com/**", (route) =>
-      route.abort("failed"),
-    );
-    await expect(browser.openHome("xiaohongshu")).rejects.toThrow(
-      /net::ERR_FAILED/,
-    );
-  } finally {
-    await browser.shutdown();
-    await rm(root, {
-      recursive: true,
-      force: true,
-      maxRetries: 5,
-      retryDelay: 300,
-    });
-  }
+test("account home reports a failed document navigation", async ({
+  platform,
+}) => {
+  const browser = platform({ headless: false });
+
+  const context = await browser.context("xiaohongshu", false);
+  await context.route("https://www.xiaohongshu.com/**", (route) =>
+    route.abort("failed"),
+  );
+  await expect(browser.openHome("xiaohongshu")).rejects.toThrow(
+    /net::ERR_FAILED/,
+  );
 });
