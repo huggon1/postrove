@@ -1,3 +1,4 @@
+import { skillPlugin } from "./skills.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
@@ -55,7 +56,7 @@ await build({
     "@earendil-works/pi-ai",
     "@earendil-works/pi-agent-core",
   ],
-  loader: { ".md": "text" },
+  plugins: [skillPlugin],
 });
 await build({
   define,
@@ -71,7 +72,7 @@ await build({
   platform: "node",
   format: "esm",
   packages: "external",
-  loader: { ".md": "text" },
+  plugins: [skillPlugin],
 });
 await build({
   define,

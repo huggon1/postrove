@@ -1,3 +1,4 @@
+import { skillPlugin } from "../scripts/app-build/skills.mjs";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 const identity = JSON.parse(await readFile("dist/build-identity.json", "utf8"));
@@ -18,7 +19,7 @@ await build({
   bundle: true,
   format: "esm",
   packages: "external",
-  loader: { ".md": "text" },
+  plugins: [skillPlugin],
 });
 
 await build({
@@ -41,5 +42,5 @@ await build({
     "@earendil-works/pi-ai",
     "@earendil-works/pi-agent-core",
   ],
-  loader: { ".md": "text" },
+  plugins: [skillPlugin],
 });

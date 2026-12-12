@@ -1,6 +1,6 @@
 // The diagram owns the path through the system. Route IDs, prompt text,
 // supported tools and Skill summaries come from the shipped modules.
-import { readFileSync } from "node:fs";
+import { compileSkill } from "../../scripts/app-build/skills.mjs";
 import { registerHooks } from "node:module";
 import "tsx/esm";
 
@@ -14,17 +14,17 @@ const { executeContent } = await import("../../src/worker/content/capabilities.t
 // Mirror the app's Markdown loader so only registered Skills enter the catalog.
 const hook = registerHooks({
   load(url, context, next) {
-    if (!url.endsWith(".md")) return next(url, context);
-    const source = "export default " + JSON.stringify(readFileSync(new URL(url), "utf8"));
+    if (!url.endsWith("/SKILL.md")) return next(url, context);
+    const source = "export default " + compileSkill(new URL(url));
     return { format: "module", source, shortCircuit: true };
   },
 });
 const { platformSkills, platformSkillCatalog } = await import("../../src/platforms/browser/skills.ts");
 hook.deregister();
-const registered = await platformSkills();
+const registered = platformSkills();
 const guides = Object.fromEntries(registered.map(({ name, content }) => [name, content.trim().replaceAll("\r\n", "\n")]));
 const skills = registered.map(({ name, description }) => ({ name, description }));
-const reading = await platformSkillCatalog("collect", "web");
+const reading = platformSkillCatalog("collect", "web");
 const definitions = (list, notes = false, video = false) => createBrowserTools(list, notes, async () => {}, video);
 const toolsFor = (...args) => definitions(...args).map((tool) => tool.name);
 const inputs = Object.fromEntries(definitions(skills, true, true).map(({ name, parameters }) => [name, parameters]));

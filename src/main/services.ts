@@ -468,7 +468,7 @@ export async function initializeServices(
           "sha256:" +
           createHash("sha256")
             .update(
-              await loadPlatformSkill(
+              loadPlatformSkill(
                 advisorRoutes.find(
                   (route) =>
                     route.id === routeId ||

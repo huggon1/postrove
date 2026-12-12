@@ -111,7 +111,7 @@ export class BrowserAgent {
       (await this.transcripts.available());
     await mkdir(this.traceRoot, { recursive: true, mode: 0o700 });
     const run = async (page: Page) => {
-      const skills = await platformSkillCatalog(purpose, routeId ?? platform);
+      const skills = platformSkillCatalog(purpose, routeId ?? platform);
       const observed = new Map<string, string>();
       const captures: string[] = [];
       const captureRecords = new Map<string, string>();
@@ -568,7 +568,7 @@ export class BrowserAgent {
               if (data.operation.action === "load_skill")
                 return {
                   skill: data.operation.value,
-                  content: await loadPlatformSkill(
+                  content: loadPlatformSkill(
                     data.operation.value,
                     purpose,
                     routeId ?? platform,
