@@ -39,6 +39,7 @@ function chatTitle(message: TelegramMessage) {
 
 export class TelegramService {
   private running = false;
+  private closed = false;
   private inbox: BotInbox;
   private deliverySignal?: AbortSignal;
   private loop?: Promise<void>;
@@ -158,6 +159,7 @@ export class TelegramService {
   async pollOnce(timeoutSeconds = 0, signal?: AbortSignal) {
     this.deliverySignal = signal;
     const client = await this.client();
+    if (signal?.aborted) return;
     if (!client) {
       this.running = false;
       await this.store.update((state) => {
@@ -170,6 +172,7 @@ export class TelegramService {
       await this.store.update((state) => {
         state.connection.status = "polling";
       });
+      if (signal?.aborted) return;
       this.changed();
     }
     try {
@@ -199,8 +202,8 @@ export class TelegramService {
     }
   }
 
-  async start() {
-    if (this.running) return;
+  start() {
+    if (this.closed || this.running) return;
     this.running = true;
     this.controller = new AbortController();
     this.loop = this.runLoop(this.controller.signal);
@@ -215,6 +218,11 @@ export class TelegramService {
         await delay(5000, undefined, { signal }).catch(() => {});
       }
     }
+  }
+
+  shutdown() {
+    this.closed = true;
+    return this.stop();
   }
 
   async stop() {
