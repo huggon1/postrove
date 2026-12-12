@@ -10,9 +10,9 @@
 
 > **开发版预览** · [用当前源码试用](#先试用免登录)并排比较和全文搜索。[0.2.5 安装包](docs/releases/0.2.5.md)尚未包含这两项功能。
 
-[![从一句提问到四份独立回答，再走进收藏的像素游戏教程。点击观看 32 秒短片。](assets/film/teaser.webp)](assets/film/postrove.mp4)
+[![同一段鼓点，推迟 20 毫秒会怎么样？在 Postrove 里比较回答、翻到原文，听听前后的差别。](assets/film/teaser-zh-CN.webp)](assets/film/postrove-zh-CN.mp4)
 
-[观看短片 · 32 秒](assets/film/postrove.mp4) · [中文字幕](assets/film/captions-zh-CN.vtt) · [English](assets/film/captions-en.vtt)
+[打开声音观看 · 32 秒](assets/film/postrove-zh-CN.mp4) · [中文字幕](assets/film/captions-zh-CN.vtt) · [English](assets/film/captions-en.vtt)
 
 ## 功能
 

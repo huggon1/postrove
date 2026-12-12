@@ -25,7 +25,7 @@ const files = [
   ...["styles.css", "main.js", "routes.js", "images.js", "content.js", "art.js", "cards.html", "cards.css", "cards.js"]
     .map((name) => [`website/${name}`, name]),
   ...[
-    "postrove-mark.svg", "postrove-icon.svg", "folio.webp", "film/postrove.mp4", "film/poster.jpg",
+    "postrove-mark.svg", "postrove-icon.svg", "folio.webp", "film/postrove.mp4", "film/postrove-zh-CN.mp4", "film/poster.jpg",
     ...languages.flatMap((language) => [
       `film/captions-${language}.vtt`,
       ...["topics", "topic", "compare", "reading"].map((name) => `screenshots/${name}-${language}.png`),

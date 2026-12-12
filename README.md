@@ -10,9 +10,9 @@
 
 > **Development preview** · [Try this source tree](#try-it-before-signing-in) to use Compare and full-text search. The [0.2.5 installer](docs/releases/0.2.5.md) predates both features.
 
-[![A question becomes four replies, a saved tutorial and a tiny playable idea. Watch the 32-second film.](assets/film/teaser.webp)](assets/film/postrove.mp4)
+[![Why does this beat feel stiff? Compare four answers, check the original and hear what 20 milliseconds can change.](assets/film/teaser.webp)](assets/film/postrove.mp4)
 
-[Watch the film · 32 seconds](assets/film/postrove.mp4) · [English captions](assets/film/captions-en.vtt) · [中文](assets/film/captions-zh-CN.vtt)
+[Watch with sound · 32 seconds](assets/film/postrove.mp4) · [English captions](assets/film/captions-en.vtt) · [中文](assets/film/captions-zh-CN.vtt)
 
 ## Features
 

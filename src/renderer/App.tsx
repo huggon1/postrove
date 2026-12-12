@@ -849,7 +849,11 @@ function FirstTopic({
             controls
             autoPlay
             playsInline
-            src="../assets/film/postrove.mp4"
+            src={
+              language === "en"
+                ? "../assets/film/postrove.mp4"
+                : "../assets/film/postrove-zh-CN.mp4"
+            }
           >
             {(["zh-CN", "en"] as const).map((locale) => (
               <track

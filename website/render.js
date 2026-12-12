@@ -48,7 +48,7 @@ export function renderHomepage(language, { assetPrefix = "./" } = {}) {
   const c = copy[language];
   const en = language === "en";
   const guide = en ? "README.md#installation-and-use" : "README.zh-CN.md#安装与使用";
-  const film = "./assets/film/postrove.mp4";
+  const film = en ? "./assets/film/postrove.mp4" : "./assets/film/postrove-zh-CN.mp4";
   const download = `<a class="button" href="${repo}/releases/latest">${icon("download")}${e(c.download)}</a>`;
   const external = (url, label) => `<a class="out" href="${repo}${url}">${e(label)}${icon("arrow")}</a>`;
   const other = en ? "zh-CN" : "en";

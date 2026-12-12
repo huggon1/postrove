@@ -162,7 +162,9 @@ for (const [language, name] of Object.entries(pages)) {
     }
     assert.deepEqual(tags(video, "track").map((el) => attr(el, "srclang")), ["en", "zh-CN"]);
     const film = attr(tags(video, "source")[0], "src");
-    assert.equal(new URL(film, url).href, root + "assets/film/postrove.mp4");
+    const edition = en ? "postrove.mp4" : "postrove-zh-CN.mp4";
+    assert.equal(new URL(film, url).href, root + "assets/film/" + edition);
+    assert.equal(attr(find(doc, "class", "video-fallback"), "href"), film);
     assert.equal(attr(find(doc, "id", "play-video"), "href"), film);
     const scenes = tags(doc, "a").map((el) => attr(el, "data-scene")).filter(Boolean);
     assert.deepEqual(scenes, ["topics", "topic", "compare", "reading"]);

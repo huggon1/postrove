@@ -52,6 +52,10 @@ for (const language of ["zh-CN", "en"] as const) {
         await watch.click();
         const film = page.locator("video");
         await expect(film).toBeFocused();
+        await expect(film).toHaveAttribute(
+          "src",
+          en ? "../assets/film/postrove.mp4" : "../assets/film/postrove-zh-CN.mp4",
+        );
         await expect
           .poll(() => film.evaluate((el: HTMLVideoElement) => el.currentTime))
           .toBeGreaterThan(0);

@@ -1,33 +1,33 @@
-// A fixed clock and a single WebGL canvas keep the 3D action in sync with the score.
+// One offline clock drives both editions. Serve only the specific art and fixture files.
 import { createServer } from "node:http";
 import { createReadStream, mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { once } from "node:events";
-import { join } from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 
 const tmp = "tmp/film",
   out = "assets/film",
-  src = "scripts/film";
-const root = process.env.FILM_INPUT || ".";
-const assets = join(root, "assets");
-const tree = tmp + "/node_modules/three";
-const frames = process.argv.slice(2).map(Number);
-const draft = !!process.env.DRAFT;
-const fps = draft ? 30 : 60;
-const ffmpeg = process.env.FFMPEG || "ffmpeg";
+  tree = tmp + "/node_modules/three";
+const { DRAFT, FFMPEG = "ffmpeg", EDITION } = process.env;
+const frames = process.argv.slice(2);
+const locales = EDITION ? [EDITION] : ["zh-CN", "en"];
+const fps = DRAFT ? 30 : 60;
+const width = DRAFT ? 960 : 1920;
 const routes = new Map([
   ["/three.module.js", tree + "/build/three.module.js"],
   ["/three.core.js", tree + "/build/three.core.js"],
   ["/box.js", tree + "/examples/jsm/geometries/RoundedBoxGeometry.js"],
-  ["/film.js", src + "/film.js"],
-  ["/reading-original.png", join(root, "tmp/screens/reading-original-en.png")],
-  ...["topics", "topic", "compare", "reading"].map((k) => [
-    "/" + k + ".png",
-    join(assets, "screenshots", k + "-en.png"),
-  ]),
+  ["/mark.svg", "assets/postrove-mark.svg"],
+  ...["film.js", "groove.js", "instrument.js", "pressing.js"].map((k) => ["/" + k, "scripts/film/" + k]),
 ]);
-mkdirSync(out, { recursive: true });
+for (const lang of locales) {
+  if (!["zh-CN", "en"].includes(lang)) throw new Error("Unknown edition");
+  for (const key of ["composer", "topic", "compare", "collect", "original", "reading", "anchors"]) {
+    const path = "/" + key + "-" + lang + (key === "anchors" ? ".json" : ".png");
+    routes.set(path, tmp + "/shots" + path);
+  }
+}
+mkdirSync(tmp, { recursive: true });
 const server = createServer((req, res) => {
   if (req.url === "/")
     return res.end(
@@ -35,92 +35,112 @@ const server = createServer((req, res) => {
     );
   const path = routes.get(req.url);
   if (!path) return res.writeHead(404).end();
-  res.setHeader("Content-Type", path.endsWith(".png") ? "image/png" : "text/javascript");
+  res.setHeader(
+    "Content-Type",
+    { js: "text/javascript", svg: "image/svg+xml", json: "application/json", png: "image/png" }[
+      path.split(".").pop()
+    ],
+  );
   createReadStream(path)
     .on("error", () => res.writeHead(404).end())
     .pipe(res);
 });
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
-let browser, encoder;
+let browser;
 try {
   browser = await chromium.launch({
     channel: "chromium",
     args: ["--enable-gpu", "--use-angle=metal", "--use-mock-keychain", "--password-store=basic"],
   });
   const page = await browser.newPage();
-  page.on("console", (message) => console.log(message.text()));
+  page.on("pageerror", console.error);
   await page.goto("http://127.0.0.1:" + server.address().port);
-  await page.evaluate(
-    async (width) => {
-      window.render = await (await import("/film.js")).setup(width);
-    },
-    draft ? 960 : 1920,
+  const cover = await page.evaluate(
+    async () => (await import("/groove.js")).cover().toDataURL().split(",")[1],
   );
-
-  const frame = async (time, quality) =>
-    Buffer.from(await page.evaluate(([t, q]) => window.render(t, q), [time, quality]), "base64");
-  if (frames.length) {
-    for (const t of frames) writeFileSync(join(tmp, t + ".jpg"), await frame(t));
-  } else {
-    const video = draft ? tmp + "/draft.mp4" : tmp + "/postrove.mp4";
-    encoder = spawn(
-      ffmpeg,
-      [
-        "-v",
-        "warning",
-        "-y",
-        "-threads",
-        "1",
-        "-filter_threads",
-        "1",
-        "-f",
-        "image2pipe",
-        "-framerate",
-        String(fps),
-        "-c:v",
-        "mjpeg",
-        "-i",
-        "-",
-        "-i",
-        tmp + "/score.wav",
-        "-vf",
-        "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p",
-        "-c:v",
-        "libx264",
-        "-preset",
-        draft ? "veryfast" : "slow",
-        "-crf",
-        draft ? "22" : "21.5",
-        "-x264-params",
-        "colorprim=bt709:transfer=bt709:colormatrix=bt709",
-        "-threads",
-        "2",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-movflags",
-        "+faststart",
-        video,
-      ],
-      { stdio: ["pipe", "ignore", "inherit"] },
-    );
-    const result = once(encoder, "close");
-    for (let i = 0; i < fps * 32; ++i) {
-      if (i % fps === 0) console.log(i / fps + " s", new Date().toISOString());
-      if (!encoder.stdin.write(await frame(i / fps))) await once(encoder.stdin, "drain");
-    }
-    encoder.stdin.end();
-    if ((await result)[0]) throw new Error("Could not encode film");
-    if (!draft) {
-      execFileSync(ffmpeg, ["-v", "error", "-xerror", "-threads", "2", "-i", video, "-f", "null", "-"]);
-      writeFileSync(out + "/poster.jpg", await frame(0, 0.9));
-      renameSync(video, out + "/postrove.mp4");
+  writeFileSync(tmp + "/cover.png", Buffer.from(cover, "base64"));
+  if (frames[0] !== "cover") {
+    await page.evaluate(async (w) => {
+      window.film = await (await import("/film.js")).setup(w);
+    }, width);
+    for (const lang of locales) {
+      await page.evaluate((lang) => window.film.load(lang), lang);
+      const frame = async (t) => Buffer.from(await page.evaluate((t) => window.film.draw(t), t), "base64");
+      if (!DRAFT && lang === locales[0] && (!frames.length || frames[0] === "poster")) {
+        const data = await page.evaluate(() => window.film.draw(0.32, 0.88));
+        writeFileSync(out + "/poster.jpg", Buffer.from(data, "base64"));
+      }
+      if (frames[0] === "poster") break;
+      if (frames.length) {
+        for (const time of frames.map(Number)) {
+          if (!(time >= 0 && time < 32)) throw new Error("Provide a time in [0,32)");
+          writeFileSync(tmp + "/" + lang + "-" + time + ".jpg", await frame(time));
+        }
+        continue;
+      }
+      const filename = lang === "en" ? "postrove.mp4" : "postrove-zh-CN.mp4";
+      const movie = tmp + "/" + (DRAFT ? "draft-" : "") + filename;
+      const encoder = spawn(
+        FFMPEG,
+        [
+          "-v",
+          "error",
+          "-y",
+          "-threads",
+          "1",
+          "-filter_threads",
+          "1",
+          "-f",
+          "image2pipe",
+          "-framerate",
+          String(fps),
+          "-c:v",
+          "mjpeg",
+          "-i",
+          "-",
+          "-i",
+          tmp + "/score.wav",
+          "-vf",
+          "scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p",
+          "-c:v",
+          "libx264",
+          "-preset",
+          DRAFT ? "veryfast" : "slow",
+          "-crf",
+          DRAFT ? "20" : "21",
+          "-x264-params",
+          "colorprim=bt709:transfer=bt709:colormatrix=bt709",
+          "-threads",
+          "4",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "256k",
+          "-movflags",
+          "+faststart",
+          movie,
+        ],
+        { stdio: ["pipe", "ignore", "inherit"] },
+      );
+      try {
+        const result = once(encoder, "close");
+        for (let i = 0; i < fps * 32; i++) {
+          if (i % fps === 0) console.log(lang, i / fps, new Date().toISOString());
+          if (!encoder.stdin.write(await frame(i / fps))) await once(encoder.stdin, "drain");
+        }
+        encoder.stdin.end();
+        if ((await result)[0]) throw new Error("Could not encode film");
+        execFileSync(FFMPEG, ["-v", "error", "-xerror", "-threads", "2", "-i", movie, "-f", "null", "-"]);
+        if (!DRAFT) {
+          renameSync(movie, out + "/" + filename);
+        }
+      } finally {
+        encoder.kill();
+      }
     }
   }
 } finally {
-  encoder?.kill();
   await browser?.close();
   server.close();
 }

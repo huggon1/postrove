@@ -36,6 +36,7 @@ for (const asset of [
   "postrove-mark.svg",
   "postrove-icon.svg",
   "film/postrove.mp4",
+  "film/postrove-zh-CN.mp4",
   "film/captions-en.vtt",
   "film/captions-zh-CN.vtt",
 ])
