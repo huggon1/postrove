@@ -1,5 +1,6 @@
 import { readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
+import { sessionDirectory } from "./session.mjs";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -20,13 +21,8 @@ function profileDirectory() {
       "The installed Postrove profile is supported on macOS and Windows.",
     );
   }
-  return join(
-    appData,
-    "Postrove",
-    "profiles",
-    "default",
-    "platform-browser",
-    "shared",
+  return sessionDirectory(
+    join(appData, "Postrove", "profiles", "default", "platform-browser"),
   );
 }
 
@@ -274,7 +270,7 @@ async function main([action, arg, ...extra]) {
   if (action === "read" && !/^[a-f0-9]{32}$/i.test(arg)) {
     throw new BrowserError("Provide the tabId returned by open.");
   }
-  const directory = profileDirectory();
+  const directory = await profileDirectory();
   const browser = await connect(await browserEndpoint(directory));
   try {
     await verifyProfile(browser, directory);
