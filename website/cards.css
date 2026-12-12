@@ -27,8 +27,8 @@
 }
 .poster.mist { background: var(--mist) }
 .poster > header { padding-bottom: 34px; border-bottom: 2px solid var(--line) }
-.poster .brand { font-size: 44px; gap: 12px }
-.poster .brand img { width: 55px; height: 55px }
+.single-poster .brand { font-size: 44px; gap: 12px }
+.single-poster .brand img { width: 55px; height: 55px }
 .poster .label { font-size: 24px; gap: 16px }
 .poster h1 { margin-top: 62px; font-size: 92px; line-height: 1.05 }
 .poster h1:lang(zh-CN) { font-size: 92px; line-height: 1.13 }
@@ -73,3 +73,9 @@
 .flow > * + *::before { position: absolute; content: ""; left: 50%; top: -69px; height: 70px; width: 3px; background: #a0a0a4 }
 .flow > :nth-child(n+3)::before { background: transparent; box-shadow: 225px 0 #a0a0a4, -225px 0 #a0a0a4 }
 .poster .folio img { animation: none !important }
+
+/* Leave room for the punctuation and keep both covers aligned. */
+.social { width: 1280px; aspect-ratio: 2; display: flex; align-items: center; padding: 0 32px 0 86px }
+.social h1 { font-size: 105px; margin-top: 48px; line-height: 1; white-space: nowrap }
+.social h1:lang(zh-CN) { font-size: 116px; line-height: 1.12; margin-right: -.3em }
+.social .folio { flex: 0 0 618px; margin-left: auto; margin-bottom: 30px }

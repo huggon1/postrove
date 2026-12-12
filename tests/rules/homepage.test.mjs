@@ -112,7 +112,6 @@ for (const [language, name] of Object.entries(pages)) {
       assert.equal(attr(link, "href"), target);
     }
     assert.equal(attr(find(doc, "property", "og:url"), "content"), url);
-    assert.ok(attr(find(doc, "property", "og:image"), "content").endsWith(`/reading-${language}.png`));
     const schema = find(doc, "type", "application/ld+json");
     const graph = JSON.parse(schema.childNodes[0].value)["@graph"];
     assert.ok(graph.some((item) => item["@type"] === "WebSite" && item.url === root));
@@ -121,7 +120,27 @@ for (const [language, name] of Object.entries(pages)) {
     assert.equal(app.url, url);
     assert.equal(app.description, c.description);
     assert.equal(app.downloadUrl, "https://github.com/huggon1/postrove/releases/latest");
+    assert.equal(app.screenshot, root + `assets/screenshots/reading-${language}.png`);
     for (const property of ["aggregateRating", "review", "offers"]) assert.equal(app[property], undefined);
+  });
+
+  test(`${language} Open Graph and Twitter use the same localized 2:1 cover`, async () => {
+    const doc = await page(name);
+    const meta = (key) => attr(find(doc, key.startsWith("og:") ? "property" : "name", key), "content");
+    const cover = `media/postrove-${language}.png`;
+    const png = await file(cover);
+    assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 640]);
+    assert.equal(meta("twitter:card"), "summary_large_image");
+    assert.equal(meta("og:image:type"), "image/png");
+    assert.equal(meta("og:image:width"), "1280");
+    assert.equal(meta("og:image:height"), "640");
+    for (const key of ["og", "twitter"]) {
+      assert.equal(meta(`${key}:image`), root + cover);
+      assert.equal(meta(`${key}:image:alt`), c.title);
+      assert.equal(meta(`${key}:title`), c.title);
+      assert.equal(meta(`${key}:description`), c.intro);
+    }
   });
 
   test(`${language} links, figures, tour and film resolve under the Pages project prefix`, async () => {

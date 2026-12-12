@@ -1,4 +1,4 @@
-import { copy, repo } from "./content.js";
+import { copy, repo, escapeHTML as e } from "./content.js";
 import { editionPath } from "./routes.js";
 
 export const siteUrl = "https://huggon1.github.io/postrove/";
@@ -17,18 +17,15 @@ export function pageLinks(language, section) {
   ].join("\n    ");
 }
 
-function escapeAttribute(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
+export const socialSize = { width: 1280, height: 640 };
+export const socialImage = (language) => `media/postrove-${language}.png`;
 
 export function renderHead(language) {
   const url = pageUrl(language);
   const c = copy[language];
-  const image = `${siteUrl}assets/screenshots/reading-${language}.png`;
+  const image = siteUrl + socialImage(language);
+  const title = e(c.title);
+  const intro = e(c.intro);
   const structuredData = {
     "@context": "https://schema.org",
     "@graph": [
@@ -48,27 +45,33 @@ export function renderHead(language) {
         operatingSystem: ["macOS (Apple silicon)", "Windows (x64)"],
         applicationCategory: "ProductivityApplication",
         downloadUrl: `${repo}/releases/latest`,
-        screenshot: image,
+        screenshot: `${siteUrl}assets/screenshots/reading-${language}.png`,
         license: `${repo}/blob/main/LICENSE`,
       },
     ],
   };
 
   return [
-    `<title>${escapeAttribute(c.title)}</title>`,
-    `<meta name="description" content="${escapeAttribute(c.description)}">`,
+    `<title>${title}</title>`,
+    `<meta name="description" content="${e(c.description)}">`,
     pageLinks(language),
-    `<meta property="og:title" content="${escapeAttribute(c.title)}">`,
-    `<meta property="og:description" content="${escapeAttribute(c.intro)}">`,
+    `<meta property="og:title" content="${title}">`,
+    `<meta property="og:description" content="${intro}">`,
     '<meta property="og:type" content="website">',
     '<meta property="og:site_name" content="Postrove">',
     `<meta property="og:url" content="${url}">`,
     `<meta property="og:locale" content="${language === "en" ? "en_US" : "zh_CN"}">`,
     `<meta property="og:locale:alternate" content="${language === "en" ? "zh_CN" : "en_US"}">`,
     `<meta property="og:image" content="${image}">`,
-    `<meta property="og:image:alt" content="${escapeAttribute(`${c.viewApp} — ${c.tabRead}`)}">`,
-    '<meta property="og:image:width" content="2200">',
-    '<meta property="og:image:height" content="1520">',
+    `<meta property="og:image:alt" content="${title}">`,
+    '<meta property="og:image:type" content="image/png">',
+    `<meta property="og:image:width" content="${socialSize.width}">`,
+    `<meta property="og:image:height" content="${socialSize.height}">`,
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:title" content="${title}">`,
+    `<meta name="twitter:description" content="${intro}">`,
+    `<meta name="twitter:image" content="${image}">`,
+    `<meta name="twitter:image:alt" content="${title}">`,
     `<script type="application/ld+json">${JSON.stringify(structuredData).replaceAll("<", "\\u003c")}</script>`,
   ].join("\n    ");
 }
