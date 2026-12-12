@@ -30,6 +30,7 @@ import type {
   LoginModelInput,
 } from "./model-contracts";
 import type {
+  ReadingTaskView,
   ForwardingTaskDetail,
   ForwardingTaskSummary,
 } from "./forwarding-view-contracts";
@@ -204,6 +205,7 @@ export interface DesktopBridge {
   saveTaskBrowserVisible(visible: boolean): Promise<ApplicationPreferences>;
   unifiedTaskSnapshots(): Promise<ModelReply<TaskSnapshot[]>>;
   taskActivities(taskId: string): Promise<ModelReply<TaskActivity[]>>;
+  readingTasks(versions: string[]): Promise<ModelReply<ReadingTaskView[]>>;
   forwardingTasks(): Promise<ModelReply<ForwardingTaskSummary[]>>;
   forwardingTask(taskId: string): Promise<ModelReply<ForwardingTaskDetail>>;
   addLink(url: string): Promise<ModelReply<string>>;

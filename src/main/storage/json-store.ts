@@ -48,8 +48,11 @@ export class JsonStore<S> {
     await this.read();
   }
 
-  snapshot(): S {
-    return structuredClone(this.state);
+  // Project before cloning so a single lookup never copies the whole library.
+  snapshot<T>(project: (state: Readonly<S>) => T): T;
+  snapshot(): S;
+  snapshot<T>(project?: (state: Readonly<S>) => T) {
+    return structuredClone(project ? project(this.state) : this.state);
   }
 
   update(change: (state: S) => void) {

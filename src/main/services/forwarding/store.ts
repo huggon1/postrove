@@ -108,6 +108,11 @@ export const emptyForwardingState = (): ForwardingState => ({
 });
 
 export class ForwardingStore extends JsonStore<ForwardingState> {
+  task(taskId: string) {
+    return this.snapshot(({ tasks }) =>
+      tasks.find((task) => task.taskId === taskId),
+    );
+  }
   constructor(file: string) {
     super(
       file,

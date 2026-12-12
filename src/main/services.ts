@@ -649,17 +649,18 @@ export async function initializeServices(
     });
   registerTaskIpc(
     {
-      snapshots: () =>
-        taskView!
-          .snapshots()
+      snapshots: () => {
+        const reading = forwarding!.list();
+        const sources = new Map(reading.map((task) => [task.taskId, task]));
+        const reports = new Map(
+          search.reports().map((report) => [report.taskId, report]),
+        );
+        return taskView!
+          .snapshots(reading)
           .filter((t) => !deletions.hidden("task", t.taskId))
           .map((task) => {
-            const report = search
-              .reports()
-              .find((r) => r.taskId === task.taskId);
-            const parsed = forwarding!
-              .list()
-              .find((r) => r.taskId === task.taskId);
+            const report = reports.get(task.taskId);
+            const parsed = sources.get(task.taskId);
             const resultDeleted = report
               ? deletions.hidden("search", report.reportId)
               : !!parsed && deletions.hidden("parsed", parsed.materialId);
@@ -667,14 +668,14 @@ export async function initializeServices(
               ...task,
               label:
                 report?.question ??
-                (parsed
-                  ? (forwarding!.read(task.taskId).task.report?.source.title ??
-                    parsed.target.sourceUrl)
-                  : task.label),
+                parsed?.reportTitle ??
+                parsed?.target.sourceUrl ??
+                task.label,
               result: resultDeleted ? undefined : task.result,
               resultDeleted,
             };
-          }),
+          });
+      },
       activities: (taskId) =>
         deletions.hidden("task", taskId) ? [] : taskView!.activities(taskId),
     },
@@ -895,22 +896,24 @@ export async function initializeServices(
         return { ok: false, message: "Invalid search request" };
       try {
         let value: unknown;
-        if (channel === searchChannels.reports)
+        if (channel === searchChannels.reports) {
+          const hiddenTasks = new Set(
+            forwardingStore.snapshot(({ tasks }) =>
+              tasks
+                .filter((task) => deletions.hidden("parsed", task.materialId))
+                .map((task) => task.taskId),
+            ),
+          );
           value = search
             .reports()
             .filter((r) => !deletions.hidden("search", r.reportId))
             .map((report) => ({
               ...report,
-              submissions: report.submissions.filter((reservation) => {
-                const parsed = forwarding!
-                  .list()
-                  .find((t) => t.taskId === reservation.taskId);
-                return (
-                  !parsed || !deletions.hidden("parsed", parsed.materialId)
-                );
-              }),
+              submissions: report.submissions.filter(
+                (reservation) => !hiddenTasks.has(reservation.taskId),
+              ),
             }));
-        else if (channel === searchChannels.follows) value = search.follows();
+        } else if (channel === searchChannels.follows) value = search.follows();
         else if (channel === searchChannels.saveFollow)
           value = await search.saveFollow(args[0]);
         else if (channel === searchChannels.updateFollow)

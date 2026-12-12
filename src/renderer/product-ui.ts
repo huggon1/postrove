@@ -1,3 +1,5 @@
+import type { ReadingTaskView } from "../shared/forwarding-view-contracts";
+import { sourcePlatform } from "../shared/source-profiles";
 import type { ReadingMaterial } from "../shared/reading-contracts";
 import type { ModelReply } from "../shared/model-contracts";
 import { bridge } from "./bridge";
@@ -56,43 +58,40 @@ export interface ProductUiBridge {
 const failed = <T>(message: string): ModelReply<T> => ({ ok: false, message });
 
 export function productUiBridge(): ProductUiBridge {
+  type CachedContent = NonNullable<ReadingTaskView["content"]>;
+  let cache = new Map<string, CachedContent>();
+  let generation = 0;
   const replyOperation = async <T>(
     operation: (() => Promise<ModelReply<T>>) | undefined,
     name: string,
   ) => (operation ? operation() : failed<T>(tf("{0} 服务尚未连接。", name)));
   return {
     uiContent: async () => {
-      const forwardingReply = await bridge.forwardingTasks();
+      // Keep the exact cache offered to Main alive for this request. A newer
+      // response may drop hidden entries while this one is still in flight.
+      const version = ++generation;
+      const previous = cache;
+      const forwardingReply = await bridge.readingTasks([...previous.keys()]);
       if (!forwardingReply.ok) return forwardingReply;
       const summaries = forwardingReply.value;
+      const next = new Map<string, CachedContent>();
       const reports: UiForwardingReport[] = [];
       const partialReports: UiForwardingReport[] = [];
       for (const summary of summaries) {
-        const reply = await bridge.forwardingTask(summary.taskId);
-        if (!reply.ok) continue;
-        const detail = reply.value;
-        const materials =
-          detail.task.report?.materials ?? detail.partial.materials;
-        const source = detail.task.report?.source ?? detail.partial.source;
-        const host = new URL(summary.target.sourceUrl).hostname;
+        const content = summary.content ?? previous.get(summary.version!);
+        if (!content) return failed(t("状态读取失败"));
+        if (summary.version) next.set(summary.version, content);
+        const { materials, outputLanguage } = content;
         const report: UiForwardingReport = {
           materials,
-          outputLanguage: detail.task.outputLanguage,
+          outputLanguage,
           materialId: summary.materialId,
           taskId: summary.taskId,
-          title:
-            source?.title || materials?.[0]?.title || summary.target.sourceUrl,
-          platform:
-            source?.platform ??
-            (host === "x.com"
-              ? "x"
-              : host.endsWith("xiaohongshu.com")
-                ? "xiaohongshu"
-                : host === "github.com"
-                  ? "github"
-                  : "web"),
-          sourceUrl: summary.target.sourceUrl,
-          sourceIdentity: source?.sourceIdentity ?? host,
+          title: content.title || materials?.[0]?.title || summary.sourceUrl,
+          platform: content.platform ?? sourcePlatform(summary.sourceUrl),
+          sourceUrl: summary.sourceUrl,
+          sourceIdentity:
+            content.sourceIdentity ?? new URL(summary.sourceUrl).hostname,
           fetchedAt: summary.createdAt,
           completedAt: summary.finishedAt,
           summary: materials?.[0]?.summary ?? "",
@@ -105,9 +104,10 @@ export function productUiBridge(): ProductUiBridge {
           stageLabel: summary.phase,
           taskMessage: summary.message,
         };
-        if (detail.task.report) reports.push(report);
+        if (content.hasReport) reports.push(report);
         else partialReports.push(report);
       }
+      if (generation === version) cache = next;
       const tasks: UiTask[] = summaries.map((summary) => ({
         taskId: summary.taskId,
         status: summary.state,

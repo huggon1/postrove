@@ -20,24 +20,22 @@ export function registerForwardingIpc(
 ) {
   for (const channel of Object.values(forwardingChannels))
     handle(channel, async (event, ...args: unknown[]) => {
-      const count =
-        channel === forwardingChannels.tasks
-          ? 0
-          : channel === forwardingChannels.openRepositoryLink ||
-              channel === forwardingChannels.add ||
-              channel === forwardingChannels.task ||
-              channel === forwardingChannels.retry ||
-              channel === forwardingChannels.cancel ||
-              channel === forwardingChannels.openSource
-            ? 1
-            : -1;
-      if (!isMainFrame(event, expected) || args.length !== count)
+      const listing = channel === forwardingChannels.tasks;
+      if (
+        !isMainFrame(event, expected) ||
+        (listing ? args.length > 1 : args.length !== 1)
+      )
         return { ok: false, message: "无效的转发请求" };
 
       try {
         let value: unknown;
-        if (channel === forwardingChannels.tasks) {
-          value = service.list().filter((r) => !hidden(r.materialId));
+        if (listing) {
+          value = args.length
+            ? service.readingTasks(
+                new Set(z.array(z.string().max(256)).parse(args[0])),
+                hidden,
+              )
+            : service.list().filter((r) => !hidden(r.materialId));
         } else if (channel === forwardingChannels.task) {
           const detail = service.read(z.string().uuid().parse(args[0]));
           if (hidden(detail.task.materialId)) throw new Error("Result deleted");

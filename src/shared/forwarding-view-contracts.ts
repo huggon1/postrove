@@ -32,6 +32,9 @@ export interface ForwardingTaskSummary {
   progress: { evaluated: number; total: number };
   hasSource: boolean;
   hasMaterials?: boolean;
+  hasReport?: boolean;
+  reportTitle?: string;
+  failureStage?: ForwardingTaskDetail["task"]["failureStage"];
   activities: ForwardingActivityView[];
   createdAt: string;
   finishedAt?: string;
@@ -63,3 +66,27 @@ export interface ForwardingTaskDetail {
   };
   partial: { materials?: ReadingMaterial[]; source?: SourceContent };
 }
+
+// Every refresh returns all visible identities. Terminal material bodies can be
+// omitted when the requesting renderer still holds that exact attempt.
+export type ReadingTaskView = Pick<
+  ForwardingTaskSummary,
+  | "taskId"
+  | "materialId"
+  | "state"
+  | "phase"
+  | "message"
+  | "createdAt"
+  | "finishedAt"
+> & {
+  sourceUrl: string;
+  version?: string;
+  content?: {
+    hasReport: boolean;
+    outputLanguage?: Language;
+    materials?: ReadingMaterial[];
+    title?: string;
+    platform?: SourceContent["platform"];
+    sourceIdentity?: string;
+  };
+};

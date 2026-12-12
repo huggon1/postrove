@@ -11,44 +11,41 @@ export class UnifiedTaskService {
     private readonly forwarding: ForwardingPipelineService,
   ) {}
 
-  snapshots(): TaskSnapshot[] {
-    const forwardingTasks = this.forwarding
-      .list()
-      .map((summary): TaskSnapshot => {
-        const detail = this.forwarding.read(summary.taskId);
-        const terminal = ["completed", "failed", "cancelled"].includes(
-          summary.state,
-        );
-        return {
-          taskId: summary.taskId,
-          kind: "forwarding",
-          target: { kind: "source", url: summary.target.sourceUrl },
-          state: summary.state,
-          phase: summary.phase,
-          progress: {
-            completed: summary.progress.evaluated,
-            total: summary.progress.total,
-          },
-          ...(summary.state === "completed" ||
-          detail.task.report ||
-          summary.hasMaterials
-            ? { result: { kind: "forwarding_report", id: summary.materialId } }
-            : {}),
-          ...(summary.state === "failed"
-            ? {
-                failure: {
-                  code: detail.task.failureStage ?? "forwarding_failed",
-                  message: detail.task.message ?? "转发处理失败",
-                },
-              }
-            : {}),
-          createdAt: summary.createdAt,
-          updatedAt: summary.updatedAt,
-          ...(terminal
-            ? { finishedAt: summary.finishedAt ?? summary.updatedAt }
-            : {}),
-        };
-      });
+  snapshots(reading = this.forwarding.list()): TaskSnapshot[] {
+    const forwardingTasks = reading.map((summary): TaskSnapshot => {
+      const terminal = ["completed", "failed", "cancelled"].includes(
+        summary.state,
+      );
+      return {
+        taskId: summary.taskId,
+        kind: "forwarding",
+        target: { kind: "source", url: summary.target.sourceUrl },
+        state: summary.state,
+        phase: summary.phase,
+        progress: {
+          completed: summary.progress.evaluated,
+          total: summary.progress.total,
+        },
+        ...(summary.state === "completed" ||
+        summary.hasReport ||
+        summary.hasMaterials
+          ? { result: { kind: "forwarding_report", id: summary.materialId } }
+          : {}),
+        ...(summary.state === "failed"
+          ? {
+              failure: {
+                code: summary.failureStage ?? "forwarding_failed",
+                message: summary.message ?? "转发处理失败",
+              },
+            }
+          : {}),
+        createdAt: summary.createdAt,
+        updatedAt: summary.updatedAt,
+        ...(terminal
+          ? { finishedAt: summary.finishedAt ?? summary.updatedAt }
+          : {}),
+      };
+    });
     return [...this.tasks.snapshots(), ...forwardingTasks].sort((left, right) =>
       right.updatedAt.localeCompare(left.updatedAt),
     );

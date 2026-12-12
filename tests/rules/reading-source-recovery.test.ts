@@ -117,6 +117,32 @@ test("successful text processing retains source-stage failure and retry captures
   } finally { releaseCapture(); await fx.close(); }
 });
 
+test("reading refresh transfers only changed bodies and drops deleted results", async () => {
+  const fx = await fixture(async () => [material()]);
+  try {
+    const id = await fx.service.submit(url);
+    await settled(fx.service, id);
+    await fx.store.update(({ tasks }) => { tasks[0].xhsAccessTokenCiphertext = "fixture-only"; });
+    const refresh = (known: string[] = [], hidden = "") =>
+      fx.service.readingTasks(new Set(known), (materialId) => hidden === materialId);
+    const [cold] = refresh();
+    const known = [cold.version!];
+    assert.ok(cold.content?.materials?.length);
+    assert.equal(JSON.stringify(cold).includes("fixture-only"), false);
+    assert.equal(refresh(known)[0].content, undefined);
+    assert.deepEqual(refresh(known, cold.materialId), []);
+    assert.deepEqual(refresh()[0], cold);
+    await fx.store.update(({ tasks }) => { tasks[0].attemptId = randomUUID(); });
+    const [retried] = refresh(known);
+    assert.notEqual(retried.version, cold.version);
+    assert.deepEqual(retried.content, cold.content);
+    await fx.store.update(({ tasks }) => { tasks[0].state = "running"; });
+    const [running] = refresh([retried.version!]);
+    assert.equal(running.version, undefined);
+    assert.deepEqual(running.content, cold.content);
+  } finally { await fx.close(); }
+});
+
 test("failed or empty recapture retains saved source, completed chunks and introduction", async () => {
   let reads = 0;
   const fx = await fixture(async () => {
