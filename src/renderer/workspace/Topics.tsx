@@ -1,3 +1,4 @@
+import { useSnapshot } from "../use-snapshot";
 import { useSearchJump, type SearchTarget } from "./Find";
 import { sourceProfiles } from "../../shared/source-profiles";
 import { forwardingInputSchema } from "../../shared/source-contracts";
@@ -42,6 +43,7 @@ import { t, tf } from "../i18n";
 import {
   Avatar,
   IconButton,
+  VersionSwitch,
   Modal,
   ModalHeader,
   Time,
@@ -49,10 +51,9 @@ import {
   isRunning,
   stateLabel,
 } from "./ui";
-import type { Workspace } from "./use-workspace";
+import { useTaskActions, type Workspace } from "./use-workspace";
 
 import { usePopover } from "./use-popover";
-import type { ModelReply } from "../../shared/model-contracts";
 
 export const sectionAdvisor = (section: SearchSection) =>
   section.advisorId ?? legacyAdvisor(section.platform, section.promptLanguage);
@@ -182,27 +183,19 @@ export function Composer({
     signInRequired: [],
   });
   const selectedKey = selected.join(",");
-  const refreshReadiness = useRef<() => void>(() => {});
+  const refreshReadiness = useSnapshot(
+    async (signal) => {
+      const reply = await bridge
+        .searchReadiness(selected)
+        .catch(() => undefined);
+      if (!signal.aborted && reply?.ok) setReadiness(reply.value);
+    },
+    [selectedKey],
+  );
   useEffect(() => {
-    let active = true;
-    let request = 0;
-    const ids = selectedKey ? (selectedKey.split(",") as AdvisorId[]) : [];
-    const read = async () => {
-      const latest = ++request;
-      const reply = await bridge.searchReadiness(ids).catch(() => undefined);
-      if (active && latest === request && reply?.ok) setReadiness(reply.value);
-    };
-    const reload = () => void read();
-    refreshReadiness.current = reload;
-    reload();
-    const off = bridge.onChanged(reload);
-    window.addEventListener("focus", reload);
-    return () => {
-      active = false;
-      off();
-      window.removeEventListener("focus", reload);
-    };
-  }, [selectedKey]);
+    window.addEventListener("focus", refreshReadiness);
+    return () => window.removeEventListener("focus", refreshReadiness);
+  }, [refreshReadiness]);
   const signInRequired = !linkOnly
     ? readiness.signInRequired.filter((connection) =>
         selected.some((id) => advisorById(id).connectionId === connection),
@@ -238,7 +231,7 @@ export function Composer({
     if (taskId) {
       setQuestion("");
       onSent(taskId);
-    } else refreshReadiness.current();
+    } else void refreshReadiness();
   }
   const sendLabel = linkOnly
     ? "添加链接"
@@ -556,17 +549,10 @@ export function TopicThread({
   onModelRecovery(id: string): void;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
-  const scope = (action: string) => `topic:${report.taskId}:${action}`;
-  const [lastAction, setLastAction] = useState<string>();
-  const actionError =
-    (lastAction && workspace.errorFor(scope(lastAction))) || workspace.error;
-  function runAction<T>(
-    action: string,
-    operation: () => Promise<ModelReply<T>>,
-  ) {
-    setLastAction(action);
-    return workspace.run(operation, scope(action));
-  }
+  const { runAction, pending, actionError } = useTaskActions(
+    workspace,
+    `topic:${report.taskId}`,
+  );
   const [compare, setCompare] = useState(false);
   const [receipts, setReceipts] = useState(initialReceipts),
     [selecting, setSelecting] = useState(false);
@@ -613,7 +599,7 @@ export function TopicThread({
       <PlatformRecovery
         id={id}
         action={action}
-        busy={workspace.pending(scope("account"))}
+        busy={pending("account")}
         onOpen={() =>
           void runAction("account", () =>
             action === "login_required"
@@ -699,7 +685,7 @@ export function TopicThread({
           </span>
           <button
             className="source-title"
-            disabled={workspace.pending(scope("open"))}
+            disabled={pending("open")}
             onClick={() =>
               void runAction("open", () =>
                 bridge.openSearchCandidate({
@@ -762,14 +748,14 @@ export function TopicThread({
         {isRunning(report.status) ? (
           <button
             className="text-button danger-text"
-            disabled={workspace.pending(scope("stop"))}
+            disabled={pending("stop")}
             onClick={() =>
               void runAction("stop", () =>
                 bridge.cancelFocusSearch(report.taskId),
               )
             }
           >
-            {workspace.pending(scope("stop")) ? (
+            {pending("stop") ? (
               <CircleNotch className="spin" />
             ) : (
               <StopCircle />
@@ -875,9 +861,7 @@ export function TopicThread({
                         "停止 {0}",
                         advisorName(sectionAdvisor(section)),
                       )}
-                      disabled={workspace.pending(
-                        scope(`stop:${section.sectionId}`),
-                      )}
+                      disabled={pending(`stop:${section.sectionId}`)}
                       onClick={() =>
                         void runAction(`stop:${section.sectionId}`, () =>
                           bridge.cancelAdvisorRun(
@@ -887,7 +871,7 @@ export function TopicThread({
                         )
                       }
                     >
-                      {workspace.pending(scope(`stop:${section.sectionId}`)) ? (
+                      {pending(`stop:${section.sectionId}`) ? (
                         <CircleNotch className="spin" />
                       ) : (
                         <StopCircle />
@@ -933,7 +917,7 @@ export function TopicThread({
               {!isRunning(report.status) && (
                 <button
                   className="text-button"
-                  disabled={workspace.pending(scope("files"))}
+                  disabled={pending("files")}
                   onClick={() =>
                     void runAction("files", () =>
                       bridge.revealResult("search", report.taskId),
@@ -946,7 +930,7 @@ export function TopicThread({
               )}
               <button
                 className="text-button"
-                disabled={workspace.pending(scope("logs"))}
+                disabled={pending("logs")}
                 onClick={() =>
                   void runAction("logs", () =>
                     bridge.exportTaskPiLogs(report.taskId),
@@ -1020,49 +1004,17 @@ export function TopicThread({
                 {section.rawReply ? (
                   <>
                     <div className="reply-language-tools">
-                      <div className="content-language-modes">
-                        <button
-                          aria-pressed={
-                            !original.has(section.sectionId) &&
-                            !!section.readingReply
-                          }
-                          className={
-                            !original.has(section.sectionId) &&
-                            section.readingReply
-                              ? "on"
-                              : ""
-                          }
-                          disabled={!section.readingReply}
-                          onClick={() =>
-                            setOriginal((old) => {
-                              const next = new Set(old);
-                              next.delete(section.sectionId);
-                              return next;
-                            })
-                          }
-                        >
-                          {t("阅读版本")}
-                        </button>
-                        <button
-                          aria-pressed={
-                            original.has(section.sectionId) ||
-                            !section.readingReply
-                          }
-                          className={
-                            original.has(section.sectionId) ||
-                            !section.readingReply
-                              ? "on"
-                              : ""
-                          }
-                          onClick={() =>
-                            setOriginal((old) =>
-                              new Set(old).add(section.sectionId),
-                            )
-                          }
-                        >
-                          {t("原文")}
-                        </button>
-                      </div>
+                      <VersionSwitch
+                        original={original.has(section.sectionId)}
+                        translated={!!section.readingReply}
+                        onChange={(value) =>
+                          setOriginal((old) =>
+                            old.has(section.sectionId) === value
+                              ? old
+                              : toggle(old, section.sectionId),
+                          )
+                        }
+                      />
                       <button
                         className="text-button"
                         aria-expanded={prompt.has(section.sectionId)}

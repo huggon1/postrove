@@ -213,3 +213,34 @@ export function stateLabel(state?: string) {
     )[state ?? ""] ?? "等待中",
   );
 }
+
+export function VersionSwitch({
+  original,
+  translated,
+  onChange,
+}: {
+  original: boolean;
+  translated: boolean;
+  onChange(original: boolean): void;
+}) {
+  const source = original || !translated;
+  return (
+    <div className="content-language-modes">
+      <button
+        className={source ? "" : "on"}
+        aria-pressed={!source}
+        disabled={!translated}
+        onClick={() => onChange(false)}
+      >
+        {t("阅读版本")}
+      </button>
+      <button
+        className={source ? "on" : ""}
+        aria-pressed={source}
+        onClick={() => onChange(true)}
+      >
+        {t("原文")}
+      </button>
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { useSnapshot } from "../use-snapshot";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -48,22 +49,13 @@ export function FeishuSettings({
     action(): Promise<boolean>;
     clear?: boolean;
   }>();
-  useEffect(() => {
-    let active = true;
-    const refresh = async () => {
-      try {
-        const reply = await bridge.botStatus(channel);
-        if (active && reply.ok) setStatus(reply.value);
-      } catch {
-        if (active) setError(t("机器人操作未完成"));
-      }
-    };
-    void refresh();
-    const off = bridge.onChanged(() => void refresh());
-    return () => {
-      active = false;
-      off();
-    };
+  useSnapshot(async (signal) => {
+    try {
+      const reply = await bridge.botStatus(channel);
+      if (!signal.aborted && reply.ok) setStatus(reply.value);
+    } catch {
+      if (!signal.aborted) setError(t("机器人操作未完成"));
+    }
   }, []);
   useEffect(() => {
     if (!open || manual || step !== 0) return;

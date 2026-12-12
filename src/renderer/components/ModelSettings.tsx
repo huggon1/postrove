@@ -1,3 +1,4 @@
+import { useSnapshot } from "../use-snapshot";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowClockwise,
@@ -257,25 +258,17 @@ export function ModelSettings({
       input?.focus();
       input?.scrollIntoView({ block: "nearest" });
     });
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      const revision = ++observed.current;
-      try {
-        const reply = await bridge.modelView();
-        if (!active || revision !== observed.current) return;
-        if (reply.ok) setView(reply.value);
-        else setError(t(reply.message));
-      } catch {
-        if (active) setError(t("无法读取模型连接"));
-      }
-    };
-    void load();
-    const off = bridge.onChanged(() => void load());
-    return () => {
-      active = false;
-      off();
-    };
+  useSnapshot(async (signal) => {
+    const revision = ++observed.current;
+    try {
+      const reply = await bridge.modelView();
+      if (signal.aborted || revision !== observed.current) return;
+      if (reply.ok) setView(reply.value);
+      else setError(t(reply.message));
+    } catch {
+      if (!signal.aborted && revision === observed.current)
+        setError(t("无法读取模型连接"));
+    }
   }, []);
   useEffect(() => {
     if (!view?.selected) return;
@@ -577,11 +570,27 @@ export function ModelSettings({
                     {!current && ` · ${connection.modelId}`}
                   </p>
                 </div>
-                {current && (
+                {current ? (
                   <span className="connection-pill model-current-pill">
                     <i />
                     {t("正在使用")}
                   </span>
+                ) : (
+                  <button
+                    className="secondary model-use-button"
+                    disabled={busy}
+                    onClick={() =>
+                      void action(
+                        () =>
+                          bridge.activateModelConnection({
+                            connectionId: connection.id,
+                          }),
+                        connection.id,
+                      )
+                    }
+                  >
+                    {t("使用此连接")}
+                  </button>
                 )}
                 <ConnectionMenu
                   busy={busy}
@@ -592,7 +601,7 @@ export function ModelSettings({
                   }}
                 />
               </div>
-              {current ? (
+              {current && (
                 <>
                   <label className="config-field model-current-model">
                     <span>{t("当前模型")}</span>
@@ -662,24 +671,6 @@ export function ModelSettings({
                       ))}
                   </div>
                 </>
-              ) : (
-                <div className="model-connection-actions">
-                  <button
-                    className="secondary model-use-button"
-                    disabled={busy}
-                    onClick={() =>
-                      void action(
-                        () =>
-                          bridge.activateModelConnection({
-                            connectionId: connection.id,
-                          }),
-                        connection.id,
-                      )
-                    }
-                  >
-                    {t("使用此连接")}
-                  </button>
-                </div>
               )}
               {error &&
                 errorConnectionId === connection.id &&

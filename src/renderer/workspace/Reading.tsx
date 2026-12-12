@@ -25,14 +25,14 @@ import type { UiForwardingReport } from "../product-ui";
 import { t, tf } from "../i18n";
 import {
   IconButton,
+  VersionSwitch,
   Modal,
   ModalHeader,
   Time,
   isRunning,
   stateLabel,
 } from "./ui";
-import type { Workspace } from "./use-workspace";
-import type { ModelReply } from "../../shared/model-contracts";
+import { useTaskActions, type Workspace } from "./use-workspace";
 import { Feedback } from "./forms";
 import { useSessionDraft } from "./use-session-draft";
 
@@ -279,19 +279,11 @@ export function ReadingView({
   const scroll = useRef<HTMLDivElement>(null);
   const restoringPosition = useRef(false);
   const jumpPending = useRef(target?.needle ? target : undefined);
-  const scope = (action: string) => `reading:${report.taskId}:${action}`;
-  const [lastAction, setLastAction] = useState<string>();
-  const actionError =
-    (lastAction && workspace.errorFor(scope(lastAction))) || workspace.error;
-  const executionPending =
-    workspace.pending(scope("stop")) || workspace.pending(scope("retry"));
-  function runAction<T>(
-    action: string,
-    operation: () => Promise<ModelReply<T>>,
-  ) {
-    setLastAction(action);
-    return workspace.run(operation, scope(action));
-  }
+  const { runAction, pending, actionError } = useTaskActions(
+    workspace,
+    `reading:${report.taskId}`,
+  );
+  const executionPending = pending("stop") || pending("retry");
   useEffect(() => {
     if (!copiedPath) return;
     const timer = setTimeout(() => setCopiedPath(false), 2_000);
@@ -392,7 +384,7 @@ export function ReadingView({
       <ModalHeader title={t("阅读")} onClose={close}>
         <IconButton
           label={t("打开原链接")}
-          disabled={workspace.pending(scope("open"))}
+          disabled={pending("open")}
           onClick={() =>
             void runAction("open", () =>
               bridge.openRepositoryLink(material?.url || report.sourceUrl),
@@ -405,7 +397,7 @@ export function ReadingView({
           <IconButton
             label={t(copiedPath ? "已复制路径" : "复制结果文件路径")}
             tooltip
-            disabled={workspace.pending(scope("copy"))}
+            disabled={pending("copy")}
             onClick={async () => {
               setCopiedPath(false);
               const path = await runAction("copy", () =>
@@ -414,7 +406,7 @@ export function ReadingView({
               if (path) setCopiedPath(true);
             }}
           >
-            {workspace.pending(scope("copy")) ? (
+            {pending("copy") ? (
               <CircleNotch className="spin" />
             ) : copiedPath ? (
               <Check />
@@ -426,7 +418,7 @@ export function ReadingView({
         {!active && (
           <IconButton
             label={t("结果文件")}
-            disabled={workspace.pending(scope("files"))}
+            disabled={pending("files")}
             onClick={() =>
               void runAction("files", () =>
                 bridge.revealResult("reading", report.taskId),
@@ -439,23 +431,11 @@ export function ReadingView({
       </ModalHeader>
       <div className="reader-controls">
         <div className="reader-toolbar">
-          <div className="content-language-modes">
-            <button
-              className={!original && hasReading ? "on" : ""}
-              aria-pressed={!original && !!hasReading}
-              disabled={!hasReading}
-              onClick={() => selectVersion(false)}
-            >
-              {t("阅读版本")}
-            </button>
-            <button
-              className={original || !hasReading ? "on" : ""}
-              aria-pressed={original || !hasReading}
-              onClick={() => selectVersion(true)}
-            >
-              {t("原文")}
-            </button>
-          </div>
+          <VersionSwitch
+            original={original}
+            translated={!!hasReading}
+            onChange={selectVersion}
+          />
           <div className="reader-task-actions">
             {active ? (
               <button
@@ -529,7 +509,7 @@ export function ReadingView({
             {task?.error && <p role="status">{task.error}</p>}
             <button
               className="text-button"
-              disabled={workspace.pending(scope("logs"))}
+              disabled={pending("logs")}
               onClick={() =>
                 void runAction("logs", () =>
                   bridge.exportTaskPiLogs(report.taskId),

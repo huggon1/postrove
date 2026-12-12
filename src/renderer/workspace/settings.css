@@ -1189,8 +1189,9 @@
 }
 .model-connection-card {
   display: grid;
-  gap: 20px;
-  padding: 23px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -1263,7 +1264,7 @@
 .model-connection-card h3 {
   font-size: 14px;
   font-weight: 550;
-  margin: 0 0 7px;
+  margin: 0 0 3px;
   overflow-wrap: anywhere;
 }
 .model-connection-card p {
@@ -1272,11 +1273,8 @@
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
-.model-connection-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
+.model-connection-card > .setup-feedback { margin: 0 }
+.model-options-form > button[type="submit"] { margin-top: 20px }
 .model-use-button {
   color: var(--accent);
   border-color: var(--strong-line);
@@ -1785,10 +1783,7 @@
     grid-column: 3;
     grid-row: 1;
   }
-  .model-connection-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
+  .model-use-button { grid-column: 2 / -1; justify-self: start }
   .model-check-row {
     gap: 14px;
   }

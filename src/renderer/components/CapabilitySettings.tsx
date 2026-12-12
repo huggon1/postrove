@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useSnapshot } from "../use-snapshot";
+import { useState } from "react";
 import { ArrowRight, Check } from "@phosphor-icons/react";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
@@ -38,31 +39,23 @@ export function CapabilitySettings({
     void reloadPlatformStatus();
     setReloadCount((count) => count + 1);
   };
-  useEffect(() => {
-    let alive = true,
-      revision = 0;
-    const load = async () => {
-      const current = ++revision;
+  useSnapshot(
+    async (signal) => {
       try {
         const [next, bili] = await Promise.all([
           bridge.capabilityView(),
           bridge.readingSiteStatus("bilibili"),
         ]);
-        if (!alive || current !== revision) return;
+        if (signal.aborted) return;
         setView(next);
         if (bili.ok) setBilibili(bili.value);
         setError(bili.ok ? "" : bili.message);
       } catch {
-        if (alive && current === revision) setError(t("状态读取失败"));
+        if (!signal.aborted) setError(t("状态读取失败"));
       }
-    };
-    void load();
-    const off = bridge.onChanged(() => void load());
-    return () => {
-      alive = false;
-      off();
-    };
-  }, [reloadCount]);
+    },
+    [reloadCount],
+  );
   function signedIn(platform: CapabilityPlatform) {
     return platform.id === "bilibili"
       ? bilibili?.signedIn
