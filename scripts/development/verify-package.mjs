@@ -56,13 +56,14 @@ for (const key of Object.keys(env))
     delete env[key];
 env.POSTROVE_TEST_DATA = profile;
 env.POSTROVE_RUN_MODE = "review";
+env.POSTROVE_EVAL_DENY_KEYCHAIN = "1";
 const launch = async () => {
   application = await electron.launch({
     executablePath: join(
       appPath,
       windows ? "Postrove.exe" : "Contents/MacOS/Postrove",
     ),
-    args: [],
+    args: ["--use-mock-keychain"],
     env,
     timeout: 30000,
   });
@@ -147,6 +148,47 @@ try {
   if (process.env.GITHUB_SHA) {
     assert.equal(identity.build.revision, process.env.GITHUB_SHA);
     assert.equal(identity.build.dirty, false);
+  }
+  if (!options.has("--profile")) {
+    phase = "first launch media";
+    // The bundled film needs working byte-range reads inside the packaged ASAR.
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true),
+    );
+    await page.getByRole("button", { name: /观看演示/ }).click();
+    const film = page.locator("video");
+    await expect
+      .poll(
+        () => film.evaluate((v) => v.currentTime > 0 && v.videoWidth === 1920),
+        { timeout: 15000 },
+      )
+      .toBe(true);
+    await film.evaluate((v) => {
+      v.pause();
+      v.currentTime = 19;
+    });
+    await expect
+      .poll(
+        () =>
+          film.evaluate(
+            (v) =>
+              !v.seeking &&
+              v.currentTime >= 19 &&
+              Array.from(v.textTracks).some(
+                (track) => track.mode === "showing" && track.cues?.length,
+              ),
+          ),
+        { timeout: 15000 },
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "打开示例话题" }).click();
+    await page.locator(".thread-modal .source-title").first().click();
+    await page
+      .locator(".reader-article .markdown img")
+      .evaluate((image) => image.decode());
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
   }
   phase = "navigation";
   for (const name of ["话题", "阅读", "定时发送"])
@@ -246,6 +288,9 @@ try {
         build: identity.build,
         checks: [
           "ASAR resources",
+          ...(options.has("--profile")
+            ? []
+            : ["offline film seek, captions and sample reader"]),
           "bundled reader and license",
           "page navigation",
           "packaged updater",
