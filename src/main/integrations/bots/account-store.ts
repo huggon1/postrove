@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { botView } from "./inbox";
 import { JsonStore } from "../../storage/json-store";
 import {
   botInboxSchema,
@@ -54,7 +55,10 @@ export class BotAccountStore extends JsonStore<
   }
   inbox(accountId: string): InboxRepository {
     return {
-      snapshot: () => this.snapshot().accounts[accountId].inbox,
+      deliveries: () =>
+        this.snapshot(
+          ({ accounts }) => botView(accounts[accountId].inbox).deliveries,
+        ),
       update: (change) =>
         this.update((state) => change(state.accounts[accountId].inbox)),
     };

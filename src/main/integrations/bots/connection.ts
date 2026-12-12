@@ -3,8 +3,8 @@ import type {
   BotStatus,
   BotForwardingSubmission,
 } from "../../../shared/bot-contracts";
-import type { BotMessage } from "./contracts";
-import { BotInbox } from "./inbox";
+import { emptyBotInbox, type BotMessage } from "./contracts";
+import { BotInbox, botView } from "./inbox";
 import { BotAccountStore, botIdentitySchema } from "./account-store";
 import type { z } from "zod";
 export type BotIdentity = z.infer<typeof botIdentitySchema>;
@@ -183,6 +183,16 @@ export class BotConnection<C> {
   }
   private tick(active: NonNullable<typeof this.active>) {
     if (active.controller.signal.aborted || active.tick) return;
+    if (
+      Date.now() - active.lastScan < 60_000 &&
+      !this.options.store.snapshot(({ accounts }) => {
+        const { queued, ready } = botView(
+          accounts[active.identity.accountId].inbox,
+        ).deliveries;
+        return queued.length || ready.length;
+      })
+    )
+      return;
     active.tick = (async () => {
       try {
         await active.inbox.drain();
@@ -207,15 +217,16 @@ export class BotConnection<C> {
     if (!history) return;
     const { store } = this.options;
     const accountId = active.identity.accountId;
-    for (const chatId of store.snapshot().accounts[accountId].inbox
-      .authorizedChatIds) {
-      const account = store.snapshot().accounts[accountId];
-      const since = account.inbox.grants[chatId]?.since ?? Date.now();
+    const chats = store.snapshot(
+      ({ accounts }) => accounts[accountId].inbox.authorizedChatIds,
+    );
+    for (const chatId of chats) {
+      const start = store.snapshot(({ accounts }) => {
+        const { inbox, checkpoints } = accounts[accountId];
+        const since = inbox.grants[chatId]?.since ?? Date.now();
+        return Math.max(since, (checkpoints[chatId] ?? since) - 1000);
+      });
       const end = Date.now();
-      const start = Math.max(
-        since,
-        (account.checkpoints[chatId] ?? since) - 1000,
-      );
       let page: string | undefined;
       const pages = new Set<string>();
       do {
@@ -276,25 +287,19 @@ export class BotConnection<C> {
   }
   status(accountId?: string): BotStatus {
     const configured = !!this.options.credentials.get();
-    const account =
-      this.options.store.snapshot().accounts[accountId ?? this.accountId ?? ""];
-    const inbox = account?.inbox;
-    return {
-      channel: this.options.channel,
-      configured,
-      accountId: configured ? account?.identity.accountId : undefined,
-      botName: configured ? account?.identity.name : undefined,
-      status: configured ? this.connection : "disconnected",
-      authorizedChatIds: inbox?.authorizedChatIds ?? [],
-      pendingChats: inbox?.pendingChats ?? [],
-      queued:
-        inbox?.queuedForwarding.filter((q) => q.state === "queued").length ?? 0,
-      pendingAcknowledgements:
-        inbox?.inbound.filter((r) => r.acknowledgement?.state === "pending")
-          .length ?? 0,
-      lastSyncAt: account?.lastSyncAt,
-      lastError: configured ? this.error : undefined,
-    };
+    return this.options.store.snapshot(({ accounts }) => {
+      const account = accounts[accountId ?? this.accountId ?? ""];
+      return {
+        ...botView(account?.inbox ?? emptyBotInbox()).status,
+        channel: this.options.channel,
+        configured,
+        accountId: configured ? account?.identity.accountId : undefined,
+        botName: configured ? account?.identity.name : undefined,
+        status: configured ? this.connection : "disconnected",
+        lastSyncAt: account?.lastSyncAt,
+        lastError: configured ? this.error : undefined,
+      };
+    });
   }
   async shutdown() {
     this.lifetime.abort();

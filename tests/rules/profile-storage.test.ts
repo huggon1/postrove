@@ -13,8 +13,12 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { RecordDeletions } from "../../src/main/services/record-deletions";
 import { join } from "node:path";
-import { BotInbox } from "../../src/main/integrations/bots/inbox";
-import { emptyBotInbox } from "../../src/main/integrations/bots/contracts";
+import { BotInbox, botView } from "../../src/main/integrations/bots/inbox";
+import { BotAccountStore } from "../../src/main/integrations/bots/account-store";
+import {
+  telegramInboxRepository,
+  telegramView,
+} from "../../src/main/integrations/telegram/inbox-repository";
 import { TelegramCredentialStore } from "../../src/main/integrations/telegram/credential-store";
 import { legacySecretReader } from "../../src/main/storage/legacy-secret";
 import {
@@ -170,43 +174,70 @@ test("model cleanup retires only the exact encrypted file it imported", async (t
   assert.deepEqual(await readdir(root), ["model.migrated.json"]);
 });
 
-test("one inaccessible legacy link does not stall subsequent bot receipts", async () => {
-  const state = emptyBotInbox();
-  state.authorizedChatIds = ["1"];
-  const submitted: string[] = [];
-  const inbox = new BotInbox(
-    {
-      snapshot: () => structuredClone(state),
-      update: async (change) => change(state),
-    },
-    {
-      origin: { channel: "telegram", accountId: "fictional" },
+test("one inaccessible legacy link never stalls later receipts on either inbox format", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-inbox-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const telegram = new TelegramStore(join(root, "telegram.json"));
+  const accounts = new BotAccountStore(join(root, "accounts.json"));
+  const accountId = "fixture";
+  await accounts.identity({ accountId, name: "fixture", botId: "fixture" });
+  for (const channel of ["telegram", "feishu"] as const) {
+    const repo =
+      channel === "telegram"
+        ? telegramInboxRepository(telegram)
+        : accounts.inbox(accountId);
+    const status = () =>
+      channel === "telegram"
+        ? telegram.snapshot((s) => telegramView(s).status)
+        : accounts.snapshot((s) => botView(s.accounts[accountId].inbox).status);
+    await repo.update((s) => s.authorizedChatIds.push("1"));
+    const submitted: string[] = [],
+      sent: string[] = [];
+    const inbox = new BotInbox(repo, {
+      origin: { channel, accountId },
       protect: async (v) => v,
       reveal: async (v) => readLocalIntegrationSecret(v),
-      send: async () => {},
-      submit: async (input) => {
-        submitted.push(input.origin.messageKey);
+      send: async (_chat, _text, key) => {
+        sent.push(key);
       },
-    },
-  );
-  for (const key of ["old", "new"])
-    await inbox.receive({
-      key,
-      chatId: "1",
-      messageId: key,
-      title: key,
-      link: {
-        ok: true,
-        sourceUrl: "https://example.org",
-        xhsAccessToken: key === "old" ? "opaque" : undefined,
+      submit: async ({ origin }) => {
+        submitted.push(origin.messageKey);
       },
     });
-  await inbox.drain();
-  await inbox.drain();
-  assert.deepEqual(submitted, ["new"]);
-  assert.deepEqual(
-    state.queuedForwarding.map((item) => item.state),
-    ["queued", "submitted"],
+    for (const [index, key] of ["old", "new"].entries())
+      await inbox.receive({
+        key,
+        chatId: "1",
+        messageId: index + 1,
+        updateId: index,
+        title: key,
+        link: {
+          ok: true,
+          sourceUrl: "https://example.org",
+          xhsAccessToken: key === "old" ? "opaque" : undefined,
+        },
+      });
+    assert.equal(status().queued, 2);
+    assert.equal(status().pendingAcknowledgements, 2);
+    await inbox.drain();
+    await inbox.drain();
+    assert.deepEqual(submitted, ["new"]);
+    assert.deepEqual(sent, ["new"]);
+    assert.equal(status().queued, 1);
+    assert.equal(status().pendingAcknowledgements, 1);
+    assert.equal(JSON.stringify(status()).includes("opaque"), false);
+  }
+  await assert.rejects(
+    telegramInboxRepository(telegram).update(
+      (s) => s.authorizedChatIds.push("invalid"),
+      99,
+    ),
+  );
+  await telegram.open();
+  assert.equal(telegram.snapshot().updateOffset, 2);
+  assert.equal(
+    telegram.snapshot().queuedForwarding[0].telegramMessageKey,
+    "old",
   );
 });
 
