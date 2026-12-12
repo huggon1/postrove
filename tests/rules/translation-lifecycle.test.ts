@@ -584,3 +584,42 @@ test("Markdown chunking retains source bytes, oversized code blocks and paragrap
   assert.ok(chunks.every((chunk) => chunk.trim()));
   assert.ok(chunks.includes(code));
 });
+
+test("a corrected reading draft recovers an isolated path while retaining translated labels and code", async () => {
+  const base = "https://example.org/docs/";
+  const original = `[Start](${base}intro)\n\nVisit ${base}alpha?x=1#section\n\n![End](${base}end.png "v1")\n\n\`exact_id\``;
+  const translated = original
+    .replace("Start", "开始")
+    .replace("Visit", "前往")
+    .replace("End", "结束");
+  for (const path of ["intro", "alpha", "end.png"]) {
+    let calls = 0;
+    const result = await executeContent(
+      { operation: "prepare_reading", text: original, targetLanguage: "zh-CN" },
+      async () => {
+        calls++;
+        return translated.replace(base + path, base + "changed");
+      },
+    );
+    assert.equal(result, translated);
+    assert.equal(calls, 2);
+  }
+  for (const bad of [
+    translated.replace("intro", "other").replace("alpha", "changed"),
+    translated.replace("intro", "alpha?x=1#section"),
+    translated.replace("example.org", "other.example"),
+    translated.replace("[开始]", "![开始]").replace("intro", "other"),
+    translated.replace("intro", "other") + "\n\n" + base + "extra",
+  ])
+    await assert.rejects(
+      executeContent(
+        {
+          operation: "prepare_reading",
+          text: original,
+          targetLanguage: "zh-CN",
+        },
+        async () => bad,
+      ),
+      /preservation/,
+    );
+});
