@@ -54,7 +54,7 @@ npm run prepare:runtime
 npm run package:app
 ```
 
-Run `npm run package:app` on macOS Apple silicon or `npm run package:windows` on Windows x64. Packaging clears generated `release/` output and rebuilds the app and icon. macOS produces DMG, ZIP, and `latest-mac.yml`; Windows produces a per-user NSIS EXE and `latest.yml`. Both commands write blockmaps, SHA-256 checksums, and a build manifest after checking the update feed's package digest. The cleanup also retires the obsolete bird-search runtime.
+Run `npm run package:app` on macOS Apple silicon or `npm run package:windows` on Windows x64. Keep renderer-only packages and test parsers in `devDependencies`. esbuild bundles the renderer, while Workers load their external packages at runtime. Packaging clears generated `release/` output and rebuilds the app and icon. macOS produces DMG, ZIP, and `latest-mac.yml`; Windows produces a per-user NSIS EXE and `latest.yml`. Both commands write blockmaps, SHA-256 checksums, and a build manifest after checking the update feed's package digest. The cleanup also retires the obsolete bird-search runtime.
 
 ## Application artwork
 
