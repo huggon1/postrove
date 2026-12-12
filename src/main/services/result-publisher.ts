@@ -90,6 +90,34 @@ async function stamp(path: string): Promise<Stamp | null | undefined> {
 /** Terminal packages are immutable; latest follows admission order, including after restart. */
 export class ResultPublisher {
   private queue: Promise<unknown> = Promise.resolve();
+  private repairs: { admittedAt: string; run: () => Promise<unknown> }[] = [];
+
+  // Startup reconciles task state first. Queue only one old export at a time so
+  // a live completion or an explicit "show in folder" always gets the next turn.
+  private defer(admittedAt: string, run: () => Promise<unknown>) {
+    this.repairs.push({ admittedAt, run });
+    return Promise.resolve(undefined);
+  }
+  async repairHistory() {
+    this.repairs.sort((a, b) => a.admittedAt.localeCompare(b.admittedAt));
+    let failures = 0;
+    while (this.repairs.length) {
+      const next = this.repairs.pop()!;
+      try {
+        await next.run();
+      } catch {
+        failures++;
+      }
+    }
+    if (failures)
+      console.warn("Postrove could not restore historical exports", {
+        failures,
+      });
+  }
+  drain() {
+    this.repairs.length = 0;
+    return this.queue;
+  }
   constructor(
     private root: string,
     private imageRoot?: string,
@@ -98,7 +126,12 @@ export class ResultPublisher {
   path(kind: ResultKind, runId: string) {
     return join(this.root, kind, runId, "result.md");
   }
-  publishSearch(report: FocusSearchReport) {
+  publishSearch(
+    report: FocusSearchReport,
+    history?: "restore",
+  ): Promise<string | undefined> {
+    if (history)
+      return this.defer(report.createdAt, () => this.publishSearch(report));
     if (!report.finishedAt) return Promise.resolve(undefined);
     return this.publish("search", report.taskId, () => {
       const sources = report.sections.flatMap((section) =>
@@ -152,8 +185,15 @@ export class ResultPublisher {
       };
     });
   }
-  publishReading(detail: ForwardingTaskDetail) {
+  publishReading(
+    detail: ForwardingTaskDetail,
+    history?: "restore",
+  ): Promise<string | undefined> {
     const task = detail.task;
+    if (history)
+      return this.defer(task.attemptStartedAt ?? task.createdAt, () =>
+        this.publishReading(detail),
+      );
     if (!task.finishedAt) return Promise.resolve(undefined);
     return this.publish("reading", task.attemptId ?? task.resultId, () => {
       const materials =

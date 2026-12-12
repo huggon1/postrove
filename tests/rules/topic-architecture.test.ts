@@ -366,7 +366,26 @@ test("result packages remain immutable and latest follows admission order across
   });
   const older = report("2026-10-01T00:00:00.000Z"),
     newer = report("2026-10-02T00:00:00.000Z");
+  // Reopening a library must not touch every export before the first window.
+  await publisher.publishSearch(older, "restore");
+  await publisher.publishSearch(newer, "restore");
+  await assert.rejects(readFile(publisher.path("search", older.taskId)), {
+    code: "ENOENT",
+  });
+  const restoring = publisher.repairHistory();
   const path = await publisher.publishSearch(newer);
+  await restoring;
+  assert.match(
+    await readFile(publisher.path("search", older.taskId), "utf8"),
+    /Original answer/,
+  );
+  const pending = report("2026-10-03T00:00:00.000Z");
+  await publisher.publishSearch(pending, "restore");
+  await publisher.drain();
+  await publisher.repairHistory();
+  await assert.rejects(readFile(publisher.path("search", pending.taskId)), {
+    code: "ENOENT",
+  });
   const original = await readFile(path!, "utf8");
   await new ResultPublisher(root).publishSearch({
     ...newer,

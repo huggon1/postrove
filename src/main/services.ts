@@ -252,7 +252,7 @@ export async function initializeServices(
     executionGate,
     traceRoot: join(root, "browser-traces"),
     language: () => preferences.resolvedReadingLanguage,
-    publish: (detail) => results.publishReading(detail),
+    publish: (detail, history) => results.publishReading(detail, history),
     store: forwardingStore,
     acquire: () => models.acquire(),
     spawn: (config) =>
@@ -474,7 +474,7 @@ export async function initializeServices(
             )
             .digest("hex"),
       }),
-      publish: (report) => results.publishSearch(report),
+      publish: (report, history) => results.publishSearch(report, history),
       executionGate,
       isParsedDeleted: (taskId) => {
         return forwardingStore.snapshot(({ tasks }) =>
@@ -895,6 +895,7 @@ export async function initializeServices(
     },
   );
 
+  void results.repairHistory();
   return {
     executionGate,
     preferences,
@@ -908,6 +909,7 @@ export async function initializeServices(
         telegram.stop(),
         feishu.shutdown(),
       ]);
+      await results.drain();
       await models.close();
       restoreModelNetwork();
       await browser.shutdown();

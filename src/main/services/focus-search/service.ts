@@ -186,7 +186,7 @@ export class FocusSearchService {
         platform: SearchSection["platform"],
         routeId?: string,
       ) => Promise<{ skillRevision: string; promptRevision: string }>;
-      publish?: (report: FocusSearchReport) => Promise<unknown>;
+      publish?: (report: FocusSearchReport, history?: "restore") => Promise<unknown>;
     } = {},
   ) {}
   private clock() {
@@ -344,7 +344,7 @@ export class FocusSearchService {
         });
     }
     for (const report of reports)
-      if (report.finishedAt) await this.options.publish?.(report);
+      if (report.finishedAt) await this.options.publish?.(report, "restore");
     if (this.timer) clearInterval(this.timer);
     const interval = this.options.schedulerIntervalMs ?? 1000;
     if (interval > 0) {

@@ -69,7 +69,7 @@ export interface ForwardingServiceDependencies {
     attemptId?: string,
   ) => Promise<ReadingMaterial[]>;
   language?: () => Language;
-  publish?: (detail: ForwardingTaskDetail) => Promise<unknown>;
+  publish?: (detail: ForwardingTaskDetail, history?: "restore") => Promise<unknown>;
   store: ForwardingStore;
   acquire(): Promise<Lease>;
   spawn(config?: ModelExecutionConfig): ForwardingWorkerHandle;
@@ -229,7 +229,7 @@ export class ForwardingPipelineService {
       for (const task of this.dependencies.store.snapshot(({ tasks }) =>
         tasks.filter((t) => t.finishedAt),
       ))
-        await this.dependencies.publish(this.detail(task));
+        await this.dependencies.publish(this.detail(task), "restore");
     }
     this.dependencies.changed();
     this.schedulePump();
