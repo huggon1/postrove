@@ -1,16 +1,14 @@
-import { test, expect, _electron as electron } from "@playwright/test";
-import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { expect } from "@playwright/test";
+import { test, complete, toolResults } from "../support/agent";
 
 // Failures: a child identity stops before Chrome; frame capture loses its parent
 // identity; images/code/table order changes; an invented or depth-two URL is read;
 // the reference replaces the main material; a failed reference erases main bytes.
 // A transient click error requires a fresh observation before frame capture;
 // the model fixture must retain its collection stage through that observation.
-test("reading collection follows a direct reference and captures its frame with shared tools", async ({}, info) => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-materials-e2e-"));
+test("reading collection follows a direct reference and captures its frame with shared tools", async ({
+  agent,
+}, info) => {
   const taskPrompts: string[] = [],
     systems: string[] = [],
     navigated: string[] = [];
@@ -21,12 +19,9 @@ test("reading collection follows a direct reference and captures its frame with 
   let referenceFrame: number | undefined,
     referenceCalls = 0;
   const referenceOperations: Array<{ action: string; frame?: number }> = [];
-  const server = createServer(async (req, res) => {
-    let raw = "";
-    for await (const part of req) raw += part;
-    const input = JSON.parse(raw);
+  const { app, endpoint } = await agent("browser", (input, res) => {
     const tools = input.messages.filter((m: any) => m.role === "tool");
-    const user = input.messages.find((m: any) => m.role === "user");
+    const user = input.messages.find((m) => m.role === "user")!;
     const prompt =
       typeof user.content === "string"
         ? user.content
@@ -153,43 +148,15 @@ test("reading collection follows a direct reference and captures its frame with 
           error: "Fixture frame recovery budget exhausted",
         },
       ] as any;
-    res.writeHead(200, { "Content-Type": "text/event-stream" });
-    const chunk = (delta: any, reason: string | null) =>
-      res.write(
-        `data: ${JSON.stringify({ id: `fixture-${sequence}`, object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta, finish_reason: reason }] })}\n\n`,
-      );
-    chunk(
-      {
-        role: "assistant",
-        ...(operation
-          ? {
-              tool_calls: [
-                {
-                  index: 0,
-                  id: `call-${sequence++}`,
-                  type: "function",
-                  function: {
-                    name: "browser",
-                    arguments: JSON.stringify(operation),
-                  },
-                },
-              ],
-            }
-          : { content: JSON.stringify(output) }),
-      },
-      null,
+    complete(
+      res,
+      operation
+        ? { name: "browser", id: `call-${sequence++}`, args: operation }
+        : { content: JSON.stringify(output) },
+      `fixture-${sequence}`,
     );
-    chunk({}, operation ? "tool_calls" : "stop");
-    res.end("data: [DONE]\n\n");
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const endpoint = `http://127.0.0.1:${(server.address() as any).port}/v1`;
-  const app = await electron.launch({
-    args: [resolve("build/test-workers/browser-app.mjs")],
-    env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
   });
   try {
-    await app.firstWindow();
     const result = await app.evaluate(
       async (_electron, endpoint) =>
         (globalThis as any).collectReadingFixture(endpoint),
@@ -249,10 +216,6 @@ test("reading collection follows a direct reference and captures its frame with 
       body: JSON.stringify(observations, null, 2),
       contentType: "application/json",
     });
-    await app.close();
-    server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
-    await rm(root, { recursive: true, force: true });
   }
 });
 
@@ -290,29 +253,15 @@ for (const scenario of [
     changedUrl: "https://article.example.test/post?version=two",
   },
 ] as const) {
-  test(`collection validates source identity after ${scenario.name}`, async ({}, info) => {
-    const root = await mkdtemp(join(tmpdir(), "postrove-collection-address-"));
+  test(`collection validates source identity after ${scenario.name}`, async ({
+    agent,
+  }, info) => {
     let sequence = 0;
     let capturedUrl: string | undefined;
     let capturedBody = "";
     let captureId: string | undefined;
-    const server = createServer(async (req, res) => {
-      let raw = "";
-      for await (const part of req) raw += part;
-      const input = JSON.parse(raw);
-      const tools = input.messages
-        .filter((m: any) => m.role === "tool")
-        .map((m: any) => {
-          try {
-            return JSON.parse(
-              typeof m.content === "string"
-                ? m.content
-                : m.content.map((p: any) => p.text).join("\n"),
-            );
-          } catch {
-            return {};
-          }
-        });
+    const { app, endpoint } = await agent("browser", (input, res) => {
+      const tools = toolResults(input);
       const last = tools.at(-1);
       let operation: any;
       if (!tools.length)
@@ -345,77 +294,47 @@ for (const scenario of [
           },
         ],
       };
-      const delta = {
-        role: "assistant",
-        ...(operation
+      complete(
+        res,
+        operation
           ? {
-              tool_calls: [
-                {
-                  index: 0,
-                  id: `collection-address-${sequence++}`,
-                  type: "function",
-                  function: {
-                    name: "browser",
-                    arguments: JSON.stringify(operation),
-                  },
-                },
-              ],
+              name: "browser",
+              id: `collection-address-${sequence++}`,
+              args: operation,
             }
-          : { content: JSON.stringify(output) }),
-      };
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      for (const [part, reason] of [
-        [delta, null],
-        [{}, operation ? "tool_calls" : "stop"],
-      ])
-        res.write(
-          `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`,
-        );
-      res.end("data: [DONE]\n\n");
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    const app = await electron.launch({
-      args: [resolve("build/test-workers/browser-app.mjs")],
-      env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-    });
-    try {
-      await app.firstWindow();
-      const result = await app.evaluate(
-        async (_e, input) =>
-          (globalThis as any).collectChangedAddressFixture(input),
-        {
-          ...scenario,
-          endpoint: `http://127.0.0.1:${(server.address() as any).port}/v1`,
-        },
+          : { content: JSON.stringify(output) },
       );
-      await info.attach("collection-source-identity", {
-        body: JSON.stringify(
-          { capturedUrl, capturedBody, captureId, result },
-          null,
-          2,
-        ),
-        contentType: "application/json",
-      });
-      expect(capturedUrl).toBe(scenario.changedUrl);
-      expect(captureId).toBeTruthy();
-      expect(capturedBody).toContain("Observed original post body.");
-      expect(result.remainingPages).toBe(0);
-      expect(result.materials).toHaveLength(1);
-      if (scenario.accepted) {
-        expect(result.materials[0].state).toBe("pending");
-        expect(result.materials[0].source.sourceUrl).toBe(scenario.sourceUrl);
-        expect(result.materials[0].source.markdown).toContain(
-          "Observed original post body.",
-        );
-      } else {
-        expect(result.materials[0].state).toBe("failed");
-        expect(result.materials[0].source).toBeUndefined();
-      }
-    } finally {
-      await app.close();
-      server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
-      await rm(root, { recursive: true, force: true });
+    });
+    const result = await app.evaluate(
+      async (_e, input) =>
+        (globalThis as any).collectChangedAddressFixture(input),
+      {
+        ...scenario,
+        endpoint,
+      },
+    );
+    await info.attach("collection-source-identity", {
+      body: JSON.stringify(
+        { capturedUrl, capturedBody, captureId, result },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+    expect(capturedUrl).toBe(scenario.changedUrl);
+    expect(captureId).toBeTruthy();
+    expect(capturedBody).toContain("Observed original post body.");
+    expect(result.remainingPages).toBe(0);
+    expect(result.materials).toHaveLength(1);
+    if (scenario.accepted) {
+      expect(result.materials[0].state).toBe("pending");
+      expect(result.materials[0].source.sourceUrl).toBe(scenario.sourceUrl);
+      expect(result.materials[0].source.markdown).toContain(
+        "Observed original post body.",
+      );
+    } else {
+      expect(result.materials[0].state).toBe("failed");
+      expect(result.materials[0].source).toBeUndefined();
     }
   });
 }
@@ -440,30 +359,18 @@ for (const scenario of [
     restricted: false,
   },
 ] as const) {
-  test(`collection whole-page scope guard for ${scenario.platform}`, async ({}, info) => {
-    const root = await mkdtemp(join(tmpdir(), "postrove-collection-scope-"));
+  test(`collection whole-page scope guard for ${scenario.platform}`, async ({
+    agent,
+  }, info) => {
     let sequence = 0;
     let bodyAttempted = false;
     let rejected = false;
     let freshSnapshot = false;
     let articleAttempted = false;
     let captureMarkdown = "";
-    const server = createServer(async (req, res) => {
-      let raw = "";
-      for await (const part of req) raw += part;
-      const input = JSON.parse(raw);
+    const { app, endpoint } = await agent("browser", (input, res) => {
       const messages = input.messages.filter((m: any) => m.role === "tool");
-      const tools = messages.map((m: any) => {
-        try {
-          return JSON.parse(
-            typeof m.content === "string"
-              ? m.content
-              : m.content.map((p: any) => p.text).join("\n"),
-          );
-        } catch {
-          return {};
-        }
-      });
+      const tools = toolResults(input);
       const last = tools.at(-1);
       let operation: any;
       if (!tools.length)
@@ -501,92 +408,62 @@ for (const scenario of [
           },
         ],
       };
-      const delta = {
-        role: "assistant",
-        ...(operation
+      complete(
+        res,
+        operation
           ? {
-              tool_calls: [
-                {
-                  index: 0,
-                  id: `collection-scope-${sequence++}`,
-                  type: "function",
-                  function: {
-                    name: "browser",
-                    arguments: JSON.stringify(operation),
-                  },
-                },
-              ],
+              name: "browser",
+              id: `collection-scope-${sequence++}`,
+              args: operation,
             }
-          : { content: JSON.stringify(output) }),
-      };
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      for (const [part, reason] of [
-        [delta, null],
-        [{}, operation ? "tool_calls" : "stop"],
-      ])
-        res.write(
-          `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`,
-        );
-      res.end("data: [DONE]\n\n");
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    const app = await electron.launch({
-      args: [resolve("build/test-workers/browser-app.mjs")],
-      env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-    });
-    try {
-      await app.firstWindow();
-      const result = await app.evaluate(
-        async (_e, input) =>
-          (globalThis as any).collectChangedAddressFixture(input),
-        {
-          ...scenario,
-          changedUrl: scenario.sourceUrl,
-          sourceScope: true,
-          endpoint: `http://127.0.0.1:${(server.address() as any).port}/v1`,
-        },
+          : { content: JSON.stringify(output) },
       );
-      await info.attach("collection-scope", {
-        body: JSON.stringify(
-          {
-            bodyAttempted,
-            rejected,
-            freshSnapshot,
-            articleAttempted,
-            captureMarkdown,
-            result,
-          },
-          null,
-          2,
-        ),
-        contentType: "application/json",
-      });
-      expect(bodyAttempted).toBe(true);
-      expect(rejected).toBe(scenario.restricted);
-      expect(freshSnapshot).toBe(scenario.restricted);
-      expect(articleAttempted).toBe(scenario.restricted);
-      expect(result.remainingPages).toBe(0);
-      expect(result.materials[0].state).toBe("pending");
-      const source = result.materials[0].source;
-      expect(captureMarkdown).not.toContain("data:image");
-      expect(source.markdown).not.toContain("data:image");
-      expect(
-        source.images.every((image: any) => image.url.startsWith("https://")),
-      ).toBe(true);
-      expect(source.markdown).toContain("Observed original post body.");
-      if (scenario.restricted) {
-        expect(source.markdown).not.toContain("Unrelated");
-        expect(source.images).toHaveLength(1);
-        expect(source.images[0].url).toContain("/fixture-note-image.png");
-      } else {
-        expect(source.markdown).toContain("Unrelated recommendation feed.");
-        expect(source.images).toHaveLength(16);
-      }
-    } finally {
-      await app.close();
-      server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
-      await rm(root, { recursive: true, force: true });
+    });
+    const result = await app.evaluate(
+      async (_e, input) =>
+        (globalThis as any).collectChangedAddressFixture(input),
+      {
+        ...scenario,
+        changedUrl: scenario.sourceUrl,
+        sourceScope: true,
+        endpoint,
+      },
+    );
+    await info.attach("collection-scope", {
+      body: JSON.stringify(
+        {
+          bodyAttempted,
+          rejected,
+          freshSnapshot,
+          articleAttempted,
+          captureMarkdown,
+          result,
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+    expect(bodyAttempted).toBe(true);
+    expect(rejected).toBe(scenario.restricted);
+    expect(freshSnapshot).toBe(scenario.restricted);
+    expect(articleAttempted).toBe(scenario.restricted);
+    expect(result.remainingPages).toBe(0);
+    expect(result.materials[0].state).toBe("pending");
+    const source = result.materials[0].source;
+    expect(captureMarkdown).not.toContain("data:image");
+    expect(source.markdown).not.toContain("data:image");
+    expect(
+      source.images.every((image: any) => image.url.startsWith("https://")),
+    ).toBe(true);
+    expect(source.markdown).toContain("Observed original post body.");
+    if (scenario.restricted) {
+      expect(source.markdown).not.toContain("Unrelated");
+      expect(source.images).toHaveLength(1);
+      expect(source.images[0].url).toContain("/fixture-note-image.png");
+    } else {
+      expect(source.markdown).toContain("Unrelated recommendation feed.");
+      expect(source.images).toHaveLength(16);
     }
   });
 }
