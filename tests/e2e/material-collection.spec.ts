@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, complete, toolResults } from "../support/agent";
+import { test, complete, toolResults, messageText } from "../support/agent";
 
 // Failures: a child identity stops before Chrome; frame capture loses its parent
 // identity; images/code/table order changes; an invented or depth-two URL is read;
@@ -20,31 +20,17 @@ test("reading collection follows a direct reference and captures its frame with 
     referenceCalls = 0;
   const referenceOperations: Array<{ action: string; frame?: number }> = [];
   const { app, endpoint } = await agent("browser", (input, res) => {
-    const tools = input.messages.filter((m: any) => m.role === "tool");
-    const user = input.messages.find((m) => m.role === "user")!;
-    const prompt =
-      typeof user.content === "string"
-        ? user.content
-        : user.content.map((p: any) => p.text).join("\n");
+    const tools = toolResults(input);
+    const prompt = messageText(input.messages.find((m) => m.role === "user")!);
     const reference = prompt.includes(
       "Collect reading materials for https://article.example.test/",
     );
-    const parse = (m: any) => {
-      try {
-        return JSON.parse(
-          typeof m.content === "string"
-            ? m.content
-            : m.content.map((p: any) => p.text).join("\n"),
-        );
-      } catch {
-        return undefined;
-      }
-    };
-    const body = tools.length ? parse(tools.at(-1)) : undefined;
+    const body = tools.at(-1);
     observations.push({
       reference,
       tools: tools.length,
-      lastTool: tools.at(-1)?.content,
+      lastTool: input.messages.findLast((item) => item.role === "tool")
+        ?.content,
     });
     const snapshot =
       body && Array.isArray(body.elements) && Array.isArray(body.frames);
@@ -115,7 +101,7 @@ test("reading collection follows a direct reference and captures its frame with 
           sourceIdentity: "Fixture author",
           sourceCaptureIds: reference
             ? [body?.captureId]
-            : [parse(tools[1])?.captureId, "unknown-capture"],
+            : [tools[1]?.captureId, "unknown-capture"],
           completeness: "complete",
           completenessNote: "Fixture full body",
         },

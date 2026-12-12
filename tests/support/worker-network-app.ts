@@ -1,4 +1,4 @@
-import { app, BrowserWindow, utilityProcess } from "electron";
+import { app, utilityProcess } from "electron";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -6,7 +6,7 @@ import {
   configureMainModelNetwork,
 } from "../../src/main/services/worker-environment";
 
-app.setPath("userData", process.env.POSTROVE_NETWORK_FIXTURE_ROOT!);
+app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
 (globalThis as any).checkMainNetwork = async (input: {
   url: string;
   systemProxy: string;
@@ -85,7 +85,3 @@ process.parentPort.on('message', async ({data}) => {
     worker.once("spawn", () => worker.postMessage(input.url));
   });
 };
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({ show: false });
-  await window.loadURL("about:blank");
-});

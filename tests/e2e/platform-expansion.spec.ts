@@ -5,7 +5,7 @@ import {
   saveJson,
   screenshot,
 } from "../support/desktop";
-import { test, complete } from "../support/agent";
+import { test, complete, toolResults } from "../support/agent";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -189,23 +189,10 @@ for (const advisorId of ["youtube-gemini-en", "reddit-ai-en"] as const) {
     const { app, endpoint } = await agent(
       "platform-expansion",
       (input, res) => {
-        const messages = input.messages.filter(
-          (message: any) => message.role === "tool",
-        );
-        const results = messages.map((message: any) => {
-          try {
-            return JSON.parse(message.content);
-          } catch {
-            return {};
-          }
-        });
+        const results = toolResults(input);
         const latest = results.at(-1);
-        const snapshot = results
-          .toReversed()
-          .find((result: any) => result.elements);
-        const capture = results
-          .toReversed()
-          .find((result: any) => result.captureId);
+        const snapshot = results.findLast((result) => result.elements);
+        const capture = results.findLast((result) => result.captureId);
         const stage = input.messages.some((message: any) =>
           JSON.stringify(message.content).includes("CITATION EXTRACTION —"),
         );
@@ -371,18 +358,8 @@ for (const scenario of [
     const { app, endpoint } = await agent(
       "platform-expansion",
       (input, res) => {
-        const results = input.messages
-          .filter((message: any) => message.role === "tool")
-          .map((message: any) => {
-            try {
-              return JSON.parse(message.content);
-            } catch {
-              return {};
-            }
-          });
-        const snapshot = results
-          .toReversed()
-          .find((result: any) => result.elements);
+        const results = toolResults(input);
+        const snapshot = results.findLast((result) => result.elements);
         const caption = results.find(
           (result: any) => result.evidence?.kind === "transcript",
         );
@@ -537,23 +514,13 @@ for (const { av, afterRead } of [
     const { app, endpoint } = await agent(
       "platform-expansion",
       (input, res) => {
-        const results = input.messages
-          .filter((message: any) => message.role === "tool")
-          .map((message: any) => {
-            try {
-              return JSON.parse(message.content);
-            } catch {
-              return {};
-            }
-          });
+        const results = toolResults(input);
         scopeRejected ||= input.messages.some(
           (message: any) =>
             message.role === "tool" &&
             String(message.content).includes("requires an observed video URL"),
         );
-        const snapshot = results
-          .toReversed()
-          .find((result: any) => result.elements);
+        const snapshot = results.findLast((result) => result.elements);
         const caption = results.find(
           (result: any) => result.evidence?.kind === "transcript",
         );

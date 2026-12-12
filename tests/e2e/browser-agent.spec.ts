@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, complete, toolResults } from "../support/agent";
+import { test, complete, toolResults, messageText } from "../support/agent";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 test("real Agent worker uses Chrome tools and returns captured platform text", async ({
@@ -13,9 +13,7 @@ test("real Agent worker uses Chrome tools and returns captured platform text", a
   let readingUsesSearchEntry = false;
   const question = "Find recent discussions about durable drafts";
   const { app, endpoint } = await agent("browser", (input, res) => {
-    const tools = input.messages.filter(
-      (message: any) => message.role === "tool",
-    );
+    const tools = toolResults(input);
     if (tools.length === 3 && transientFailures === 0) {
       transientFailures++;
       res.writeHead(503, { "Content-Type": "application/json" });
@@ -24,16 +22,9 @@ test("real Agent worker uses Chrome tools and returns captured platform text", a
       );
       return;
     }
-    const message = tools.at(-1);
-    const toolText = message
-      ? typeof message.content === "string"
-        ? message.content
-        : message.content.map((p: any) => p.text).join("\n")
-      : "";
-    let body: any;
-    try {
-      body = JSON.parse(toolText);
-    } catch {}
+    const message = input.messages.findLast((item) => item.role === "tool");
+    const toolText = message ? messageText(message) : "";
+    const body = tools.at(-1);
     const citations = input.messages.some(
       (item: any) =>
         item.role === "user" &&
@@ -79,43 +70,15 @@ test("real Agent worker uses Chrome tools and returns captured platform text", a
           (e: any) => e.tag === "DIV" && e.label.startsWith("Verbatim fixture"),
         ).ref,
       };
+    const snapshot = tools.findLast((item) => item?.elements);
     if (!reading && turn === 6) {
-      const snapshot = tools
-        .map((item: any) => {
-          try {
-            return JSON.parse(item.content);
-          } catch {
-            return undefined;
-          }
-        })
-        .reverse()
-        .find((item: any) => item?.elements);
       operation = {
         action: "click",
         ref: snapshot.elements.find((element: any) => element.tag === "A").ref,
       };
     }
-    const capture = tools
-      .map((item: any) => {
-        try {
-          return JSON.parse(item.content);
-        } catch {
-          return undefined;
-        }
-      })
-      .reverse()
-      .find((item: any) => item?.captureId);
+    const capture = tools.findLast((item) => item?.captureId);
     if (citations && body?.captureKind !== "search_sources") {
-      const snapshot = tools
-        .map((item: any) => {
-          try {
-            return JSON.parse(item.content);
-          } catch {
-            return undefined;
-          }
-        })
-        .reverse()
-        .find((item: any) => item?.elements);
       operation = {
         ref: snapshot.elements.find(
           (e: any) => e.tag === "DIV" && e.label.startsWith("Verbatim fixture"),

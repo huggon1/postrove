@@ -12,7 +12,7 @@ test("production translation restores commands and repairs changed link destinat
   let translations = 0;
   let capacityStop = false;
   const requests: any[] = [];
-  const { app, endpoint } = await agent("browser", (input, res) => {
+  const { app, endpoint } = await agent("reading-fidelity", (input, res) => {
     requests.push(input);
     const summary = JSON.stringify(input.messages[0]).includes(
       "reading introduction",

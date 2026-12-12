@@ -1,8 +1,8 @@
-import { app, BrowserWindow } from "electron";
+import { app } from "electron";
 import { ContentService } from "../../src/main/services/content-service";
 import type { ContentRequest } from "../../src/shared/content-contracts";
 import type { ModelExecutionConfig } from "../../src/shared/model-contracts";
-const root = process.env.POSTROVE_CONTENT_FIXTURE_ROOT!;
+const root = process.env.POSTROVE_TEST_DATA!;
 app.setPath("userData", root);
 let released = 0,
   activeLeases = 0,
@@ -55,8 +55,4 @@ Object.assign(globalThis, {
   cancelContentFixture(id: string) {
     controllers.get(id)?.abort();
   },
-});
-void app.whenReady().then(async () => {
-  const window = new BrowserWindow({ show: false });
-  await window.loadURL("about:blank");
 });

@@ -18,12 +18,19 @@ test("record deletion preserves independent results and persists undo and visibi
     modelId: "fixture",
     apiKey: "fictional",
   });
+  let activeSearch = false;
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const input = JSON.parse(raw);
-    if (req.url === "/search" && input.prompt?.includes("Active deletion"))
-      await new Promise((done) => setTimeout(done, 5000));
+    // Leave the response pending until Stop aborts the actual request.
+    if (req.url === "/search" && input.prompt?.includes("Active deletion")) {
+      activeSearch = true;
+      res.once("close", () => {
+        activeSearch = false;
+      });
+      return;
+    }
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/search")
       res.end(
@@ -150,6 +157,7 @@ test("record deletion preserves independent results and persists undo and visibi
     ).toHaveCount(0);
     await app.close();
     ({ app, page } = await launch());
+    await page.clock.install();
     await expect(
       page.getByRole("button", { name: /^Deletion review question/ }),
     ).toHaveCount(0);
@@ -165,6 +173,7 @@ test("record deletion preserves independent results and persists undo and visibi
         period: "all",
       }),
     );
+    await expect.poll(() => activeSearch).toBe(true);
     await page.getByRole("button", { name: /^Active deletion/ }).click();
     thread = page.getByRole("dialog", { name: "话题详情" });
     await button(thread, "删除话题").click();
@@ -177,6 +186,7 @@ test("record deletion preserves independent results and persists undo and visibi
     await button(thread, "删除话题").click();
     await button(confirmation, "停止并删除").click();
     await expect(confirmation).toBeHidden();
+    await expect.poll(() => activeSearch).toBe(false);
     const journal = await page.evaluate(() =>
       window.postrove.recordDeletions(),
     );
@@ -193,20 +203,36 @@ test("record deletion preserves independent results and persists undo and visibi
             ?.status,
       )
       .toBe("stopped");
+    const startedAt = Date.now();
     const deleted = await page.evaluate(
       (ref) => window.postrove.deleteRecord(ref),
       last.records[0],
     );
     if (!deleted.ok || !deleted.value) throw new Error("Missing deletion");
-    await page.waitForTimeout(8100);
-    expect(
-      (
-        await page.evaluate(
-          (id) => window.postrove.undoDeletion(id),
-          deleted.value.operationId,
-        )
-      ).ok,
-    ).toBe(false);
+    // Verify the eight-second window, then advance only this isolated app
+    // to its exact expiry. The renderer owns the independent toast timer.
+    const expires = Date.parse(deleted.value.expiresAt);
+    expect(expires).toBeGreaterThanOrEqual(startedAt + 8000);
+    expect(expires).toBeLessThanOrEqual(Date.now() + 8000);
+    const restore = await app.evaluateHandle((_, boundary) => {
+      const now = Date.now;
+      Date.now = () => boundary;
+      return () => {
+        Date.now = now;
+      };
+    }, expires);
+    try {
+      await page.clock.fastForward(8100);
+      const undo = await page.evaluate(
+        (id) => window.postrove.undoDeletion(id),
+        deleted.value.operationId,
+      );
+      expect(undo.ok).toBe(false);
+      await expect(button(page, "撤销")).toHaveCount(0);
+    } finally {
+      await restore.evaluate((reset) => reset());
+      await restore.dispose();
+    }
     await page.screenshot({
       path: info.outputPath("retained-reading-after-topic-deletion.png"),
     });
