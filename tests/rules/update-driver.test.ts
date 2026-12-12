@@ -59,7 +59,25 @@ test("Windows updates select the EXE, recheck staged bytes and force restart wit
     await assert.rejects(driver.prepareInstall(), /checksum/);
     await writeFile(path, original);
     await driver.prepareInstall();
+    const listeners = emitter.listeners("error");
+    const install = transport.quitAndInstall;
+    let reset = false;
+    transport.quitAndInstall = () => {
+      emitter.emit("error", Error("Private installer path"));
+      reset = true; // BaseUpdater resets its attempt flag after emitting.
+    };
+    assert.throws(driver.quitAndInstall, /Windows installer rejected/);
+    assert.equal(reset, true);
+    assert.deepEqual(emitter.listeners("error"), listeners);
+    transport.quitAndInstall = () => {
+      throw Error("Direct rejection");
+    };
+    assert.throws(driver.quitAndInstall, /Direct rejection/);
+    assert.deepEqual(emitter.listeners("error"), listeners);
+    transport.quitAndInstall = install;
+    emitter.emit("error", Error("Unrelated operation"));
     driver.quitAndInstall();
+    assert.deepEqual(emitter.listeners("error"), listeners);
     assert.deepEqual(installArgs, [true, true]);
     assert.equal(transport.autoDownload, false);
     assert.equal(transport.autoInstallOnAppQuit, false);
