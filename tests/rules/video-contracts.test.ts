@@ -1,4 +1,6 @@
 import test from "node:test";
+import { publishReading } from "./video-fixtures";
+import { scratch } from "./fixtures";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -163,56 +165,35 @@ test("saved YouTube evidence retains its original shape and reader dispatch pres
   );
 });
 
-test("publication retains unavailable generic reader evidence and excludes connection files", async () => {
-  const { mkdtemp, mkdir, writeFile, readFile, rm, access } =
+test("publication retains unavailable generic reader evidence and excludes connection files", async (t) => {
+  const { mkdir, writeFile, readFile, access } =
     await import("node:fs/promises");
   const { join } = await import("node:path");
-  const { tmpdir } = await import("node:os");
-  const { ResultPublisher } =
-    await import("../../src/main/services/result-publisher");
-  const root = await mkdtemp(join(tmpdir(), "postrove-video-package-"));
-  try {
-    const attemptId = randomUUID();
-    const raw = join(root, "capture", attemptId, "bilibili", "BV1234567890-p2");
-    await mkdir(raw, { recursive: true });
-    await writeFile(
-      join(raw, "reader-attempt.json"),
-      JSON.stringify({ state: "unavailable", reason: "need_login_subtitle" }),
-    );
-    await writeFile(join(raw, "cookies.txt"), "private fixture");
-    const publisher = new ResultPublisher(
-      join(root, "results"),
-      undefined,
-      join(root, "capture"),
-    );
-    await publisher.publishReading({
-      task: {
-        taskId: randomUUID(),
-        resultId: randomUUID(),
-        attemptId,
-        createdAt: new Date().toISOString(),
-        finishedAt: new Date().toISOString(),
-        target: { sourceUrl: url },
-        state: "failed",
-      },
-      partial: { materials: [] },
-    } as any);
-    const packaged = join(root, "results", "reading", attemptId);
-    const manifest = JSON.parse(
-      await readFile(join(packaged, "manifest.json"), "utf8"),
-    );
-    assert.equal(manifest.readerAttempts[0].platform, "bilibili");
-    assert.match(
-      await readFile(
-        join(packaged, "evidence/bilibili/BV1234567890-p2/reader-attempt.json"),
-        "utf8",
-      ),
-      /need_login_subtitle/,
-    );
-    await assert.rejects(
-      access(join(packaged, "evidence/bilibili/BV1234567890-p2/cookies.txt")),
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const root = await scratch(t);
+  const attemptId = randomUUID();
+  const raw = join(root, "capture", attemptId, "bilibili", "BV1234567890-p2");
+  await mkdir(raw, { recursive: true });
+  await writeFile(
+    join(raw, "reader-attempt.json"),
+    JSON.stringify({ state: "unavailable", reason: "need_login_subtitle" }),
+  );
+  await writeFile(join(raw, "cookies.txt"), "private fixture");
+  const { directory: packaged, manifest } = await publishReading(
+    root,
+    join(root, "capture"),
+    attemptId,
+    url,
+    "failed",
+  );
+  assert.equal(manifest.readerAttempts[0].platform, "bilibili");
+  assert.match(
+    await readFile(
+      join(packaged, "evidence/bilibili/BV1234567890-p2/reader-attempt.json"),
+      "utf8",
+    ),
+    /need_login_subtitle/,
+  );
+  await assert.rejects(
+    access(join(packaged, "evidence/bilibili/BV1234567890-p2/cookies.txt")),
+  );
 });

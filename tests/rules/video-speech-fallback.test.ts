@@ -1,22 +1,14 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { videoAttempt, videoRuntime } from "./video-fixtures";
 import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { VideoSpeechFallback } from "../../src/main/services/video-speech";
 import {
   YoutubeTranscriptReader,
-  youtubeRuntimeVersion,
   type TranscriptRun,
 } from "../../src/main/services/youtube-transcript";
 import { BilibiliTranscriptReader } from "../../src/main/services/bilibili-transcript";
@@ -28,27 +20,17 @@ import type { SpeechService } from "../../src/main/services/speech";
 const videoId = "abcdefghijk",
   bvid = "BV1234567890";
 async function fixture(
+  t: TestContext,
   options: {
     missingModel?: boolean;
     abortOnTranscribe?: AbortController;
     failFirstMedia?: boolean;
   } = {},
 ) {
-  const root = await mkdtemp(join(tmpdir(), "postrove-video-speech-"));
-  const runtimeRoot = join(root, "runtime"),
-    evidenceRoot = join(root, "evidence");
-  const runtime = join(runtimeRoot, "youtube");
-  await mkdir(runtime, { recursive: true });
-  await writeFile(
-    join(runtime, "runtime.json"),
-    JSON.stringify(youtubeRuntimeVersion),
-  );
-  for (const name of ["yt-dlp", "deno"])
-    await writeFile(
-      join(runtime, name + (process.platform === "win32" ? ".exe" : "")),
-      "fixture",
-      { mode: 0o700 },
-    );
+  const { root, runtimeRoot, evidenceRoot } = await videoRuntime(t, [
+    "yt-dlp",
+    "deno",
+  ]);
   let transcriptions = 0,
     downloads = 0;
   const result: SpeechResult = {
@@ -136,399 +118,311 @@ async function fixture(
     evidenceRoot,
     run,
     fallback,
+    youtube: () =>
+      videoAttempt(
+        new YoutubeTranscriptReader(runtimeRoot, evidenceRoot, run, fallback),
+        `https://youtu.be/${videoId}`,
+        evidenceRoot,
+        `youtube/${videoId}`,
+      ),
     counts: () => ({ transcriptions, downloads }),
   };
 }
 
-test("YouTube captions absent downloads audio once and retains timestamped ASR provenance", async () => {
-  const f = await fixture();
-  try {
-    const reader = new YoutubeTranscriptReader(
-      f.runtimeRoot,
-      f.evidenceRoot,
-      f.run,
-      f.fallback,
-    );
-    const attempt = randomUUID(),
-      signal = new AbortController().signal;
-    const result = await reader.read(
-      `https://youtu.be/${videoId}`,
-      attempt,
-      signal,
-    );
-    assert.equal(result.outcome, "content");
-    if (result.outcome !== "content") return;
-    assert.equal(
-      result.source.evidence &&
-        "provenance" in result.source.evidence &&
-        result.source.evidence.provenance.source,
-      "application_asr",
-    );
-    assert.equal(result.source.evidence?.language, "zh");
-    assert.equal(
-      result.source.evidence?.segments[0].url,
-      `https://www.youtube.com/watch?v=${videoId}&t=1s`,
-    );
-    assert.equal("recognizerEnd" in result.source.evidence!.segments[0], false);
-    const directory = join(f.evidenceRoot, attempt, "youtube", videoId);
-    assert.equal(
-      (await readdir(directory)).some((name) =>
-        name.startsWith("speech-media."),
-      ),
-      false,
-    );
-    assert.match(
-      await readFile(join(directory, "transcription.json"), "utf8"),
-      /recognizerEnd/,
-    );
-    await reader.read(`https://youtu.be/${videoId}`, attempt, signal);
-    assert.deepEqual(f.counts(), { transcriptions: 1, downloads: 1 });
-  } finally {
-    await rm(f.root, { recursive: true, force: true });
-  }
+test("YouTube captions absent downloads audio once and retains timestamped ASR provenance", async (t) => {
+  const f = await fixture(t);
+
+  const youtube = f.youtube();
+  const signal = new AbortController().signal;
+  const result = await youtube.content(signal);
+  assert.equal(
+    result.source.evidence &&
+      "provenance" in result.source.evidence &&
+      result.source.evidence.provenance.source,
+    "application_asr",
+  );
+  assert.equal(result.source.evidence?.language, "zh");
+  assert.equal(
+    result.source.evidence?.segments[0].url,
+    `https://www.youtube.com/watch?v=${videoId}&t=1s`,
+  );
+  assert.equal("recognizerEnd" in result.source.evidence!.segments[0], false);
+  const { directory } = youtube;
+  assert.equal(
+    (await readdir(directory)).some((name) => name.startsWith("speech-media.")),
+    false,
+  );
+  assert.match(
+    await readFile(join(directory, "transcription.json"), "utf8"),
+    /recognizerEnd/,
+  );
+  await youtube.read(signal);
+  assert.deepEqual(f.counts(), { transcriptions: 1, downloads: 1 });
 });
 
-test("missing speech model preserves YouTube metadata and setup diagnostic without media download", async () => {
-  const f = await fixture({ missingModel: true });
-  try {
-    const reader = new YoutubeTranscriptReader(
-      f.runtimeRoot,
-      f.evidenceRoot,
-      f.run,
-      f.fallback,
-    );
-    const attempt = randomUUID(),
-      signal = new AbortController().signal;
-    const result = await reader.read(
-      `https://youtu.be/${videoId}`,
-      attempt,
-      signal,
-    );
-    assert.equal(result.outcome, "content");
-    if (result.outcome !== "content") return;
-    assert.match(result.source.markdown ?? "", /Source title/);
-    assert.equal(result.source.evidence, undefined);
-    assert.equal(result.diagnostic?.code, "component_missing");
-    assert.deepEqual(result.diagnostic?.actions, ["setup_component"]);
-    assert.deepEqual(f.counts(), { transcriptions: 0, downloads: 0 });
-    const repeated = await reader.read(
-      `https://youtu.be/${videoId}`,
-      attempt,
-      signal,
-    );
-    assert.deepEqual(repeated.diagnostic, result.diagnostic);
-    f.options.missingModel = false;
-    const resumed = await reader.read(
-      `https://youtu.be/${videoId}`,
-      attempt,
-      signal,
-    );
-    assert.equal(resumed.outcome, "content");
-    if (resumed.outcome === "content")
-      assert.ok(resumed.source.evidence?.segments.length);
-    assert.equal(resumed.diagnostic, undefined);
-    assert.deepEqual(f.counts(), { transcriptions: 1, downloads: 1 });
-  } finally {
-    await rm(f.root, { recursive: true, force: true });
-  }
+test("missing speech model preserves YouTube metadata and setup diagnostic without media download", async (t) => {
+  const f = await fixture(t, { missingModel: true });
+
+  const youtube = f.youtube();
+  const signal = new AbortController().signal;
+  const result = await youtube.content(signal);
+  assert.match(result.source.markdown ?? "", /Source title/);
+  assert.equal(result.source.evidence, undefined);
+  assert.equal(result.diagnostic?.code, "component_missing");
+  assert.deepEqual(result.diagnostic?.actions, ["setup_component"]);
+  assert.deepEqual(f.counts(), { transcriptions: 0, downloads: 0 });
+  const repeated = await youtube.read(signal);
+  assert.deepEqual(repeated.diagnostic, result.diagnostic);
+  f.options.missingModel = false;
+  const resumed = await youtube.content(signal);
+  assert.ok(resumed.source.evidence?.segments.length);
+  assert.equal(resumed.diagnostic, undefined);
+  assert.deepEqual(f.counts(), { transcriptions: 1, downloads: 1 });
 });
 
-test("Bilibili subtitle login state still permits session-bound media ASR with HTTPS backups for the selected part", async () => {
-  const f = await fixture({ failFirstMedia: true });
+test("Bilibili subtitle login state still permits session-bound media ASR with HTTPS backups for the selected part", async (t) => {
+  const f = await fixture(t, { failFirstMedia: true });
   const requests: string[] = [];
-  try {
-    const reader = new BilibiliTranscriptReader(
-      f.runtimeRoot,
-      f.evidenceRoot,
-      f.run,
-      f.fallback,
-    );
-    const result = await reader.read(
-      `https://www.bilibili.com/video/${bvid}?p=2`,
-      randomUUID(),
-      new AbortController().signal,
-      {
-        async getJson(url) {
-          requests.push(url);
-          if (url.includes("/view?"))
-            return {
-              code: 0,
-              data: {
-                bvid,
-                aid: 123,
-                title: "Bilibili title",
-                owner: { name: "Creator" },
-                desc: "Written description\n\nhttps://example.org/reference",
-                pic: "https://i0.hdslb.com/bfs/archive/cover.jpg",
-                pages: [
-                  {
-                    page: 2,
-                    cid: 789,
-                    duration: 10,
-                    part: "The selected part",
-                  },
-                ],
-              },
-            };
-          if (url.includes("/v2?"))
-            return {
-              code: 0,
-              data: {
-                cid: 789,
-                need_login_subtitle: true,
-                subtitle: { subtitles: [] },
-              },
-            };
-          assert.match(url, /\/playurl\?bvid=BV1234567890&cid=789/);
+
+  const reader = new BilibiliTranscriptReader(
+    f.runtimeRoot,
+    f.evidenceRoot,
+    f.run,
+    f.fallback,
+  );
+  const result = await reader.read(
+    `https://www.bilibili.com/video/${bvid}?p=2`,
+    randomUUID(),
+    new AbortController().signal,
+    {
+      async getJson(url) {
+        requests.push(url);
+        if (url.includes("/view?"))
           return {
             code: 0,
             data: {
-              dash: {
-                audio: [
-                  {
-                    baseUrl:
-                      "https://peer.mcdn.bilivideo.cn:8082/audio?token=private",
-                    backupUrl: [
-                      "https://audio.bilivideo.com/audio?token=private",
-                      "https://audio.bilivideo.com/audio-backup?token=private",
-                    ],
-                  },
-                ],
-              },
+              bvid,
+              aid: 123,
+              title: "Bilibili title",
+              owner: { name: "Creator" },
+              desc: "Written description\n\nhttps://example.org/reference",
+              pic: "https://i0.hdslb.com/bfs/archive/cover.jpg",
+              pages: [
+                {
+                  page: 2,
+                  cid: 789,
+                  duration: 10,
+                  part: "The selected part",
+                },
+              ],
             },
           };
-        },
-      },
-    );
-    assert.equal(result.outcome, "content");
-    if (result.outcome !== "content") return;
-    assert.equal(result.diagnostic, undefined);
-    assert.match(result.source.markdown!, /The selected part/);
-    assert.match(result.source.markdown!, /Written description/);
-    assert.equal(result.source.images.length, 1);
-    assert.equal(result.references.length, 1);
-    assert.equal(
-      "provenance" in result.source.evidence! &&
-        result.source.evidence.provenance.source,
-      "application_asr",
-    );
-    assert.match(result.source.evidence!.segments[0].url, /p=2&t=1/);
-    assert.equal(
-      result.source.evidence &&
-        "video" in result.source.evidence &&
-        result.source.evidence.video.cid,
-      "789",
-    );
-    assert.equal(
-      JSON.stringify(result.source).includes("token=private"),
-      false,
-    );
-    assert.equal(requests.length, 3);
-    assert.deepEqual(f.counts(), { downloads: 2, transcriptions: 1 });
-  } finally {
-    await rm(f.root, { recursive: true, force: true });
-  }
-});
-
-test("missing ASR resources retain video cover, part title and creator references", async () => {
-  const f = await fixture({ missingModel: true });
-  try {
-    const directory = join(f.evidenceRoot, randomUUID());
-    await mkdir(directory, { recursive: true });
-    const result = await f.fallback.read({
-      video: videoIdentity(`https://www.bilibili.com/video/${bvid}?p=2`)!,
-      metadata: {
-        title: "Video title",
-        uploader: "Creator",
-        partTitle: "Selected part",
-        description:
-          "The full written description\nhttps://example.org/creator",
-        images: [
-          {
-            imageId: "bilibili-cover",
-            url: "https://i0.hdslb.com/bfs/archive/cover.jpg",
-            alt: "Video cover",
+        if (url.includes("/v2?"))
+          return {
+            code: 0,
+            data: {
+              cid: 789,
+              need_login_subtitle: true,
+              subtitle: { subtitles: [] },
+            },
+          };
+        assert.match(url, /\/playurl\?bvid=BV1234567890&cid=789/);
+        return {
+          code: 0,
+          data: {
+            dash: {
+              audio: [
+                {
+                  baseUrl:
+                    "https://peer.mcdn.bilivideo.cn:8082/audio?token=private",
+                  backupUrl: [
+                    "https://audio.bilivideo.com/audio?token=private",
+                    "https://audio.bilivideo.com/audio-backup?token=private",
+                  ],
+                },
+              ],
+            },
           },
-        ],
+        };
       },
-      directory,
-      artifactKey: `${randomUUID()}/bilibili/${bvid}-p2`,
-      signal: new AbortController().signal,
-    });
-    assert.equal(result.outcome, "content");
-    if (result.outcome !== "content") return;
-    assert.match(result.source.markdown!, /Selected part/);
-    assert.match(result.source.markdown!, /full written description/);
-    assert.equal(result.source.images.length, 1);
-    assert.equal(result.references.length, 1);
-    assert.equal(result.diagnostic?.stage, "readiness");
-    assert.deepEqual(f.counts(), { transcriptions: 0, downloads: 0 });
-  } finally {
-    await rm(f.root, { recursive: true, force: true });
-  }
+    },
+  );
+  assert.equal(result.outcome, "content");
+  if (result.outcome !== "content") return;
+  assert.equal(result.diagnostic, undefined);
+  assert.match(result.source.markdown!, /The selected part/);
+  assert.match(result.source.markdown!, /Written description/);
+  assert.equal(result.source.images.length, 1);
+  assert.equal(result.references.length, 1);
+  assert.equal(
+    "provenance" in result.source.evidence! &&
+      result.source.evidence.provenance.source,
+    "application_asr",
+  );
+  assert.match(result.source.evidence!.segments[0].url, /p=2&t=1/);
+  assert.equal(
+    result.source.evidence &&
+      "video" in result.source.evidence &&
+      result.source.evidence.video.cid,
+    "789",
+  );
+  assert.equal(JSON.stringify(result.source).includes("token=private"), false);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(f.counts(), { downloads: 2, transcriptions: 1 });
 });
 
-test("cancelling ASR retains committed source segments and removes downloaded media", async () => {
-  const controller = new AbortController();
-  const f = await fixture({ abortOnTranscribe: controller });
-  try {
-    const reader = new YoutubeTranscriptReader(
-      f.runtimeRoot,
-      f.evidenceRoot,
-      f.run,
-      f.fallback,
-    );
-    const attempt = randomUUID();
-    await assert.rejects(
-      reader.read(`https://youtu.be/${videoId}`, attempt, controller.signal),
-      /Cancelled/,
-    );
-    const directory = join(f.evidenceRoot, attempt, "youtube", videoId);
-    const saved = JSON.parse(
-      await readFile(join(directory, "source.json"), "utf8"),
-    );
-    assert.equal(saved.evidence.segments[0].text, "视频中的原文。");
-    const recovered = await reader.read(
-      `https://youtu.be/${videoId}`,
-      attempt,
-      new AbortController().signal,
-    );
-    assert.equal(recovered.outcome, "content");
-    if (recovered.outcome === "content") {
-      assert.equal(
-        recovered.source.evidence?.segments[0].text,
-        "视频中的原文。",
-      );
-      assert.equal(recovered.source.evidence?.transcriptCoverage, "partial");
-      assert.equal(recovered.diagnostic?.code, "capture_incomplete");
-    }
-    assert.deepEqual(f.counts(), { transcriptions: 1, downloads: 1 });
-    await writeFile(
-      join(directory, "reader-attempt.json"),
-      JSON.stringify({ state: "running" }),
-    );
-    assert.equal(
-      (
-        await reader.read(
-          `https://youtu.be/${videoId}`,
-          attempt,
-          new AbortController().signal,
-        )
-      ).outcome,
-      "content",
-    );
-    const wrongIdentity = videoIdentity("https://youtu.be/zyxwvutsrqp")!;
-    assert.equal(
-      await readVideoCheckpoint(
-        directory,
-        wrongIdentity,
-        `${attempt}/youtube/${videoId}`,
-      ),
-      undefined,
-    );
+test("missing ASR resources retain video cover, part title and creator references", async (t) => {
+  const f = await fixture(t, { missingModel: true });
 
-    assert.equal(
-      (await readdir(directory)).some((name) =>
-        name.startsWith("speech-media."),
-      ),
-      false,
-    );
-  } finally {
-    await rm(f.root, { recursive: true, force: true });
-  }
+  const directory = join(f.evidenceRoot, randomUUID());
+  await mkdir(directory, { recursive: true });
+  const result = await f.fallback.read({
+    video: videoIdentity(`https://www.bilibili.com/video/${bvid}?p=2`)!,
+    metadata: {
+      title: "Video title",
+      uploader: "Creator",
+      partTitle: "Selected part",
+      description: "The full written description\nhttps://example.org/creator",
+      images: [
+        {
+          imageId: "bilibili-cover",
+          url: "https://i0.hdslb.com/bfs/archive/cover.jpg",
+          alt: "Video cover",
+        },
+      ],
+    },
+    directory,
+    artifactKey: `${randomUUID()}/bilibili/${bvid}-p2`,
+    signal: new AbortController().signal,
+  });
+  assert.equal(result.outcome, "content");
+  if (result.outcome !== "content") return;
+  assert.match(result.source.markdown!, /Selected part/);
+  assert.match(result.source.markdown!, /full written description/);
+  assert.equal(result.source.images.length, 1);
+  assert.equal(result.references.length, 1);
+  assert.equal(result.diagnostic?.stage, "readiness");
+  assert.deepEqual(f.counts(), { transcriptions: 0, downloads: 0 });
+});
+
+test("cancelling ASR retains committed source segments and removes downloaded media", async (t) => {
+  const controller = new AbortController();
+  const f = await fixture(t, { abortOnTranscribe: controller });
+
+  const youtube = f.youtube();
+  const { attempt } = youtube;
+  await assert.rejects(youtube.read(controller.signal), /Cancelled/);
+  const { directory } = youtube;
+  const saved = JSON.parse(
+    await readFile(join(directory, "source.json"), "utf8"),
+  );
+  assert.equal(saved.evidence.segments[0].text, "视频中的原文。");
+  const recovered = await youtube.content();
+  assert.equal(recovered.source.evidence?.segments[0].text, "视频中的原文。");
+  assert.equal(recovered.source.evidence?.transcriptCoverage, "partial");
+  assert.equal(recovered.diagnostic?.code, "capture_incomplete");
+  assert.deepEqual(f.counts(), { transcriptions: 1, downloads: 1 });
+  await writeFile(
+    join(directory, "reader-attempt.json"),
+    JSON.stringify({ state: "running" }),
+  );
+  assert.equal((await youtube.read()).outcome, "content");
+  const wrongIdentity = videoIdentity("https://youtu.be/zyxwvutsrqp")!;
+  assert.equal(
+    await readVideoCheckpoint(
+      directory,
+      wrongIdentity,
+      `${attempt}/youtube/${videoId}`,
+    ),
+    undefined,
+  );
+
+  assert.equal(
+    (await readdir(directory)).some((name) => name.startsWith("speech-media.")),
+    false,
+  );
 });
 
 test("ASR checkpoints survive failed atomic replacement and ignore interrupted staging", async (t) => {
-  const f = await fixture();
+  const f = await fixture(t);
+
+  const attempt = randomUUID(),
+    artifactKey = `${attempt}/youtube/${videoId}`;
+  const directory = join(f.evidenceRoot, artifactKey);
+  await mkdir(directory, { recursive: true });
+  const options = {
+    video: videoIdentity(`https://youtu.be/${videoId}`)!,
+    metadata: { title: "Source title", duration: 10 },
+    directory,
+    artifactKey,
+    signal: new AbortController().signal,
+  };
+  await f.fallback.read(options);
+  const previous = await readFile(join(directory, "source.json"), "utf8");
+  await writeFile(join(directory, "source.json.tmp"), '{"truncated":');
+  assert.ok(await readVideoCheckpoint(directory, options.video, artifactKey));
+  const failure = t.mock.method(fs, "rename", async () => {
+    throw new Error("replacement failed");
+  });
+  syncBuiltinESMExports();
   try {
-    const attempt = randomUUID(),
-      artifactKey = `${attempt}/youtube/${videoId}`;
-    const directory = join(f.evidenceRoot, artifactKey);
-    await mkdir(directory, { recursive: true });
-    const options = {
-      video: videoIdentity(`https://youtu.be/${videoId}`)!,
-      metadata: { title: "Source title", duration: 10 },
-      directory,
-      artifactKey,
-      signal: new AbortController().signal,
-    };
-    await f.fallback.read(options);
-    const previous = await readFile(join(directory, "source.json"), "utf8");
-    await writeFile(join(directory, "source.json.tmp"), '{"truncated":');
-    assert.ok(await readVideoCheckpoint(directory, options.video, artifactKey));
-    const failure = t.mock.method(fs, "rename", async () => {
-      throw new Error("replacement failed");
-    });
-    syncBuiltinESMExports();
-    try {
-      await assert.rejects(f.fallback.read(options), /replacement failed/);
-      assert.equal(
-        await readFile(join(directory, "source.json.tmp"), "utf8"),
-        '{"truncated":',
-      );
-    } finally {
-      failure.mock.restore();
-      syncBuiltinESMExports();
-    }
+    await assert.rejects(f.fallback.read(options), /replacement failed/);
     assert.equal(
-      await readFile(join(directory, "source.json"), "utf8"),
-      previous,
+      await readFile(join(directory, "source.json.tmp"), "utf8"),
+      '{"truncated":',
     );
   } finally {
-    await rm(f.root, { recursive: true, force: true });
+    failure.mock.restore();
+    syncBuiltinESMExports();
   }
+  assert.equal(
+    await readFile(join(directory, "source.json"), "utf8"),
+    previous,
+  );
 });
 
 for (const preview of [false, true])
-  test(`shortened or preview media retains partial coverage (preview=${preview})`, async () => {
-    const f = await fixture();
-    try {
-      const video = preview
+  test(`shortened or preview media retains partial coverage (preview=${preview})`, async (t) => {
+    const f = await fixture(t);
+
+    const video = preview
+      ? {
+          ...videoIdentity(`https://www.bilibili.com/video/${bvid}?p=2`)!,
+          cid: "789",
+          bvid,
+        }
+      : videoIdentity(`https://youtu.be/${videoId}`)!;
+    const artifactKey = `${randomUUID()}/${video.platform}/${video.id}${preview ? "-p2" : ""}`;
+    const directory = join(f.evidenceRoot, artifactKey);
+    await mkdir(directory, { recursive: true });
+    const result = await f.fallback.read({
+      video,
+      metadata: { title: "Source title", duration: preview ? 10 : 100 },
+      directory,
+      artifactKey,
+      signal: new AbortController().signal,
+      ...(preview
         ? {
-            ...videoIdentity(`https://www.bilibili.com/video/${bvid}?p=2`)!,
-            cid: "789",
-            bvid,
-          }
-        : videoIdentity(`https://youtu.be/${videoId}`)!;
-      const artifactKey = `${randomUUID()}/${video.platform}/${video.id}${preview ? "-p2" : ""}`;
-      const directory = join(f.evidenceRoot, artifactKey);
-      await mkdir(directory, { recursive: true });
-      const result = await f.fallback.read({
-        video,
-        metadata: { title: "Source title", duration: preview ? 10 : 100 },
-        directory,
-        artifactKey,
-        signal: new AbortController().signal,
-        ...(preview
-          ? {
-              session: {
-                async getJson() {
-                  return {
-                    code: 0,
-                    data: {
-                      is_preview: 1,
-                      dash: {
-                        audio: [
-                          { baseUrl: "https://audio.bilivideo.com/audio" },
-                        ],
-                      },
+            session: {
+              async getJson() {
+                return {
+                  code: 0,
+                  data: {
+                    is_preview: 1,
+                    dash: {
+                      audio: [{ baseUrl: "https://audio.bilivideo.com/audio" }],
                     },
-                  };
-                },
+                  },
+                };
               },
-            }
-          : {}),
-      });
-      assert.equal(result.outcome, "content");
-      if (result.outcome !== "content") return;
-      assert.equal(result.source.evidence?.transcriptCoverage, "partial");
-      assert.equal(result.diagnostic?.code, "capture_incomplete");
-      assert.equal(result.diagnostic?.stage, "media");
-      assert.equal(
-        result.diagnostic?.evidence?.failureCode,
-        "media_incomplete",
-      );
-    } finally {
-      await rm(f.root, { recursive: true, force: true });
-    }
+            },
+          }
+        : {}),
+    });
+    assert.equal(result.outcome, "content");
+    if (result.outcome !== "content") return;
+    assert.equal(result.source.evidence?.transcriptCoverage, "partial");
+    assert.equal(result.diagnostic?.code, "capture_incomplete");
+    assert.equal(result.diagnostic?.stage, "media");
+    assert.equal(result.diagnostic?.evidence?.failureCode, "media_incomplete");
   });

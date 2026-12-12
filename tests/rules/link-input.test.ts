@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { forwardingFixture } from "./forwarding-fixtures";
 import { forwardingInputSchema, sourceUrlSchema } from "../../src/shared/source-contracts";
 import { parseSingleBotLink } from "../../src/main/integrations/bots/link-parser";
-import { ForwardingStore } from "../../src/main/services/forwarding/store";
-import { ForwardingPipelineService } from "../../src/main/services/forwarding/service";
 
 test("link intake completes domain addresses and retains source locators", () => {
   for (const [input, output] of [
@@ -56,28 +52,16 @@ test("bot single-link intake shares completion and retains Xiaohongshu access pa
   ]) assert.equal(parseSingleBotLink({ text }).ok, false, text);
 });
 
-test("Main saves completed addresses and protects retained note access tokens", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-link-input-"));
-  let service: ForwardingPipelineService | undefined;
-  try {
-    const store = new ForwardingStore(join(root, "forwarding.json"));
-    await store.open();
-    service = new ForwardingPipelineService({
-      store,
-      acquire: async () => { throw new Error("Fixture model unavailable"); },
-      spawn: () => { throw new Error("Unexpected worker"); },
-      changed: () => {},
-      protectSensitive: async (value) => `protected:${value}`,
-      revealSensitive: async (value) => value.replace(/^protected:/, ""),
-    });
-    const web = await service.submit(" example.org/article?q=a%2Fb#part ");
-    assert.equal(service.read(web).task.target.sourceUrl, "https://example.org/article?q=a%2Fb#part");
-    const note = await service.submit("www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=fixture%2Ftoken&xsec_source=pc_share");
-    assert.equal(service.read(note).task.target.sourceUrl, "https://www.xiaohongshu.com/explore/0123456789abcdef01234567");
-    assert.equal(store.snapshot().tasks.find((item) => item.taskId === note)?.xhsAccessTokenCiphertext, "protected:fixture/token");
-    assert.equal("xhsAccessTokenCiphertext" in service.read(note).task, false);
-  } finally {
-    await service?.shutdown();
-    await rm(root, { recursive: true, force: true });
-  }
+test("Main saves completed addresses and protects retained note access tokens", async (t) => {
+  const { service, store } = await forwardingFixture(t, {
+    acquire: async () => { throw new Error("Fixture model unavailable"); },
+    protectSensitive: async (value) => `protected:${value}`,
+    revealSensitive: async (value) => value.replace(/^protected:/, ""),
+  });
+  const web = await service.submit(" example.org/article?q=a%2Fb#part ");
+  assert.equal(service.read(web).task.target.sourceUrl, "https://example.org/article?q=a%2Fb#part");
+  const note = await service.submit("www.xiaohongshu.com/explore/0123456789abcdef01234567?xsec_token=fixture%2Ftoken&xsec_source=pc_share");
+  assert.equal(service.read(note).task.target.sourceUrl, "https://www.xiaohongshu.com/explore/0123456789abcdef01234567");
+  assert.equal(store.snapshot().tasks.find((item) => item.taskId === note)?.xhsAccessTokenCiphertext, "protected:fixture/token");
+  assert.equal("xhsAccessTokenCiphertext" in service.read(note).task, false);
 });

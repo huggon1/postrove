@@ -1,17 +1,9 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { searchFixture, searchWait, type SearchRun } from "./search-fixtures";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { FocusSearchService } from "../../src/main/services/focus-search/service";
-import { FocusSearchStore } from "../../src/main/storage/focus-search-store";
-import { TaskStore } from "../../src/main/storage/task-store";
-import { TaskService } from "../../src/main/services/tasks/task-service";
 import { advisors } from "../../src/shared/advisor-contracts";
-import type { ContentRequest } from "../../src/shared/content-contracts";
 import type { SearchSection } from "../../src/shared/focus-search-contracts";
-import type { SearchProgress } from "../../src/main/services/browser-agent";
 
 type Reply = {
   rawReply: string;
@@ -28,73 +20,20 @@ const input = {
   platforms: ["x", "xiaohongshu", "youtube", "reddit"],
   advisorIds: advisors.map((a) => a.id),
 };
-async function until(check: () => boolean) {
-  for (let n = 0; n < 800 && !check(); n++)
-    await new Promise((done) => setTimeout(done, 5));
-  assert.ok(check(), "expected lifecycle state is reached");
-}
-async function fixture(options: {
-  execute: (
-    section: SearchSection,
-    signal: AbortSignal,
-    taskId: string,
-    progress?: (value: SearchProgress) => Promise<void>,
-  ) => Promise<Reply>;
-  content?: (
-    input: ContentRequest,
-    signal: AbortSignal,
-    taskId: string,
-  ) => Promise<string>;
-}) {
-  const root = await mkdtemp(join(tmpdir(), "postrove-parallel-search-"));
-  const store = new FocusSearchStore(join(root, "search.json"));
-  const taskStore = new TaskStore(join(root, "tasks.json"));
-  await store.open();
-  await taskStore.open();
-  const tasks = new TaskService(taskStore);
-  let acquired = 0,
-    released = 0;
-  const service = new FocusSearchService(
-    store,
-    tasks,
-    {} as any,
-    async () => {
-      acquired++;
-      return {
-        ...options,
-        release: async () => {
-          released++;
-        },
-      };
-    },
-    () => {},
-    { schedulerIntervalMs: 0 },
-  );
-  return {
-    service,
-    store,
-    tasks,
-    get acquired() {
-      return acquired;
-    },
-    get released() {
-      return released;
-    },
-    cleanup: async () => {
-      await service.shutdown();
-      await rm(root, { recursive: true, force: true });
-    },
-  };
+const until = searchWait(800, "expected lifecycle state is reached");
+
+function fixture(t: TestContext, run: SearchRun) {
+  return searchFixture(t, run, { filename: "search.json" });
 }
 
-test("four connections overlap, language bridges serialize, reading drains separately, and topics keep their queue", async () => {
+test("four connections overlap, language bridges serialize, reading drains separately, and topics keep their queue", async (t) => {
   const gates = new Map(
     advisors.map((a) => [a.id, Promise.withResolvers<void>()]),
   );
   const readings = Promise.withResolvers<void>();
   const entered: string[] = [],
     processing: string[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     execute: async (section) => {
       entered.push(section.advisorId!);
       await gates.get(section.advisorId!)!.promise;
@@ -143,12 +82,11 @@ test("four connections overlap, language bridges serialize, reading drains separ
   } finally {
     for (const gate of gates.values()) gate.resolve();
     readings.resolve();
-    await f.cleanup();
   }
 });
 
-test("platform, citation and reading failures retain independent results and continue the next language", async () => {
-  const f = await fixture({
+test("platform, citation and reading failures retain independent results and continue the next language", async (t) => {
+  const f = await fixture(t, {
     execute: async (section, _signal, _id, progress) => {
       if (section.advisorId === "x-grok-zh") {
         await progress?.({
@@ -174,35 +112,30 @@ test("platform, citation and reading failures retain independent results and con
       return request.text;
     },
   });
-  try {
-    const id = await f.service.start(input);
-    await until(() => f.released === 1);
-    const report = f.service.readTask(id);
-    const byId = (id: string) =>
-      report.sections.find((s) => s.advisorId === id)!;
-    assert.equal(report.status, "partial");
-    assert.equal(byId("x-grok-zh").rawReply, "Original x-grok-zh");
-    assert.equal(byId("x-grok-zh").citationExtraction?.state, "failed");
-    assert.equal(byId("x-grok-zh").failureStage, "sources");
-    assert.equal(byId("x-grok-en").state, "completed");
-    assert.equal(byId("xiaohongshu-diandian-zh").failureStage, "platform");
-    assert.equal(byId("youtube-gemini-zh").failureStage, "processing");
-    assert.equal(
-      byId("youtube-gemini-zh").rawReply,
-      "Original youtube-gemini-zh",
-    );
-    assert.equal(byId("youtube-gemini-en").state, "completed");
-    assert.equal(byId("reddit-ai-en").state, "completed");
-  } finally {
-    await f.cleanup();
-  }
+  const id = await f.service.start(input);
+  await until(() => f.released === 1);
+  const report = f.service.readTask(id);
+  const byId = (id: string) => report.sections.find((s) => s.advisorId === id)!;
+  assert.equal(report.status, "partial");
+  assert.equal(byId("x-grok-zh").rawReply, "Original x-grok-zh");
+  assert.equal(byId("x-grok-zh").citationExtraction?.state, "failed");
+  assert.equal(byId("x-grok-zh").failureStage, "sources");
+  assert.equal(byId("x-grok-en").state, "completed");
+  assert.equal(byId("xiaohongshu-diandian-zh").failureStage, "platform");
+  assert.equal(byId("youtube-gemini-zh").failureStage, "processing");
+  assert.equal(
+    byId("youtube-gemini-zh").rawReply,
+    "Original youtube-gemini-zh",
+  );
+  assert.equal(byId("youtube-gemini-en").state, "completed");
+  assert.equal(byId("reddit-ai-en").state, "completed");
 });
 
-test("stopping active and queued experts preserves checkpoints and rejects late progress while peers continue", async () => {
+test("stopping active and queued experts preserves checkpoints and rejects late progress while peers continue", async (t) => {
   const held = Promise.withResolvers<void>(),
     peer = Promise.withResolvers<void>();
   const entered: string[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     execute: async (section, _signal, _id, progress) => {
       entered.push(section.advisorId!);
       if (section.platform === "x") {
@@ -254,11 +187,10 @@ test("stopping active and queued experts preserves checkpoints and rejects late 
   } finally {
     held.resolve();
     peer.resolve();
-    await f.cleanup();
   }
 });
 
-test("Stop all aborts browser and reading work, drains cleanup before releasing the lease, and keeps saved answers", async () => {
+test("Stop all aborts browser and reading work, drains cleanup before releasing the lease, and keeps saved answers", async (t) => {
   const cleanup = Promise.withResolvers<void>();
   let browsers = 0,
     readings = 0,
@@ -272,7 +204,7 @@ test("Stop all aborts browser and reading work, drains cleanup before releasing 
       signal.addEventListener("abort", stop, { once: true });
       if (signal.aborted) stop();
     });
-  const f = await fixture({
+  const f = await fixture(t, {
     execute: async (section, signal, _id, progress) => {
       if (section.platform === "x" || section.platform === "reddit") {
         browsers++;
@@ -323,15 +255,14 @@ test("Stop all aborts browser and reading work, drains cleanup before releasing 
     assert.equal(f.tasks.read(id)?.state, "cancelled");
   } finally {
     cleanup.resolve();
-    await f.cleanup();
   }
 });
 
-test("an orchestration error drains peer workers before final failure and lease release", async () => {
+test("an orchestration error drains peer workers before final failure and lease release", async (t) => {
   const held = Promise.withResolvers<void>(),
     first = Promise.withResolvers<void>();
   let peerEntered = false;
-  const f = await fixture({
+  const f = await fixture(t, {
     execute: async (section) => {
       if (section.platform === "reddit") {
         peerEntered = true;
@@ -342,8 +273,14 @@ test("an orchestration error drains peer workers before final failure and lease 
   });
   const receive = f.tasks.receive.bind(f.tasks);
   let failed = false;
-  f.tasks.receive = async (id, event: any) => {
-    if (event.type === "progress" && !failed) {
+  f.tasks.receive = async (id, event) => {
+    if (
+      !failed &&
+      event &&
+      typeof event === "object" &&
+      "type" in event &&
+      event.type === "progress"
+    ) {
       failed = true;
       throw new Error("fixture progress persistence failed");
     }
@@ -376,14 +313,13 @@ test("an orchestration error drains peer workers before final failure and lease 
   } finally {
     first.resolve();
     held.resolve();
-    await f.cleanup();
   }
 });
 
-test("recovery retains mixed submitted, answered, completed and stopped expert identities", async () => {
+test("recovery retains mixed submitted, answered, completed and stopped expert identities", async (t) => {
   const seen: SearchSection[] = [];
   let preparations = 0;
-  const f = await fixture({
+  const f = await fixture(t, {
     execute: async (section) => {
       seen.push(structuredClone(section));
       return {
@@ -396,98 +332,91 @@ test("recovery retains mixed submitted, answered, completed and stopped expert i
       return request.text;
     },
   });
-  try {
-    const id = randomUUID();
-    await f.store.update((state) =>
-      state.reports.push({
-        taskId: id,
-        reportId: randomUUID(),
-        question: input.question,
-        createdAt: new Date().toISOString(),
-        period: "all",
-        platforms: ["x", "xiaohongshu", "youtube", "reddit"],
-        submissions: [],
-        status: "running",
-        questionPreparations: {
-          en: { state: "ready", question: "Prepared English question" },
-          "zh-CN": { state: "ready", question: "Prepared Chinese question" },
-        },
-        sections: advisors.map((advisor) => ({
-          sectionId: randomUUID(),
-          runId: randomUUID(),
-          advisorId: advisor.id,
-          connectionId: advisor.connectionId,
-          platform: advisor.platform,
-          promptLanguage: advisor.language,
-          prompt: "Saved submitted prompt",
-          candidates: [],
-          rawReply:
-            advisor.id === "youtube-gemini-zh"
-              ? "Captured Gemini answer"
-              : advisor.id === "youtube-gemini-en"
-                ? "Completed Gemini answer"
-                : "",
-          state:
-            advisor.id === "youtube-gemini-en"
-              ? "completed"
-              : advisor.platform === "xiaohongshu"
-                ? "failed"
-                : "running",
-          ...(advisor.id === "youtube-gemini-en"
-            ? { finishedAt: new Date().toISOString() }
-            : {}),
-          ...(advisor.platform === "xiaohongshu" ? { cancelled: true } : {}),
-          checkpoint:
-            advisor.id === "x-grok-zh"
+  const id = randomUUID();
+  await f.store.update((state) =>
+    state.reports.push({
+      taskId: id,
+      reportId: randomUUID(),
+      question: input.question,
+      createdAt: new Date().toISOString(),
+      period: "all",
+      platforms: ["x", "xiaohongshu", "youtube", "reddit"],
+      submissions: [],
+      status: "running",
+      questionPreparations: {
+        en: { state: "ready", question: "Prepared English question" },
+        "zh-CN": { state: "ready", question: "Prepared Chinese question" },
+      },
+      sections: advisors.map((advisor) => ({
+        sectionId: randomUUID(),
+        runId: randomUUID(),
+        advisorId: advisor.id,
+        connectionId: advisor.connectionId,
+        platform: advisor.platform,
+        promptLanguage: advisor.language,
+        prompt: "Saved submitted prompt",
+        candidates: [],
+        rawReply:
+          advisor.id === "youtube-gemini-zh"
+            ? "Captured Gemini answer"
+            : advisor.id === "youtube-gemini-en"
+              ? "Completed Gemini answer"
+              : "",
+        state:
+          advisor.id === "youtube-gemini-en"
+            ? "completed"
+            : advisor.platform === "xiaohongshu"
+              ? "failed"
+              : "running",
+        ...(advisor.id === "youtube-gemini-en"
+          ? { finishedAt: new Date().toISOString() }
+          : {}),
+        ...(advisor.platform === "xiaohongshu" ? { cancelled: true } : {}),
+        checkpoint:
+          advisor.id === "x-grok-zh"
+            ? {
+                state: "submitted",
+                conversationUrl:
+                  "https://x.com/i/grok/conversation/saved-fixture",
+              }
+            : advisor.id === "youtube-gemini-zh"
               ? {
-                  state: "submitted",
+                  state: "answered",
                   conversationUrl:
-                    "https://x.com/i/grok/conversation/saved-fixture",
+                    "https://gemini.google.com/app/saved-fixture",
                 }
-              : advisor.id === "youtube-gemini-zh"
-                ? {
-                    state: "answered",
-                    conversationUrl:
-                      "https://gemini.google.com/app/saved-fixture",
-                  }
-                : { state: "prepared" },
-        })),
-      }),
-    );
-    await f.service.recover();
-    await until(() => f.released === 1);
-    assert.equal(preparations, 0);
-    assert.equal(seen.length, 4);
-    assert.equal(
-      seen.find((s) => s.advisorId === "x-grok-zh")?.checkpoint
-        ?.conversationUrl,
-      "https://x.com/i/grok/conversation/saved-fixture",
-    );
-    assert.equal(
-      seen.find((s) => s.advisorId === "x-grok-zh")?.prompt,
-      "Saved submitted prompt",
-    );
-    assert.equal(
-      seen.find((s) => s.advisorId === "youtube-gemini-zh")?.checkpoint?.state,
-      "answered",
-    );
-    const report = f.service.readTask(id);
-    assert.equal(
-      report.sections.find((s) => s.advisorId === "youtube-gemini-zh")
-        ?.rawReply,
-      "Captured Gemini answer",
-    );
-    assert.equal(
-      report.sections.find((s) => s.advisorId === "youtube-gemini-en")
-        ?.rawReply,
-      "Completed Gemini answer",
-    );
-    assert.equal(
-      report.sections.find((s) => s.platform === "xiaohongshu")?.cancelled,
-      true,
-    );
-    assert.equal(report.status, "partial");
-  } finally {
-    await f.cleanup();
-  }
+              : { state: "prepared" },
+      })),
+    }),
+  );
+  await f.service.recover();
+  await until(() => f.released === 1);
+  assert.equal(preparations, 0);
+  assert.equal(seen.length, 4);
+  assert.equal(
+    seen.find((s) => s.advisorId === "x-grok-zh")?.checkpoint?.conversationUrl,
+    "https://x.com/i/grok/conversation/saved-fixture",
+  );
+  assert.equal(
+    seen.find((s) => s.advisorId === "x-grok-zh")?.prompt,
+    "Saved submitted prompt",
+  );
+  assert.equal(
+    seen.find((s) => s.advisorId === "youtube-gemini-zh")?.checkpoint?.state,
+    "answered",
+  );
+  const report = f.service.readTask(id);
+  assert.equal(
+    report.sections.find((s) => s.advisorId === "youtube-gemini-zh")?.rawReply,
+    "Captured Gemini answer",
+  );
+  assert.equal(
+    report.sections.find((s) => s.advisorId === "youtube-gemini-en")?.rawReply,
+    "Completed Gemini answer",
+  );
+  assert.equal(
+    report.sections.find((s) => s.platform === "xiaohongshu")?.cancelled,
+    true,
+  );
+  assert.equal(report.status, "partial");
 });
