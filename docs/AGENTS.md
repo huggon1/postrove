@@ -1,20 +1,15 @@
-# Documentation
+# Document map
 
-- Write maintained documentation in English, with `README.zh-CN.md` corresponding to the English README.
-- Keep each fact in one owning document. Link to it from other documents.
-- Describe objects, triggers, and results directly. Distinguish target behavior, current implementation, and recorded runtime evidence.
-- Update the owning document with the code change. Validate local references through `npm run docs:check`.
-- Keep temporary review artifacts local, with an owning task and a retirement condition.
+Write maintained guides in English. Keep the two root READMEs aligned. Put each decision with its owner, link to it from elsewhere and run `npm run docs:check` after moving a path or heading.
 
-| Document | Responsibility |
+| Reader's question | Owner |
 | --- | --- |
-| Root READMEs | Product entry, current capabilities, and usage |
-| [Product specification](product-spec.md) | Behavior and page ownership |
-| [UI design](ui-design.md) | Page identity, content hierarchy, adaptive layout, and review evidence |
-| [Architecture](architecture-overview.md) | Processes, execution paths, and module boundaries |
-| [Data contracts](data-contracts.md) | Saved fields, message identities, and reset boundaries |
-| [Prompt flow](agent-prompt-flow.md) | Prompt and tool loading |
-| [Development](development.md) | Running, isolated data, and packaging |
-| [Contribution workflow](contributing.md) | Branch bases, PR targets, CI gates, batch promotion, and hotfix synchronization |
-| [Test guide](../tests/README.md) | Verification scope and evidence |
-| Module READMEs | Local responsibilities and source navigation |
+| What can I try today? | [README](../README.md) · [简体中文](../README.zh-CN.md) |
+| What should happen on success, cancellation or failure? | [Product behavior](product-spec.md) · [Interface and evidence](ui-design.md) |
+| Where should this code run? | [Architecture](architecture-overview.md) · [Source map](../src/README.md) |
+| Which saved records and messages must stay compatible? | [Data contracts](data-contracts.md) |
+| How does a new site join the system? | [Adapter guide](platform-expansion-design.md) · [Prompts and tools](agent-prompt-flow.md) |
+| How do I reproduce or check it? | [Development](development.md) · [Verification](../tests/README.md) |
+| How does it reach users? | [Branches and gates](contributing.md) · [Release](releasing.md) |
+
+Describe observable behavior in the present tense. Label proposals, fixture results and live results accurately. Preserve historical release notes and failure records. Leave temporary profiles and private traces out of the repository.
