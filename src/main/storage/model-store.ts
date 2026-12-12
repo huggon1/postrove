@@ -1,6 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { z } from "zod";
 import { apiSettingsSchema } from "../../shared/model-contracts";
+import type { LegacyReader } from "./legacy-secret";
 import { writePrivateJson } from "./json-store";
 const storedSchema = apiSettingsSchema.extend({ apiKey: z.string().min(1) });
 function readConnection(value: unknown) {
@@ -14,15 +15,10 @@ export interface ProtectedStorage {
   save(value: StoredConnection): Promise<void>;
   retire?(): Promise<void>;
 }
-export interface SecretCipher {
-  available(): boolean;
-  encrypt(value: string): Buffer;
-  decrypt(value: Buffer): string;
-}
 export class ModelStore implements ProtectedStorage {
   constructor(
     private file: string,
-    private cipher: SecretCipher,
+    private readLegacy?: LegacyReader,
   ) {}
   private get plainFile(): string {
     return this.file.endsWith(".enc")
@@ -36,6 +32,7 @@ export class ModelStore implements ProtectedStorage {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT")
         throw new Error("模型配置无法读取，原文件已保留");
     }
+    if (!this.readLegacy) return null;
     let bytes: Buffer;
     try {
       bytes = await readFile(this.file);
@@ -43,10 +40,8 @@ export class ModelStore implements ProtectedStorage {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw new Error("模型配置读取失败");
     }
-    if (!this.cipher.available())
-      throw new Error("旧模型配置需要一次钥匙串读取，原文件已保留");
     try {
-      const value = readConnection(JSON.parse(this.cipher.decrypt(bytes)));
+      const value = readConnection(JSON.parse(this.readLegacy(bytes)));
       if (value) await this.save(value);
       return value;
     } catch {

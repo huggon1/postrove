@@ -142,7 +142,11 @@ test("Postrove retains an installed profile, encrypted connection, images and br
     for (let launch = 0; launch < 2; launch++) {
       application = await electron.launch({
         args: [entry, "--use-mock-keychain"],
-        env: { ...process.env, POSTROVE_RUN_MODE: "review" },
+        env: {
+          ...process.env,
+          POSTROVE_RUN_MODE: "review",
+          POSTROVE_IMPORT_LEGACY_SECRETS: launch === 0 ? "1" : "0",
+        },
       });
       const page = await application.firstWindow();
       await expect(page.getByRole("navigation")).toBeVisible();

@@ -71,6 +71,7 @@ import {
   configureMainModelNetwork,
 } from "./services/worker-environment";
 import { ModelService, ModelSettingsError } from "./services/model-service";
+import { legacySecretReader } from "./storage/legacy-secret";
 import { ModelStore } from "./storage/model-store";
 import {
   encodeLocalIntegrationSecret,
@@ -137,43 +138,14 @@ export async function initializeServices(
     resourcesPath: process.resourcesPath,
     cwd: process.cwd(),
   });
-  const legacyIntegrationAvailable = () => {
-    if (
-      process.env.POSTROVE_TEST_DATA &&
-      process.env.POSTROVE_EVAL_DENY_KEYCHAIN === "1"
-    )
-      throw new Error("EV-14: legacy Safe Storage access attempted");
-    return (
-      safeStorage.isEncryptionAvailable() &&
-      (process.platform !== "linux" ||
-        safeStorage.getSelectedStorageBackend() !== "basic_text")
-    );
-  };
-  const decryptLegacyIntegration = (value: string) => {
-    if (!legacyIntegrationAvailable())
-      throw new Error("旧凭据需要一次钥匙串读取");
-    if (
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-        value,
-      )
-    )
-      throw new Error("旧凭据格式无效");
-    return safeStorage.decryptString(Buffer.from(value, "base64"));
-  };
+  const readLegacy = legacySecretReader(safeStorage);
 
   const restoreModelNetwork = configureMainModelNetwork();
   models = new ModelService({
     root: join(app.getPath("userData"), "pi"),
     storage: new ModelStore(
       join(app.getPath("userData"), "model-connection.enc"),
-      {
-        available: () =>
-          safeStorage.isEncryptionAvailable() &&
-          (process.platform !== "linux" ||
-            safeStorage.getSelectedStorageBackend() !== "basic_text"),
-        encrypt: (text) => safeStorage.encryptString(text),
-        decrypt: (bytes) => safeStorage.decryptString(bytes),
-      },
+      readLegacy,
     ),
     openLogin: (url) => shell.openExternal(url),
     check: checkModel,
@@ -297,7 +269,7 @@ export async function initializeServices(
   await migrateQueuedIntegrationSecrets(
     join(app.getPath("userData"), "forwarding.json"),
     "forwarding",
-    decryptLegacyIntegration,
+    readLegacy,
   );
   await forwardingStore.open();
   forwarding = new ForwardingPipelineService({
@@ -329,10 +301,7 @@ export async function initializeServices(
     },
     changed,
     protectSensitive: async (value) => encodeLocalIntegrationSecret(value),
-    revealSensitive: async (value) => {
-      const local = readLocalIntegrationSecret(value);
-      return local ?? decryptLegacyIntegration(value);
-    },
+    revealSensitive: async (value) => readLocalIntegrationSecret(value),
     ...(profileMode === "test"
       ? {}
       : {
@@ -588,15 +557,12 @@ export async function initializeServices(
   await migrateQueuedIntegrationSecrets(
     join(app.getPath("userData"), "telegram.json"),
     "telegram",
-    decryptLegacyIntegration,
+    readLegacy,
   );
   await telegramStore.open();
   telegramCredentials = new TelegramCredentialStore(
     join(app.getPath("userData"), "telegram-bot-token.enc"),
-    {
-      isEncryptionAvailable: legacyIntegrationAvailable,
-      decryptString: (bytes) => safeStorage.decryptString(bytes),
-    },
+    readLegacy,
   );
   telegram = new TelegramService(
     telegramStore,
@@ -641,11 +607,7 @@ export async function initializeServices(
       await forwarding!.submitBot(request);
     },
     protect: async (value) => encodeLocalIntegrationSecret(value),
-    reveal: async (value) => {
-      const result = readLocalIntegrationSecret(value);
-      if (result === undefined) throw new Error("Invalid local token");
-      return result;
-    },
+    reveal: async (value) => readLocalIntegrationSecret(value),
     changed,
   });
   if (profileMode === "installed" && feishuCredentials.get())

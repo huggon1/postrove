@@ -117,10 +117,16 @@ export class BotInbox {
     for (const item of this.store
       .snapshot()
       .queuedForwarding.filter((q) => q.state === "queued")) {
+      let token: string | undefined;
+      if (item.xhsAccessTokenCiphertext) {
+        try {
+          token = await this.delivery.reveal(item.xhsAccessTokenCiphertext);
+        } catch {
+          // A pending legacy credential blocks only its own receipt.
+          continue;
+        }
+      }
       try {
-        const token = item.xhsAccessTokenCiphertext
-          ? await this.delivery.reveal(item.xhsAccessTokenCiphertext)
-          : undefined;
         await this.delivery.submit({
           taskId: item.taskId,
           resultId: item.resultId,
