@@ -7,6 +7,7 @@ import {
   switchLanguage,
 } from "../support/desktop";
 import { type Page } from "@playwright/test";
+import type { TopicView } from "../../src/shared/focus-search-contracts";
 import { demoTopic } from "../support/demo";
 
 // Production controls and IPC use a fresh fictional profile. Controlled failures
@@ -313,10 +314,10 @@ test("delete and update errors remain in their active confirmation dialogs in bo
       string,
       (...args: any[]) => any
     >;
-    handlers.set("search:reports", async () => ({
-      ok: true,
-      value: [report],
-    }));
+    const { submissions, ...content } = report;
+    const row: TopicView = { reportId: report.reportId, submissions, content };
+    if (!handlers.has("search:topics")) throw Error("Missing topic list IPC");
+    handlers.set("search:topics", async () => ({ ok: true, value: [row] }));
     handlers.set("records:delete", async () => ({
       ok: false,
       message: "操作未完成，请重试",
