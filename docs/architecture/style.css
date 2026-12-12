@@ -1,0 +1,105 @@
+* { box-sizing: border-box }
+:root {
+  color-scheme: light;
+  --ink: #202124;
+  --gray: #5b5d64;
+  --shade: #f5f5f6;
+  --line: #e4e4e7;
+  --blue: #334fc2;
+  color: var(--ink);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", Arial, sans-serif;
+}
+body { margin: 0 auto; width: min(92%, 1280px); background: #fff }
+a { color: var(--gray); text-decoration: none }
+a:hover { color: var(--ink); text-decoration: underline }
+a, button, select, summary, .map g[data-open], label:has(input) { cursor: pointer; touch-action: manipulation }
+button, select { color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; background: #fff }
+button, .map g rect { transition: background .15s, border-color .15s, stroke .15s }
+button:hover, select:hover { background: var(--shade); border-color: #c3c3c8 }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
+.top, .brand, .intro, nav, footer, dialog header, .actions { display: flex; align-items: center; gap: 16px }
+.top, .intro, footer { justify-content: space-between }
+.top { height: 68px; border-bottom: 1px solid var(--line); font-size: 14px }
+.brand { font-size: 20px; font-weight: 650; color: inherit; gap: 8px; letter-spacing: -.04em }
+.brand svg { width: 32px; height: 32px }
+.intro, footer, nav, .actions { flex-wrap: wrap }
+.intro { margin: clamp(24px, 4vh, 48px) 0 20px }
+h1, h2, h3, p, pre { margin: 0 }
+h1 { font-size: clamp(28px, 3vw, 40px); line-height: 1.2; font-weight: 600; letter-spacing: -.04em }
+nav, footer { font-size: 14px; color: var(--gray) }
+nav a { display: inline-block; padding: 8px 0 }
+.quick { gap: 8px; margin: 0 0 22px; color: var(--ink) }
+.quick button { border-radius: 24px }
+.map { display: block; width: 100%; height: auto }
+.map [data-open]:focus-visible { outline: none }
+body .map [data-open].active rect { stroke: var(--blue); stroke-width: 2.5 }
+.map path.active { stroke: var(--blue); stroke-width: 2.2; marker-end: url(#transfer) }
+.compact { display: none }
+footer { padding: 16px 0 30px }
+body:has(dialog[open]) { overflow: hidden }
+dialog {
+  color: var(--ink); border: none; border-radius: 20px; padding: 0;
+  width: min(94vw, 640px); max-height: 86dvh; overscroll-behavior: contain;
+  box-shadow: 0 22px 68px #17181d22; overflow-wrap: anywhere;
+}
+dialog::backdrop { background: #17181d40 }
+dialog header { position: sticky; z-index: 1; top: 0; padding: 16px 24px; background: white; border-bottom: 1px solid var(--line) }
+dialog header button { border: none; padding: 6px; white-space: nowrap; color: var(--gray) }
+#detail-title { flex: 1; font-size: 22px; letter-spacing: -.02em; line-height: 1.3; outline: 0 }
+#detail-close { font: 25px/1 Arial; width: 38px; height: 38px }
+#detail-body { padding: 22px 24px 28px }
+dialog p { color: #414247 }
+dialog p + p { margin-top: 8px }
+h3, .actions, fieldset, label[for], .file { display: block; margin: 22px 0 9px }
+h3, .actions strong, label[for] { font-size: 15px; font-weight: 600 }
+label[for] select { display: block; width: 100%; margin-top: 8px; font-size: 16px; font-weight: 400 }
+fieldset { border: none; padding: 0; margin-top: 14px; color: var(--gray); font-size: 14px }
+legend { padding: 0; margin-bottom: 6px }
+fieldset label { display: inline-flex; align-items: center; gap: 5px; margin-right: 16px; min-height: 32px }
+input { width: 17px; height: 17px; margin: 0; accent-color: var(--ink) }
+.chips, .actions { display: flex; flex-wrap: wrap; gap: 8px }
+.chips button, .copy-packet { font-size: 14px; padding: 7px 11px; text-align: left; overflow-wrap: anywhere }
+.actions strong { margin-right: auto }
+.copy-packet, .copy-packet:hover { color: white; background: var(--ink) }
+.copy-status, .file, small { font-size: 13px; color: var(--gray) }
+.copy-status:not(:empty) { flex-basis: 100% }
+details { border-top: 1px solid var(--line) }
+summary { padding: 12px 2px; font-size: 14px; font-weight: 500 }
+details p, details .chips { margin-bottom: 12px }
+pre, code { font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace }
+pre { padding: 14px; border-radius: 10px; white-space: pre-wrap; background: var(--shade); margin-bottom: 12px; overflow-wrap: anywhere }
+.file { border-top: 1px solid var(--line); padding-top: 16px; margin-bottom: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: rise .18s ease-out }
+  .map path.active { stroke-dasharray: 5 4; animation: trace .7s linear infinite }
+  @keyframes trace { to { stroke-dashoffset: -18 } }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0 } }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+@media screen and (max-width: 960px) {
+  .map { display: none }
+  .compact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px }
+  .compact h2 { font-size: 15px; padding: 5px 0; color: var(--gray) }
+  .compact button { display: block; width: 100%; text-align: left; font-weight: 600; position: relative; padding: 10px 36px 10px 14px; margin: 8px 0 }
+  .compact button::after { content: "›"; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--gray); font-size: 20px }
+  .compact small { display: block; font-weight: 400 }
+  .compact p { font-size: 14px; color: var(--blue); padding: 3px 14px }
+  .compact [data-open="bridge"], .compact [data-open="capture"] { background: var(--ink); color: white }
+  .compact [data-open="bridge"] small, .compact [data-open="capture"] small, .compact button:is([data-open="bridge"],[data-open="capture"])::after { color: #dedfe3 }
+}
+@media screen and (max-width: 640px) {
+  body { width: calc(100% - 36px) }
+  .top { height: 58px }
+  .intro { gap: 4px; margin: 22px 0 10px }
+  .intro nav { width: 100% }
+  .quick button, .chips button { min-height: 42px }
+  .quick { gap: 6px; margin-bottom: 16px }
+  .quick button { padding: 6px 10px; font-size: 13px }
+  .compact { grid-template-columns: 1fr; gap: 12px }
+  footer nav { gap: 8px 16px }
+  dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 20px 20px 0 0 }
+  dialog header { padding: 12px 16px; gap: 8px }
+  #detail-title { font-size: 19px }
+  #detail-body { padding: 18px 18px calc(24px + env(safe-area-inset-bottom)) }
+}
+@media print { .top, nav, footer { display: none } body { width: 100% } }

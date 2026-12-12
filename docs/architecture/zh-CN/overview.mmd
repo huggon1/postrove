@@ -1,24 +1,17 @@
 flowchart LR
-  question[话题 / 定时发送] --> main[Main 冻结专家与语言 / 按目标语言共享提问准备]
-  connection[共享 AI 登录 / 独立顾问路线 / 语言专家] -.-> main
-  policy[来源策略 / 一句增强 / 来源类型与身份] -.-> main
-  main --> bridge[平台桥梁 Agent / 精确提问与路线 Skill 索引]
-  bridge --> chrome[Chrome 网关 / 共用会话 / 串行浏览]
-  chrome --> ai[平台 AI / Grok / 点点 / Gemini / Reddit AI]
-  ai -.观察到的来源引用.-> canonical[Main 校验来源类型与身份]
-  canonical -->|用户选择收集| reading[Main 阅读管线]
-  links[手动链接 / Telegram / 飞书] --> reading
-  reading --> capture[内容采集 Agent / URL 与范围 / 阅读 Skill 索引]
-  capture --> chrome
-  capture <-->|Skill 指导工具调用与证据返回| readers[平台读取工具 / 笔记与字幕 / 后续视频能力]
-  chrome --> sources[原帖 / 评论 / 视频资料 / 网页]
-  skill[Skill 目录 / 自行选择并 load] -.-> bridge
-  skill -.-> capture
-  sources --> save[Main 保存原始来源 / 版本 / 回执]
-  main --> questionPrep[translate_question / 共享状态与纠正预算]
-  questionPrep --> main
-  bridge --> replySave[Main 保存原始回答]
-  replySave --> readingVersion[prepare_reading / 翻译与必要排版]
-  readingVersion --> files
-  save --> content[translate_content / 未完成分块 / 独立导读]
-  content --> files[固定 result.md / 最新 latest.md / 原始字幕证据]
+  question["话题"] --> main-topic["话题队列"] --> bridge["平台桥梁 Agent"] --> platform-ai["平台 AI"] --> replies["回答与来源"]
+  links["链接入口"] --> main-reading["阅读队列"] --> capture["内容采集 Agent"] --> sources["来源页面"] --> originals["原始资料"]
+  replies -->|收取这些来源| main-reading
+  originals --> content["文字处理"] --> storage["本地结果"]
+  originals --> storage
+  replies --> storage
+  subgraph shared["共享服务"]
+    config["成员与连接"]
+    source-policy["来源策略"]
+    skill["Skill 目录"]
+    browser["共享 Chrome"]
+    reading-tools["读取工具"]
+  end
+  config & source-policy -.-> main-topic
+  skill & browser -.-> bridge & capture
+  reading-tools -.-> capture
