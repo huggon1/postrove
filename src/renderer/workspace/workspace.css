@@ -236,24 +236,37 @@ kbd { margin-left: auto; font: 11px/1.5 var(--mono); color: var(--muted); white-
 .open-topic { gap: 9px; font-weight: 560; color: var(--accent); padding-block: 6px }
 .open-topic svg { width: 16px }
 .open-topic span { margin-right: 8px; gap: 4px }
-.open-topic:hover > svg, .first-topic button:hover svg { transform: translateX(3px) }
+.open-topic:hover > svg, .first-topic > div button:hover svg { transform: translateX(3px) }
 
 .loading-state, .empty-state { text-align: center; color: var(--muted); padding: 50px 0 }
 .empty-state > svg { color: var(--accent); width: 36px; height: 36px; margin-bottom: 15px }
 .empty-state h2 { color: var(--ink); font-size: 27px; letter-spacing: -.025em }
 .first-topic { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 5% 20px 4px; text-align: left }
-.first-topic img { width: min(43%,312px,41vh); filter: drop-shadow(0 15px 12px #32285415); transition: transform .5s var(--ease) }
-.first-topic:hover img { transform: translateY(-4px) rotate(-1deg) }
+.film-cover { position: relative; width: min(43%,312px,41vh); border-radius: 16px }
+.film-cover img { width: 100%; display: block; filter: drop-shadow(0 15px 12px #32285415); transition: transform .5s var(--ease) }
+.film-cover:is(:hover,:focus-visible) img { transform: translateY(-6px) rotate(-1deg) }
+.film-cover > span {
+  position: absolute; bottom: 0; left: 50%; translate: -50% 0; display: flex; gap: 7px; align-items: center;
+  white-space: nowrap; padding: 7px 13px; background: var(--surface); border: var(--hairline);
+  box-shadow: 0 2px 7px #0001, 0 8px 24px #0001; border-radius: 99px; font-size: 12px; font-weight: 550;
+}
+.film-cover svg { width: 12px; height: 12px }
+.film-cover time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums }
+.modal.film-view { width: min(1080px,calc((100dvh - 52px) * 16/9)); background: #000 }
+.film-view video { display: block; width: 100%; aspect-ratio: 16/9 }
+.film-view .icon-button { position: absolute; top: 10px; right: 10px; color: white; background: #0009 }
+.film-view .icon-button:hover { background: #000c }
+@media (max-width: 460px) { .film-cover time { display:none } }
 .first-topic h2 { font: 590 clamp(27px,3.1vw,36px)/1.24 var(--display); margin-bottom: 24px; letter-spacing: -.035em }
 .first-topic h2:lang(zh-CN) { font-weight: 600; letter-spacing: 0 }
 .main-column:has(.first-topic) .page-heading { margin-bottom: 4px; min-height: 26px }
 .main-column:has(.first-topic) .page-heading h1 { color: var(--muted); font: 560 14px/1.4 system-ui; letter-spacing: .01em }
 .first-topic > div { width: min(50%,440px) }
-.first-topic button:first-of-type { color: var(--accent); font-weight: 560 }
+.first-topic > div button:first-of-type { color: var(--accent); font-weight: 560 }
 .schedule-aside:first-child { margin-top: 0 }
 .first-topic ~ .topic-feed:empty { margin: 0 }
-.first-topic button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 25px; padding: 11px 0; color: var(--ink); border-top: var(--hairline) }
-.first-topic button:hover, .first-topic button svg { color: var(--accent) }
+.first-topic > div button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 25px; padding: 11px 0; color: var(--ink); border-top: var(--hairline) }
+.first-topic > div button:hover, .first-topic > div button svg { color: var(--accent) }
 
 @keyframes fade { from { opacity: 0 } }
 @keyframes pulse { 50% { opacity: .35; box-shadow: 0 0 0 5px var(--accent-light) } }
@@ -317,8 +330,8 @@ kbd { margin-left: auto; font: 11px/1.5 var(--mono); color: var(--muted); white-
   .first-topic { padding: 20px 0; gap: 6px }
   .first-topic h2 { font-size: 23px; margin-bottom: 12px }
   .first-topic > div { width: 57% }
-  .first-topic button { font-size: 13px; gap: 5px }
-  .first-topic img { width: 40% }
+  .first-topic > div button { font-size: 13px; gap: 5px }
+  .film-cover { width: 40% }
   .topic-content h2 { font-size: 20px }
   .reply-peek b { display: none }
   .receipt-link, .open-topic { gap: 4px }
@@ -333,8 +346,8 @@ kbd { margin-left: auto; font: 11px/1.5 var(--mono); color: var(--muted); white-
 @media (max-height: 575px) {
   .first-topic { padding-block: 5px 15px }
   .first-topic h2 { font-size: 24px; margin-bottom: 12px }
-  .first-topic img { max-width: 136px }
-  .first-topic button { padding-block: 7px }
+  .film-cover { max-width: 136px }
+  .first-topic > div button { padding-block: 7px }
   .composer textarea { min-height: 42px; margin-block: 8px }
 }
 @media (prefers-color-scheme: dark) {

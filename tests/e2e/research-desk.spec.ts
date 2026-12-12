@@ -10,7 +10,7 @@ for (const language of ["zh-CN", "en"] as const) {
     }, info) => {
       const demo = seeded ? await seedDemo(profile, language) : undefined;
       if (!seeded) await saveJson(profile, "preferences.json", { language });
-      const { page } = await desktop();
+      const { page, app } = await desktop();
       await page.emulateMedia({ colorScheme: "light" });
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -42,6 +42,40 @@ for (const language of ["zh-CN", "en"] as const) {
           ).toBeLessThanOrEqual(0);
         }
         await page.setViewportSize({ width: 1100, height: 760 });
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true),
+        );
+        const watch = page.getByRole("button", {
+          name: en ? /Watch demo/ : /观看演示/,
+        });
+        await expect(page.locator("video")).toHaveCount(0);
+        await watch.click();
+        const film = page.locator("video");
+        await expect(film).toBeFocused();
+        await expect
+          .poll(() => film.evaluate((el: HTMLVideoElement) => el.currentTime))
+          .toBeGreaterThan(0);
+        await expect
+          .poll(() =>
+            film.evaluate(
+              (el: HTMLVideoElement) =>
+                Array.from(el.textTracks).find(
+                  (t) => t.mode === "showing" && t.cues?.length === 11,
+                )?.language,
+            ),
+          )
+          .toBe(language);
+        await film.evaluate((el: HTMLVideoElement) => {
+          el.pause();
+          el.currentTime = 9.5;
+        });
+        await expect
+          .poll(() => film.evaluate((el: HTMLVideoElement) => el.seeking))
+          .toBe(false);
+        await shot("watch");
+        await page.keyboard.press("Escape");
+        await expect(watch).toBeFocused();
+        await expect(film).toHaveCount(0);
         await page.emulateMedia({
           colorScheme: "dark",
           reducedMotion: "reduce",

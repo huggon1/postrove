@@ -17,6 +17,7 @@ Follow a question through its sources. Keep the question, reply author and origi
 | Trigger | English and Chinese | Source |
 | --- | --- | --- |
 | First launch with no topics | Start your first topic / 发起第一个话题, Background models / 后台模型, Add a member / 添加成员, Start a topic / 发起话题 | Existing topic, member and model setup actions. Show only the missing setup steps. |
+| First topic artwork | Watch demo / 观看演示, 0:32, English / 简体中文 | Playback control, duration and caption selectors for the bundled film. The dialog opens on click and Escape restores focus. |
 | Desktop sidebar toggle | Collapse sidebar / 收起侧栏, Expand sidebar / 展开侧栏 | Required action, title and accessible name follow the current width state |
 | Search opens | Search / 搜索, Search topics, reading and schedules / 搜索话题、阅读和定时消息 | Required input label and scope. Category and empty-result text reuse existing translations. |
 | A recipient is selected | Remove / 移除 plus the member name, EN or ZH on compact chips | Existing remove action and member language, spelled out in the accessible name |

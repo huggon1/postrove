@@ -9,6 +9,7 @@ import {
   Clock,
   GearSix,
   LinkSimple,
+  Play,
   Plus,
   Users,
   X,
@@ -32,6 +33,7 @@ import { useWorkspace } from "./workspace/use-workspace";
 import {
   Avatar,
   IconButton,
+  Modal,
   Time,
   advisorName,
   isRunning,
@@ -715,6 +717,8 @@ function FirstTopic({
   openMembers(): void;
   openModels(): void;
 }) {
+  const language = useLanguage();
+  const [playing, setPlaying] = useState(false);
   const [needsModel, setNeedsModel] = useState(false);
   useEffect(() => {
     let live = true;
@@ -751,7 +755,45 @@ function FirstTopic({
           </button>
         )}
       </div>
-      <img src="../assets/folio.webp" alt="" />
+      <button className="film-cover" onClick={() => setPlaying(true)}>
+        <img src="../assets/folio.webp" alt="" />
+        <span>
+          <Play weight="fill" />
+          {t("观看演示")}
+          <time dateTime="PT32S">0:32</time>
+        </span>
+      </button>
+      {playing && (
+        <Modal
+          label={t("观看演示")}
+          className="film-view"
+          onClose={() => setPlaying(false)}
+        >
+          <video
+            data-initial-focus
+            tabIndex={0}
+            aria-label={t("观看演示")}
+            controls
+            autoPlay
+            playsInline
+            src="../assets/film/postrove.mp4"
+          >
+            {(["zh-CN", "en"] as const).map((locale) => (
+              <track
+                key={locale}
+                kind="captions"
+                srcLang={locale}
+                label={locale === "en" ? "English" : "简体中文"}
+                src={`../assets/film/captions-${locale}.vtt`}
+                default={locale === language}
+              />
+            ))}
+          </video>
+          <IconButton label={t("关闭")} onClick={() => setPlaying(false)}>
+            <X />
+          </IconButton>
+        </Modal>
+      )}
     </div>
   );
 }

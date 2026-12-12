@@ -10,7 +10,8 @@ function isDocumentationOrHomepage(file) {
     /^tests\/[^/]+\.md$/.test(file) ||
     file.startsWith("website/") ||
     file.startsWith("scripts/homepage/") ||
-    /^(?:assets\/(?:film|screenshots)|scripts\/film)\//.test(file)
+    /^(?:assets\/screenshots|scripts\/film)\//.test(file) ||
+    /^assets\/film\/(?:poster\.jpg|teaser\.webp)$/.test(file)
   );
 }
 

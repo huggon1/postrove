@@ -61,7 +61,8 @@ test("documentation and homepage-only changes skip all application jobs", () => 
     "website/media/demo.mp4",
     "scripts/homepage/build.mjs",
     "assets/screenshots/topic-en.png",
-    "assets/film/postrove.mp4",
+    "assets/film/poster.jpg",
+    "assets/film/teaser.webp",
     "scripts/film/render.mjs",
   ];
   for (const event of [mainPR, devPR, push, manual]) {
@@ -75,6 +76,9 @@ test("runtime Markdown, shared artwork, tooling, tests and unknown paths keep ap
     "src/platforms/browser/skills/web-reading/SKILL.md",
     "src/platforms/browser/prompts/search.md",
     "src/renderer/App.tsx",
+    "assets/film/postrove.mp4",
+    "assets/film/captions-zh-CN.vtt",
+    "assets/folio.webp",
     "assets/postrove-icon.svg",
     "assets/postrove-mark.svg",
     "assets/new.png",
