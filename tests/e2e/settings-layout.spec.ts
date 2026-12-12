@@ -14,6 +14,16 @@ test("settings and nested forms retain the approved layout through real controls
   const capture = async (name: string) => {
     const dialog = page.getByRole("dialog").last();
     if (await dialog.count()) await expect(dialog).toHaveCSS("opacity", "1");
+    const gaps = await dialog
+      .locator(".config-field + .full-width")
+      .evaluateAll((buttons) =>
+        buttons.map(
+          (el) =>
+            el.getBoundingClientRect().top -
+            el.previousElementSibling!.getBoundingClientRect().bottom,
+        ),
+      );
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(12);
     return screenshot(page, name + ".png");
   };
   await page.setViewportSize({ width: 1280, height: 900 });

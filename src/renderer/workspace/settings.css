@@ -756,7 +756,8 @@
 .model-connection-mode + .config-field {
   margin-top: 0;
 }
-:is(.compact-body, .setup-form) > .full-width {
+:is(.compact-body, .model-workspace, .setup-stage) > .full-width,
+.config-field + .full-width {
   margin-top: 26px;
 }
 .secret-input {
