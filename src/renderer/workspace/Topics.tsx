@@ -2,7 +2,7 @@ import { useSnapshot } from "../use-snapshot";
 import { useSearchJump, type SearchTarget } from "./Find";
 import { sourceProfiles } from "../../shared/source-profiles";
 import { forwardingInputSchema } from "../../shared/source-contracts";
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowClockwise,
@@ -39,7 +39,7 @@ import {
 } from "../../shared/advisor-contracts";
 import { bridge } from "../bridge";
 import { Markdown } from "../components/Primitives";
-import { t, tf } from "../i18n";
+import { t, tf, useLanguage } from "../i18n";
 import {
   Avatar,
   IconButton,
@@ -426,106 +426,121 @@ export function Composer({
     </section>
   );
 }
-export function TopicCard({
-  report,
-  unread,
-  onOpen,
-}: {
-  report: FocusSearchReport;
-  unread: boolean;
-  onOpen(receipts?: boolean): void;
-}) {
-  const modelAuthorization = sharedModelAuthorization(report);
-  const answered = report.sections.filter(
-    (section) => !!section.rawReply,
-  ).length;
-  const issues = report.sections.some(
-    (section) =>
-      section.state === "failed" ||
-      section.processingIssue ||
-      ["failed", "empty"].includes(section.citationExtraction?.state ?? ""),
-  );
-  return (
-    <article className="topic-card" data-topic={report.reportId}>
-      <div className="topic-meta">
-        <Avatar small />
-        <strong>{t("我")}</strong>
-        <Time value={report.createdAt} />
-        {report.origin === "follow" && (
-          <span className="origin-label">
-            <Clock />
-            {report.followName || t("定时发送")}
-          </span>
-        )}
-        {unread && <span className="unread-dot" aria-label={t("未读")} />}
-      </div>
-      <button className="topic-content" onClick={() => onOpen()}>
-        <h2>{report.question}</h2>
-        {modelAuthorization && (
-          <p className="inline-error">
-            {modelAuthorizationMessage(modelAuthorization)}
-          </p>
-        )}
-        {!modelAuthorization && (
-          <div className="reply-peeks">
-            {report.sections.slice(0, 2).map((section) => (
-              <div className="reply-peek" key={section.sectionId}>
-                <Avatar
-                  id={sectionAdvisor(section)}
-                  small
-                  languageBadge={false}
-                />
-                <span>
-                  <b>{advisorName(sectionAdvisor(section))}</b>
-                  <span>
-                    {excerpt(section.readingReply || section.rawReply) ||
-                      (section.platformAccountAction
-                        ? platformRecoveryCopy(
-                            advisorById(sectionAdvisor(section)).connectionId,
-                            section.platformAccountAction,
-                          )[0]
-                        : section.error) ||
-                      stateLabel(section.state)}
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </button>
-      <div className="topic-footer">
-        <button
-          className={`receipt-link ${issues ? "attention" : ""}`}
-          aria-label={tf("查看回执：{0}", report.question)}
-          onClick={() => onOpen(true)}
-        >
-          <span className="avatar-stack">
-            {report.sections.map((section) => (
-              <Avatar
-                key={section.sectionId}
-                id={sectionAdvisor(section)}
-                small
-              />
-            ))}
-          </span>
-          <span>{tf("{0}/{1} 已回复", answered, report.sections.length)}</span>
-          {issues && <WarningCircle />}
-          {isRunning(report.status) && <span className="running-dot" />}
-        </button>
-        <button className="open-topic" onClick={() => onOpen()}>
-          {sourceCount(report) > 0 && (
-            <span>
-              <LinkSimple />
-              {sourceCount(report)}
+export const TopicCard = memo(
+  function TopicCard({
+    report,
+    unread,
+    onOpen,
+  }: {
+    report: FocusSearchReport;
+    unread: boolean;
+    onOpen(id: string, receipts?: boolean): void;
+  }) {
+    useLanguage();
+    const modelAuthorization = sharedModelAuthorization(report);
+    const answered = report.sections.filter(
+      (section) => !!section.rawReply,
+    ).length;
+    const issues = report.sections.some(
+      (section) =>
+        section.state === "failed" ||
+        section.processingIssue ||
+        ["failed", "empty"].includes(section.citationExtraction?.state ?? ""),
+    );
+    return (
+      <article className="topic-card" data-topic={report.reportId}>
+        <div className="topic-meta">
+          <Avatar small />
+          <strong>{t("我")}</strong>
+          <Time value={report.createdAt} />
+          {report.origin === "follow" && (
+            <span className="origin-label">
+              <Clock />
+              {report.followName || t("定时发送")}
             </span>
           )}
-          {t("打开话题")}
-          <ArrowRight />
+          {unread && <span className="unread-dot" aria-label={t("未读")} />}
+        </div>
+        <button
+          className="topic-content"
+          onClick={() => onOpen(report.reportId)}
+        >
+          <h2>{report.question}</h2>
+          {modelAuthorization && (
+            <p className="inline-error">
+              {modelAuthorizationMessage(modelAuthorization)}
+            </p>
+          )}
+          {!modelAuthorization && (
+            <div className="reply-peeks">
+              {report.sections.slice(0, 2).map((section) => (
+                <div className="reply-peek" key={section.sectionId}>
+                  <Avatar
+                    id={sectionAdvisor(section)}
+                    small
+                    languageBadge={false}
+                  />
+                  <span>
+                    <b>{advisorName(sectionAdvisor(section))}</b>
+                    <span>
+                      {excerpt(section.readingReply || section.rawReply) ||
+                        (section.platformAccountAction
+                          ? platformRecoveryCopy(
+                              advisorById(sectionAdvisor(section)).connectionId,
+                              section.platformAccountAction,
+                            )[0]
+                          : section.error) ||
+                        stateLabel(section.state)}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </button>
-      </div>
-    </article>
-  );
-}
+        <div className="topic-footer">
+          <button
+            className={`receipt-link ${issues ? "attention" : ""}`}
+            aria-label={tf("查看回执：{0}", report.question)}
+            onClick={() => onOpen(report.reportId, true)}
+          >
+            <span className="avatar-stack">
+              {report.sections.map((section) => (
+                <Avatar
+                  key={section.sectionId}
+                  id={sectionAdvisor(section)}
+                  small
+                />
+              ))}
+            </span>
+            <span>
+              {tf("{0}/{1} 已回复", answered, report.sections.length)}
+            </span>
+            {issues && <WarningCircle />}
+            {isRunning(report.status) && <span className="running-dot" />}
+          </button>
+          <button
+            className="open-topic"
+            onClick={() => onOpen(report.reportId)}
+          >
+            {sourceCount(report) > 0 && (
+              <span>
+                <LinkSimple />
+                {sourceCount(report)}
+              </span>
+            )}
+            {t("打开话题")}
+            <ArrowRight />
+          </button>
+        </div>
+      </article>
+    );
+  },
+  (a, b) =>
+    a.unread === b.unread &&
+    a.report.sections === b.report.sections &&
+    a.onOpen === b.onOpen,
+);
 
 export function TopicThread({
   target,

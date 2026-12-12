@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import {
   ArrowRight,
   BookmarkSimple,
@@ -165,18 +165,36 @@ export function App() {
       })
       .catch(() => {});
   }, []);
-  const unread = (report: (typeof workspace.reports)[number]) =>
-    !!report.finishedAt && seen[report.reportId] !== report.finishedAt;
-  const reports = workspace.reports
-    .filter((report) =>
-      filter === "unread"
-        ? unread(report)
-        : filter === "scheduled"
-          ? report.origin === "follow"
-          : true,
-    )
-    .slice()
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const unread = useCallback(
+    (report: FocusSearchReport) =>
+      !!report.finishedAt && seen[report.reportId] !== report.finishedAt,
+    [seen],
+  );
+  const openTopic = useCallback((id: string, receipt = false) => {
+    setTopicId(id);
+    setReceipts(receipt);
+  }, []);
+  const cards = useMemo(
+    () =>
+      page !== "topics"
+        ? []
+        : workspace.reports
+            .filter((report) =>
+              filter === "unread"
+                ? unread(report)
+                : filter !== "scheduled" || report.origin === "follow",
+            )
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .map((report) => (
+              <TopicCard
+                key={report.reportId}
+                report={report}
+                unread={unread(report)}
+                onOpen={openTopic}
+              />
+            )),
+    [page, workspace.reports, unread, filter, openTopic],
+  );
   const openMembers = (connectionId?: string) => {
     setMemberConnection(connectionId);
     setMemberOpen(true);
@@ -186,10 +204,6 @@ export function App() {
     setModelRecovery(id);
     setSettingsSection("models");
     setPage("settings");
-  };
-  const openTopic = (id: string, receipt = false) => {
-    setTopicId(id);
-    setReceipts(receipt);
   };
   const populateQuestion = (report: FocusSearchReport) => {
     if (workspace.pending("composer")) return;
@@ -421,20 +435,13 @@ export function App() {
                 onSent={(id) => openTopic(id)}
               />
               <div className="topic-feed" aria-label={t("话题列表")}>
-                {reports.map((report) => (
-                  <TopicCard
-                    key={report.reportId}
-                    report={report}
-                    unread={unread(report)}
-                    onOpen={(receipts) => openTopic(report.reportId, receipts)}
-                  />
-                ))}
+                {cards}
                 {workspace.loading && (
                   <div className="loading-state" role="status">
                     {t("载入中…")}
                   </div>
                 )}
-                {!fresh && !workspace.loading && !reports.length && (
+                {!fresh && !workspace.loading && !cards.length && (
                   <div className="empty-state">
                     <ChatCircle />
                     <h2>

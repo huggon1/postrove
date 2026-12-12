@@ -205,6 +205,8 @@ kbd { margin-left: auto; font: 11px/1.5 var(--mono); color: var(--muted); white-
 
 /* Topic index */
 .topic-feed { margin-top: 20px }
+.topic-card, .reading-card, .finder [role="option"] { content-visibility: auto; contain-intrinsic-block-size: auto 185px }
+.finder [role="option"] { contain-intrinsic-block-size: auto 50px }
 .topic-card { position: relative; border-bottom: var(--hairline); padding: 20px 4px; transition: border-color .2s }
 .topic-card:hover { border-color: var(--focus-edge) }
 .topic-meta, .topic-footer, .receipt-link, .open-topic, .open-topic span, .avatar-stack, .origin-label {

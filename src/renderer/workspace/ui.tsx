@@ -168,6 +168,28 @@ export function ModalHeader({
     </header>
   );
 }
+// Share the locale formatters for list rows. Explicit schedule zones stay distinct.
+function timeFormats(language: string, timeZone?: string) {
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, { timeZone, ...options }).format;
+  return {
+    title: format({
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }),
+    date: format({ month: "short", day: "numeric" }),
+    clock: format({
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: timeZone ? "h23" : undefined,
+    }),
+  };
+}
+const formats = new Map<string, ReturnType<typeof timeFormats>>();
 export function Time({
   value,
   timeZone,
@@ -176,21 +198,13 @@ export function Time({
   timeZone?: string;
 }) {
   const language = useLanguage();
+  const key = language + ":" + (timeZone ?? "");
+  if (!formats.has(key)) formats.set(key, timeFormats(language, timeZone));
+  const fmt = formats.get(key)!;
   const date = new Date(value);
   return (
-    <time dateTime={value} title={date.toLocaleString(language, { timeZone })}>
-      {date.toLocaleDateString(language, {
-        month: "short",
-        day: "numeric",
-        timeZone,
-      })}{" "}
-      ·{" "}
-      {date.toLocaleTimeString(language, {
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone,
-        hourCycle: timeZone ? "h23" : undefined,
-      })}
+    <time dateTime={value} title={fmt.title(date)}>
+      {fmt.date(date)} · {fmt.clock(date)}
     </time>
   );
 }
