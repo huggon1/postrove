@@ -417,8 +417,8 @@
   height: 57px;
   width: 57px;
   border-radius: 12px;
-  background: var(--line);
-  color: var(--muted);
+  background: light-dark(#e9f5fc, #203645);
+  color: light-dark(#218ccd, #6dc6fa);
   margin-bottom: 27px;
 }
 .channel-symbol svg {
@@ -426,7 +426,7 @@
   height: 30px;
 }
 .channel-symbol.feishu {
-  background: var(--accent-light);
+  background: light-dark(#eff1ff, #292f46);
 }
 .inbox-card h3 {
   font-size: 23px;

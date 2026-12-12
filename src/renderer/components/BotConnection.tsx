@@ -22,7 +22,7 @@ const channels = {
   telegram: {
     name: "Telegram",
     title: "Telegram 接入",
-    icon: TelegramLogo,
+    icon: <TelegramLogo weight="fill" />,
     section: "telegram-settings",
     steps: ["连接 Bot"],
     replace: "更换 Token",
@@ -32,7 +32,16 @@ const channels = {
   feishu: {
     name: "飞书",
     title: "飞书接入",
-    icon: PaperPlaneTilt,
+    icon: (
+      <svg viewBox="0 0 32 32" fill="none">
+        <path fill="#36bda6" d="M4 4a23 23 0 0 0 16 9l-4 6C8 17 4 11 4 4Z" />
+        <path fill="#367bf1" d="M1 11c7 6 16 7 25 3C20 27 9 26 1 11Z" />
+        <path
+          fill="#6965ed"
+          d="M5 25c8-1 12-4 16-12 2-4 5-5 8-3l2 2-3 1C24 26 16 30 5 25Z"
+        />
+      </svg>
+    ),
     section: "bot-settings",
     steps: ["连接机器人", "应用权限"],
     replace: "更换应用",
@@ -315,10 +324,9 @@ export function BotConnection({
 }) {
   const { channel, open, step, setStep, busy, action, error } = flow;
   const config = channels[channel];
-  const Icon = config.icon;
   const symbol = (
     <span className={`channel-symbol ${channel}`} aria-hidden="true">
-      <Icon weight="fill" />
+      {config.icon}
     </span>
   );
   const name = t(config.name);
