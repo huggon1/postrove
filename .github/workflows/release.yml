@@ -180,11 +180,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/dependencies
       - run: npm run prepare:runtime
       - run: npm run package:windows
       - run: npm run test:package
@@ -219,11 +215,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/dependencies
       - uses: actions/download-artifact@v8
         with:
           name: signed-upgrade-packages
@@ -249,11 +241,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/dependencies
       - name: Select the published baseline
         id: baseline
         shell: bash
