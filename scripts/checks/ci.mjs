@@ -47,11 +47,14 @@ export function checkTier({
   return changedFiles?.every(isDocumentationOrHomepage) ? "static" : tier;
 }
 
+const isCommit = (value) =>
+  typeof value === "string" &&
+  /^[a-f\d]{40}$/i.test(value) &&
+  !/^0+$/.test(value);
+
 // Read the whole Git diff, including both sides of a rename. Missing history
 // makes scope selection fall back to application checks in the CLI below.
 export function readChangedFiles({ eventName, event, sha, ref }, cwd) {
-  const isCommit = (value) =>
-    /^[a-f\d]{40}$/i.test(value ?? "") && !/^0+$/.test(value);
   if (!isCommit(sha)) throw new Error("Missing checkout revision");
   let from;
   if (eventName === "pull_request") {
@@ -96,6 +99,72 @@ export function verifyResults(tier, jobs) {
   if (failures.length) throw new Error(failures.join("\n"));
 }
 
+// A verifier can be retried without signing again. Check the package job
+// itself so an unrelated Windows or upgrade failure does not invalidate it.
+function verifyUpgradeSource(run, jobs) {
+  const { GITHUB_REPOSITORY, PACKAGE_RUN_ID, GITHUB_SHA } = process.env;
+  const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+  const release = ".github/workflows/release.yml";
+  const source = run.head_sha;
+  if (
+    !isCommit(source) ||
+    !isCommit(GITHUB_SHA) ||
+    !GITHUB_REPOSITORY ||
+    run.head_repository?.full_name !== GITHUB_REPOSITORY ||
+    String(run.id) !== PACKAGE_RUN_ID ||
+    run.path !== release ||
+    run.status !== "completed" ||
+    !(
+      (run.event === "push" && run.head_branch === `v${version}`) ||
+      (run.event === "workflow_dispatch" && run.head_branch === "main")
+    )
+  )
+    throw new Error("Expected a completed Release run from this repository");
+  if (
+    !jobs.some(
+      (job) =>
+        job.run_id === run.id &&
+        job.head_sha === source &&
+        job.name === "macOS arm64 package" &&
+        job.conclusion === "success",
+    )
+  )
+    throw new Error("A successful signed package job is required");
+
+  const git = (...args) => execFileSync("git", args, { stdio: "pipe" });
+  // The release checkout already contains all of main. Never fetch an
+  // arbitrary off-branch commit supplied by a previous workflow.
+  try {
+    git("merge-base", "--is-ancestor", source, "refs/remotes/origin/main");
+  } catch {
+    throw new Error("The package revision must be in main history");
+  }
+  if (
+    git(
+      "diff",
+      "--name-only",
+      source,
+      GITHUB_SHA,
+      "--",
+      "src",
+      "assets",
+      "packaging",
+      "electron-builder.yml",
+      "scripts/app-build",
+      "package.json",
+      "package-lock.json",
+      "tsconfig.json",
+      ".npmrc",
+      ".gitattributes",
+      "scripts/development/verify-upgrade.mjs",
+      release,
+    ).length
+  )
+    throw new Error(
+      "Production inputs changed. Prepare fresh signed packages.",
+    );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === "scope") {
     const event = JSON.parse(
@@ -130,7 +199,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (process.argv[2] === "gate") {
     verifyResults(process.env.CI_TIER, JSON.parse(process.env.CI_RESULTS));
     console.log(`CI gate passed: ${process.env.CI_TIER}`);
+  } else if (process.argv[2] === "verify-upgrade-source") {
+    verifyUpgradeSource(
+      JSON.parse(readFileSync(process.argv[3], "utf8")),
+      JSON.parse(readFileSync(0, "utf8")).jobs,
+    );
   } else {
-    throw new Error("Choose scope or gate");
+    throw new Error("Choose scope, gate or verify-upgrade-source");
   }
 }
