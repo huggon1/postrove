@@ -144,11 +144,13 @@ export class TaskService {
   }
 
   async recover(): Promise<void> {
+    const interrupted = (task: TaskSnapshot) =>
+      task.state === "running" || (task.state === "queued" && task.kind !== "focus_search");
+    if (this.store.snapshot(({ tasks }) => tasks.length && !tasks.some(interrupted))) return;
     let recovered = false;
     await this.store.update((state) => {
       for (const task of state.tasks) {
-        if (task.state !== "queued" && task.state !== "running") continue;
-        if (task.kind === "focus_search" && task.state === "queued") continue;
+        if (!interrupted(task)) continue;
         const timestamp = now();
         task.state = "failed";
         task.phase = "interrupted";

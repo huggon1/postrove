@@ -417,6 +417,12 @@ test("result packages remain immutable and latest follows admission order across
       question: "Changed",
     });
     assert.equal(await readFile(path!, "utf8"), original);
+    // A warm launch must reuse the published package without traversing its body.
+    await publisher.publishSearch({...newer, get sections():SearchSection[] {throw new Error("unexpected render");}});
+    await rm(path!);
+    assert.equal(await publisher.publishSearch({...newer, question:"Changed"}),undefined);
+    await publisher.publishSearch(newer);
+    assert.equal(await readFile(path!,"utf8"),original);
     await publisher.publishSearch(older);
     assert.match(
       await readFile(join(root, "search/latest.md"), "utf8"),
