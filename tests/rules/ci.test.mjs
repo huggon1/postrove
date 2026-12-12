@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { load } from "js-yaml";
 import { execFileSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -82,7 +83,6 @@ test("runtime Markdown, shared artwork, tooling, tests and unknown paths keep ap
     "assets/postrove-icon.svg",
     "assets/postrove-mark.svg",
     "assets/new.png",
-    "assets/folio.webp",
     ".github/actions/dependencies/action.yml",
     "package.json",
     "package-lock.json",
@@ -369,4 +369,26 @@ test("CI gate rejects failed, cancelled, missing and unexpectedly skipped requir
   }
   assert.throws(() => verifyResults("", {}));
   assert.throws(() => verifyResults("full", null));
+});
+
+test("CI rejects focused desktop tests in smoke, sharded macOS and Windows runs", () => {
+  const { jobs } = load(
+    readFileSync(
+      new URL("../../.github/workflows/checks.yml", import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const [job, expected] of [
+    [jobs.application, ["test:smoke", "test:e2e"]],
+    [jobs.windows, ["test:e2e"]],
+  ]) {
+    const runs = job.steps
+      .map(({ run }) => run)
+      .filter((run) => /^npm run test:(smoke|e2e)\b/.test(run));
+    assert.deepEqual(
+      runs.map((command) => command.split(" ")[2]),
+      expected,
+    );
+    for (const command of runs) assert.match(command, / -- .*--forbid-only\b/);
+  }
 });

@@ -54,10 +54,10 @@ jobs:
       - uses: ./.github/actions/dependencies
       - name: Application smoke tests
         if: needs.static.outputs.tier == 'quick'
-        run: npm run test:smoke
+        run: npm run test:smoke -- --forbid-only
       - name: Full application tests
         if: needs.static.outputs.tier == 'full'
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}
+        run: npm run test:e2e -- --forbid-only --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/dependencies
       - run: npm run check
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --forbid-only
       - uses: actions/upload-artifact@v7
         if: always()
         with:
