@@ -3,7 +3,10 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { loopbackPort } from "./loopback-port";
-import { nativeChromeAllowed } from "../runtime/platform-profile";
+import {
+  nativeChromeAllowed,
+  nativeChromeProfile,
+} from "../runtime/platform-profile";
 import { writePrivateJson } from "../storage/json-store";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -188,7 +191,8 @@ export class ChromeProfiles {
     // Keep the storage backend of existing native profiles. Fresh macOS profiles
     // and the old Playwright launcher share Chrome's local credential backend.
     const native = join(directory, "native-chrome-profile.json");
-    const local = process.platform === "darwin" && !existsSync(native);
+    const local =
+      process.platform === "darwin" && !nativeChromeProfile(directory);
     if (process.platform === "darwin" && !local && !nativeChromeAllowed())
       throw new Error("Native browser session was not selected");
     const marker = local
@@ -208,6 +212,9 @@ export class ChromeProfiles {
     const backup = join(directory, "previous-browser-session.json");
     if (!cookies && !existsSync(marker) && existsSync(backup))
       cookies = JSON.parse(await readFile(backup, "utf8"));
+    // A crash between recording the endpoint and attaching must retain local mode.
+    if (local && !existsSync(marker))
+      await writePrivateJson(marker, { version: 1 });
     const port = await loopbackPort();
     const child = spawn(
       executable,
