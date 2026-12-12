@@ -54,12 +54,11 @@ export const botReceiptSchema = z
         ? !!receipt.acknowledgement && !receipt.taskId
         : !receipt.acknowledgement && !receipt.taskId,
   );
-export const botSubmissionSchema = z
+export const submissionSchema = z
   .object({
     taskId: z.string().uuid(),
     resultId: z.string().uuid(),
     sourceUrl: z.string().url().max(2048),
-    messageKey: z.string().min(1).max(400),
     xhsAccessTokenCiphertext: z.string().max(4096).optional(),
     state: z.enum(["queued", "submitted"]),
     queuedAt: z.string().datetime(),
@@ -67,6 +66,9 @@ export const botSubmissionSchema = z
   })
   .strict()
   .refine((task) => task.state === "queued" || !!task.submittedAt);
+export const botSubmissionSchema = submissionSchema.safeExtend({
+  messageKey: z.string().min(1).max(400),
+});
 export const botInboxSchema = z
   .object({
     authorizedChatIds: z.array(z.string().min(1).max(220)).max(100),
@@ -85,8 +87,14 @@ export const emptyBotInbox = (): BotInboxState => ({
   queuedForwarding: [],
 });
 export interface InboxRepository {
-  snapshot(): BotInboxState;
-  update(change: (state: BotInboxState) => void): Promise<void>;
+  deliveries(): {
+    queued: BotInboxState["queuedForwarding"];
+    ready: BotInboxState["inbound"];
+  };
+  update(
+    change: (state: BotInboxState) => void,
+    updateId?: number,
+  ): Promise<void>;
 }
 export interface BotMessage {
   key: string;

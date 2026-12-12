@@ -1,41 +1,26 @@
 import { z } from "zod";
-import { botGrantSchema } from "../bots/contracts";
+import {
+  botGrantSchema,
+  botReceiptSchema,
+  pendingChatSchema,
+  submissionSchema,
+} from "../bots/contracts";
 
 export const telegramChatIdSchema = z.string().regex(/^-?\d{1,20}$/);
 
-export const telegramPendingChatSchema = z
-  .object({
-    chatId: telegramChatIdSchema,
-    title: z.string().max(300),
-    username: z.string().max(100).optional(),
-    lastSeenAt: z.string().datetime(),
-  })
-  .strict();
+export const telegramPendingChatSchema = pendingChatSchema
+  .omit({ senderId: true })
+  .extend({ chatId: telegramChatIdSchema });
 
+// Telegram has a numeric update cursor and accepts older nonqueued task references.
 export const telegramInboundSchema = z
-  .object({
+  .strictObject({
+    ...botReceiptSchema.shape,
     inboundKey: z.string().min(1).max(100),
     updateId: z.number().int().nonnegative(),
     chatId: telegramChatIdSchema,
     messageId: z.number().int().positive(),
-    outcome: z.enum([
-      "queued",
-      "unsupported",
-      "unauthorized",
-      "ignored",
-      "retired_by_reset",
-    ]),
-    taskId: z.string().uuid().optional(),
-    acknowledgement: z
-      .object({
-        text: z.string().min(1).max(500),
-        state: z.enum(["pending", "sent"]),
-      })
-      .strict()
-      .optional(),
-    receivedAt: z.string().datetime(),
   })
-  .strict()
   .refine((inbound) =>
     inbound.outcome === "queued"
       ? !!inbound.taskId && !!inbound.acknowledgement
@@ -45,19 +30,9 @@ export const telegramInboundSchema = z
           (inbound.outcome !== "retired_by_reset" || !inbound.taskId),
   );
 
-export const telegramQueuedForwardingSchema = z
-  .object({
-    taskId: z.string().uuid(),
-    resultId: z.string().uuid(),
-    sourceUrl: z.string().url().max(2048),
-    telegramMessageKey: z.string().min(1).max(100),
-    xhsAccessTokenCiphertext: z.string().max(4096).optional(),
-    state: z.enum(["queued", "submitted"]),
-    queuedAt: z.string().datetime(),
-    submittedAt: z.string().datetime().optional(),
-  })
-  .strict()
-  .refine((task) => task.state === "queued" || !!task.submittedAt);
+export const telegramQueuedForwardingSchema = submissionSchema.safeExtend({
+  telegramMessageKey: z.string().min(1).max(100),
+});
 
 export const telegramStateSchema = z
   .object({

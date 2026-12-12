@@ -1,14 +1,18 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { BotInbox } from "../bots/inbox";
-import { telegramInboxRepository } from "./inbox-repository";
+import { telegramInboxRepository, telegramView } from "./inbox-repository";
 import { TelegramBotClient } from "./bot-client";
 import {
   telegramChatIdSchema,
-  telegramMessageSchema,
+  type TelegramMessage,
   type TelegramUpdate,
 } from "./contracts";
 import { parseSingleTelegramLink } from "./link-parser";
 import { TelegramStore } from "./store";
-import type { TelegramStatus } from "../../../shared/telegram-contracts";
+import type {
+  TelegramStatus,
+  TelegramForwardingSubmission,
+} from "../../../shared/telegram-contracts";
 export type { TelegramStatus } from "../../../shared/telegram-contracts";
 
 export interface TelegramSecretCipher {
@@ -16,20 +20,13 @@ export interface TelegramSecretCipher {
   decrypt(cipherText: string): Promise<string>;
 }
 
-export interface TelegramQueuedRequest {
-  taskId: string;
-  resultId: string;
-  sourceUrl: string;
-  entry: "telegram";
-  telegramMessageKey: string;
-  xhsAccessToken?: string;
-}
+export type TelegramQueuedRequest = TelegramForwardingSubmission;
 
 export interface TelegramQueueSink {
   submit(request: TelegramQueuedRequest): Promise<void>;
 }
 
-function chatTitle(message: ReturnType<typeof telegramMessageSchema.parse>) {
+function chatTitle(message: TelegramMessage) {
   return (
     message.chat.title ||
     [message.chat.first_name, message.chat.last_name]
@@ -38,10 +35,6 @@ function chatTitle(message: ReturnType<typeof telegramMessageSchema.parse>) {
     message.chat.username ||
     message.chat.id.toString()
   );
-}
-
-function inboundKey(chatId: string, messageId: number) {
-  return `${chatId}:${messageId}`;
 }
 
 export class TelegramService {
@@ -54,8 +47,8 @@ export class TelegramService {
   constructor(
     private readonly store: TelegramStore,
     private readonly getBotToken: () => Promise<string | undefined>,
-    private readonly cipher: TelegramSecretCipher,
-    private readonly sink: TelegramQueueSink,
+    cipher: TelegramSecretCipher,
+    sink: TelegramQueueSink,
     private readonly request: typeof fetch = fetch,
     private readonly changed: () => void = () => {},
   ) {
@@ -87,31 +80,21 @@ export class TelegramService {
   }
 
   async status(): Promise<TelegramStatus> {
-    const [token, snapshot] = await Promise.all([
-      this.getBotToken(),
-      Promise.resolve(this.store.snapshot()),
-    ]);
-    return {
-      botUsername: token ? snapshot.botUsername : undefined,
-      configured: !!token,
-      status: token
-        ? snapshot.connection.status === "polling" && !this.running
-          ? "disconnected"
-          : snapshot.connection.status
-        : "disconnected",
-      authorizedChatIds: snapshot.authorizedChatIds,
-      pendingChats: snapshot.pendingChats,
-      queued: snapshot.queuedForwarding.filter(
-        (item) => item.state === "queued",
-      ).length,
-      pendingAcknowledgements: snapshot.inbound.filter(
-        (item) => item.acknowledgement?.state === "pending",
-      ).length,
-      lastPollAt: snapshot.connection.lastPollAt,
-      ...(token && snapshot.connection.lastError
-        ? { lastError: snapshot.connection.lastError }
-        : {}),
-    };
+    const token = await this.getBotToken();
+    return this.store.snapshot((state) => {
+      const { status, lastPollAt, lastError } = state.connection;
+      return {
+        ...telegramView(state).status,
+        botUsername: token ? state.botUsername : undefined,
+        configured: !!token,
+        status:
+          !token || (status === "polling" && !this.running)
+            ? "disconnected"
+            : status,
+        lastPollAt,
+        ...(token && lastError ? { lastError } : {}),
+      };
+    });
   }
 
   async verifyBot() {
@@ -151,36 +134,21 @@ export class TelegramService {
     await this.inbox.revoke(telegramChatIdSchema.parse(rawChatId));
     this.changed();
   }
-  private async persistUpdate(update: TelegramUpdate) {
-    const advance = () =>
-      this.store.update((state) => {
-        state.updateOffset = Math.max(state.updateOffset, update.update_id + 1);
+  private persistUpdate({ message, update_id }: TelegramUpdate) {
+    if (!message)
+      return this.store.update((s) => {
+        s.updateOffset = Math.max(s.updateOffset, update_id + 1);
       });
-    const parsed = update.message
-      ? telegramMessageSchema.safeParse(update.message)
-      : undefined;
-    if (!parsed?.success) {
-      await advance();
-      return;
-    }
-    const msg = parsed.data;
-    await this.inbox.receive(
-      {
-        key: inboundKey(String(msg.chat.id), msg.message_id),
-        chatId: String(msg.chat.id),
-        messageId: msg.message_id,
-        updateId: update.update_id,
-        title: chatTitle(msg),
-        username: msg.chat.username,
-        link: parseSingleTelegramLink({
-          text: msg.text,
-          caption: msg.caption,
-          entities: msg.entities,
-          caption_entities: msg.caption_entities,
-        }),
-      },
-      advance,
-    );
+    const chatId = String(message.chat.id);
+    return this.inbox.receive({
+      key: `${chatId}:${message.message_id}`,
+      chatId,
+      messageId: message.message_id,
+      updateId: update_id,
+      title: chatTitle(message),
+      username: message.chat.username,
+      link: parseSingleTelegramLink(message),
+    });
   }
   async drainQueuedForwarding() {
     await this.inbox.drain();
@@ -191,18 +159,21 @@ export class TelegramService {
     this.deliverySignal = signal;
     const client = await this.client();
     if (!client) {
+      this.running = false;
       await this.store.update((state) => {
         state.connection = { status: "disconnected" };
       });
       this.changed();
       return;
     }
-    await this.store.update((state) => {
-      state.connection = { ...state.connection, status: "polling" };
-    });
-    this.changed();
+    if (this.store.snapshot((s) => s.connection.status) !== "polling") {
+      await this.store.update((state) => {
+        state.connection.status = "polling";
+      });
+      this.changed();
+    }
     try {
-      const offset = this.store.snapshot().updateOffset;
+      const offset = this.store.snapshot((s) => s.updateOffset);
       const updates = await client.getUpdates(offset, timeoutSeconds, signal);
       for (const update of updates) await this.persistUpdate(update);
       await this.drainQueuedForwarding();
@@ -241,17 +212,7 @@ export class TelegramService {
         await this.pollOnce(20, signal);
       } catch {
         if (signal.aborted) break;
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 5000);
-          signal.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(timer);
-              resolve();
-            },
-            { once: true },
-          );
-        });
+        await delay(5000, undefined, { signal }).catch(() => {});
       }
     }
   }
@@ -263,7 +224,7 @@ export class TelegramService {
     await this.inbox.drain();
     this.loop = undefined;
     this.controller = undefined;
-    if (this.store.snapshot().connection.status === "polling")
+    if (this.store.snapshot((s) => s.connection.status) === "polling")
       await this.store.update((state) => {
         state.connection = { status: "disconnected" };
       });
