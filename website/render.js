@@ -1,6 +1,7 @@
 import { copy, repo, escapeHTML as e } from "./content.js";
 import { brand, icon, folio, topic, reading, manuscript } from "./art.js";
 import { renderDetails } from "./details.js";
+import { editionPath } from "./routes.js";
 
 function feature(c, id, primary = false) {
   const s = c.scenes.find((scene) => scene.id === id);
@@ -89,7 +90,7 @@ export function renderHomepage(language, { assetPrefix = "./" } = {}) {
       ${tour(c, language)}
       <section class="section-width chapter split">
         <div>${feature(c,"local",true)}${feature(c,"architecture")}
-          ${external("/blob/main/docs/architecture-overview.md",c.architectureLink)}
+          <a class="out" href="./${editionPath(language, "architecture/")}">${e(c.architectureLink)}${icon("arrow")}</a>
         </div>
         ${manuscript(c)}
       </section>

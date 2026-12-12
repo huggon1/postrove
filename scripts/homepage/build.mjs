@@ -11,7 +11,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildPressKit } from "./press-kit.mjs";
 import { renderHomepage } from "../../website/render.js";
+import { repo } from "../../website/content.js";
+import { editionPath } from "../../website/routes.js";
 import {
+  pageLinks,
   renderHead,
   renderSitemap,
   languages,
@@ -29,6 +32,33 @@ const files = [
     ]),
   ].map((name) => [`assets/${name}`, `assets/${name}`]),
 ];
+
+// Use the checked-in exports. Pages can build without the desktop toolchain.
+async function includeArchitecture(output, language) {
+  const section = "architecture/";
+  const edition = editionPath(language, section);
+  const source = path.join(repositoryRoot, "docs", edition);
+  const target = path.join(output, edition);
+  const en = language === "en";
+  const root = en ? "../../" : "../../../";
+  const github = `${repo}/blob/main/`;
+  const home = editionPath(language, en ? "../" : "../../");
+  const icon = await readFile(path.join(repositoryRoot, "assets/postrove-icon.svg"), "base64");
+  const page = (await readFile(path.join(source, "index.html"), "utf8"))
+    .replace('href="data:,"', `href="data:image/svg+xml;base64,${icon}"`)
+    .replace("</head>", pageLinks(language, section) + "\n</head>")
+    .replace(`href="${root}${en ? "README.md" : "README.zh-CN.md"}">`,
+      `href="${home}" aria-label="${en ? "Postrove home" : "返回 Postrove 官网"}"><span aria-hidden="true">←</span>`)
+    .replace(en ? 'href="zh-CN/index.html"' : 'href="../index.html"', en ? 'href="zh-CN/"' : 'href="../"')
+    .replaceAll(`href="${root}docs/`, `href="${github}docs/`)
+    .replace(`"root":"${root}"`, `"root":"${github}"`);
+  if (!page.includes(`"root":"${github}"`) || page.includes(`href="${root}`))
+    throw new Error(`Unresolved repository links in ${edition}index.html`);
+  await mkdir(target, { recursive: true });
+  await writeFile(path.join(target, "index.html"), page);
+  for (const name of ["overview.svg", "overview.mmd"])
+    await copyFile(path.join(source, name), path.join(target, name));
+}
 
 export async function buildHomepage({
   outputDirectory = path.join(repositoryRoot, "dist/homepage"),
@@ -63,8 +93,8 @@ export async function buildHomepage({
   for (const language of languages) {
     await buildPressKit(outputDirectory, language);
     const assetPrefix = language === "en" ? "./" : "../";
-    const directory =
-      language === "en" ? outputDirectory : path.join(outputDirectory, "zh-CN");
+    const directory = path.join(outputDirectory, editionPath(language));
+    await includeArchitecture(outputDirectory, language);
     await mkdir(directory, { recursive: true });
     const replacements = {
       language,

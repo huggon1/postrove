@@ -1,13 +1,20 @@
 import { copy, repo } from "./content.js";
+import { editionPath } from "./routes.js";
 
 export const siteUrl = "https://huggon1.github.io/postrove/";
 export const languages = ["en", "zh-CN"];
 
-export function pageUrl(language) {
-  if (!languages.includes(language)) {
-    throw new Error(`Unsupported homepage language: ${language}`);
-  }
-  return language === "en" ? siteUrl : `${siteUrl}zh-CN/`;
+export function pageUrl(language, section) {
+  return siteUrl + editionPath(language, section);
+}
+
+export function pageLinks(language, section) {
+  return [
+    `<link rel="canonical" href="${pageUrl(language, section)}">`,
+    ...languages.map((lang) =>
+      `<link rel="alternate" hreflang="${lang}" href="${pageUrl(lang, section)}">`),
+    `<link rel="alternate" hreflang="x-default" href="${pageUrl("en", section)}">`,
+  ].join("\n    ");
 }
 
 function escapeAttribute(value) {
@@ -50,12 +57,7 @@ export function renderHead(language) {
   return [
     `<title>${escapeAttribute(c.title)}</title>`,
     `<meta name="description" content="${escapeAttribute(c.description)}">`,
-    `<link rel="canonical" href="${url}">`,
-    ...languages.map(
-      (alternate) =>
-        `<link rel="alternate" hreflang="${alternate}" href="${pageUrl(alternate)}">`,
-    ),
-    `<link rel="alternate" hreflang="x-default" href="${siteUrl}">`,
+    pageLinks(language),
     `<meta property="og:title" content="${escapeAttribute(c.title)}">`,
     `<meta property="og:description" content="${escapeAttribute(c.intro)}">`,
     '<meta property="og:type" content="website">',
@@ -74,7 +76,8 @@ export function renderHead(language) {
 export function renderSitemap() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${languages.map((language) => `  <url><loc>${pageUrl(language)}</loc></url>`).join("\n")}
+${["", "architecture/"].flatMap((section) => languages.map((language) =>
+    `  <url><loc>${pageUrl(language, section)}</loc></url>`)).join("\n")}
 </urlset>
 `;
 }
