@@ -180,13 +180,14 @@ export class PlatformAccess {
         summary: "",
         state: "pending",
       };
-      const captures = (item.sourceCaptureIds ?? [])
-        .map((id: string) => result.captureData.get(id))
+      const ids: string[] = item.sourceCaptureIds ?? [];
+      const captures = ids
+        .map((id) => result.captureData.get(id))
         .filter(
-          (capture: BrowserCapture | undefined) =>
-            capture &&
+          (capture): capture is BrowserCapture =>
+            !!capture &&
             (samePage(capture.pageUrl, finalUrl) ||
-              (capture.evidence &&
+              (!!capture.evidence &&
                 "video" in capture.evidence &&
                 videoMatchesUrl(capture.evidence.video, finalUrl))),
         );
@@ -201,16 +202,14 @@ export class PlatformAccess {
             : "来源正文尚未获取；可打开原链接或重试";
       } else {
         const markdown = captures
-          .map((capture: any) => capture.markdown)
+          .map((capture) => capture.markdown)
           .join("\n\n");
         const images = [
           ...new Map<string, { url: string; alt: string }>(
             captures
-              .flatMap((c: any) => c.images)
-              .filter(
-                (image: any) => imageUrlSchema.safeParse(image.url).success,
-              )
-              .map((image: any) => [image.url, image] as const),
+              .flatMap((c) => c.images)
+              .filter((image) => imageUrlSchema.safeParse(image.url).success)
+              .map((image) => [image.url, image] as const),
           ).values(),
         ].slice(0, 100);
         const storedImages = [];
@@ -244,10 +243,12 @@ export class PlatformAccess {
           resolvedVideo?.platform === "bilibili" &&
           bilibiliShortUrlSchema.safeParse(sourceUrl).success;
         const savedVideo =
-          submittedVideo ?? (xhsSource || bilibiliShare ? resolvedVideo : undefined);
+          submittedVideo ??
+          (xhsSource || bilibiliShare ? resolvedVideo : undefined);
         const readerCoverage = captures.find(
-          (capture: BrowserCapture) => capture.readerCoverage,
+          (c) => c.readerCoverage,
         )?.readerCoverage;
+        const evidence = captures.find((c) => c.evidence)?.evidence;
         material.source = sourceSchema.parse({
           sourceUrl,
           ...(bilibiliShare || (xhsSource && !submittedVideo)
@@ -266,8 +267,9 @@ export class PlatformAccess {
           ),
           ...(savedVideo &&
           (resolvedVideo?.platform === "bilibili" ||
-            captures.some((capture: BrowserCapture) =>
-              capture.evidence && "video" in capture.evidence,
+            captures.some(
+              (capture: BrowserCapture) =>
+                capture.evidence && "video" in capture.evidence,
             ))
             ? {
                 sourceKey: savedVideo.sourceKey,
@@ -296,14 +298,7 @@ export class PlatformAccess {
             (["complete", "partial", "unknown"].includes(item.completeness)
               ? item.completeness
               : "unknown"),
-          ...(captures.find((capture: BrowserCapture) => capture.evidence)
-            ?.evidence
-            ? {
-                evidence: captures.find(
-                  (capture: BrowserCapture) => capture.evidence,
-                )!.evidence,
-              }
-            : {}),
+          ...(evidence ? { evidence } : {}),
           completenessNote: String(
             readerCoverage?.note ??
               item.completenessNote ??
@@ -391,200 +386,156 @@ export class PlatformAccess {
       !result.captures.includes(result.output.rawReply)
     )
       throw new Error("Reply did not match captured source");
+    const { platform } = section;
+    const { output, sourceOpened, sourceFailures, readableSources } = result;
+    const xhs = platform === "xiaohongshu";
+    const capture = (id: string) =>
+      result.sourceCaptures.has(id) ? result.captureData.get(id) : undefined;
+    const sources = [...result.sourceCaptures].map(capture).filter((s) => !!s);
+    type Link = BrowserCapture["links"][number];
+    type Post = NonNullable<ReturnType<typeof canonicalPost>>;
+    type Address = { url: string; source?: BrowserCapture; link?: Link };
+    const addresses = new Map<string, Address>();
+    const openedCards = new Map<string, BrowserCapture>();
+    const failures = new Map<string, string>();
+    const postAt = (url: string) => canonicalPost(platform, url);
+
+    // A card opened from the sources panel takes precedence over a card link.
+    // A verified, readable note is the only fallback for a bare inline URL.
+    if (xhs) {
+      const card = (source: BrowserCapture, url: string, link?: Link) => {
+        const post = postAt(url);
+        if (!post || addresses.has(post.key) || sourceFailures.has(url)) return;
+        if (new URL(url).searchParams.get("xsec_token"))
+          addresses.set(post.key, { url, source, link });
+      };
+      for (const [url, ids] of sourceOpened) {
+        const source = [...ids]
+          .map(capture)
+          .find((s) => s?.sourceKind === "source_panel");
+        if (!source) continue;
+        openedCards.set(url, source);
+        card(source, url);
+      }
+      for (const source of sources)
+        if (source.sourceKind === "source_panel")
+          for (const link of source.links) card(source, link.url, link);
+      for (const [key, url] of readableSources)
+        if (!addresses.has(key) && !sourceFailures.has(url))
+          addresses.set(key, { url });
+      for (const [url, error] of sourceFailures) {
+        const post = postAt(url);
+        if (post && !failures.has(post.key)) failures.set(post.key, error);
+      }
+    }
+
     const candidates: SearchSection["candidates"] = [];
     const seen = new Set<string>();
-    const scopedCaptures = [...result.sourceCaptures]
-      .map((id) => result.captureData.get(id))
-      .filter((capture): capture is BrowserCapture => !!capture);
-    const xhsAddress = (key: string) => {
-      for (const [url, ids] of result.sourceOpened) {
-        if (
-          canonicalPost("xiaohongshu", url)?.key !== key ||
-          !new URL(url).searchParams.get("xsec_token") ||
-          result.sourceFailures.has(url)
-        )
-          continue;
-        const source = [...ids]
-          .map((id) =>
-            result.sourceCaptures.has(id)
-              ? result.captureData.get(id)
-              : undefined,
-          )
-          .find((capture) => capture?.sourceKind === "source_panel");
-        if (source) return { url, source };
-      }
-      for (const source of scopedCaptures) {
-        if (source.sourceKind !== "source_panel") continue;
-        const link = source.links.find(
-          (link) =>
-            canonicalPost("xiaohongshu", link.url)?.key === key &&
-            !!new URL(link.url).searchParams.get("xsec_token") &&
-            !result.sourceFailures.has(link.url),
-        );
-        if (link) return { url: link.url, source, link };
-      }
-      const url = result.readableSources.get(key);
-      return url && !result.sourceFailures.has(url) ? { url } : undefined;
-    };
-    const xhsFailure = (key: string) =>
-      [...result.sourceFailures].find(
-        ([url]) => canonicalPost("xiaohongshu", url)?.key === key,
-      )?.[1];
-    let excluded = 0;
-    let unverified = 0;
+    let excluded = false;
+    let unverified = false;
     let sourceFailure: string | undefined;
-    for (const item of Array.isArray(result.output.candidates)
-      ? result.output.candidates
+    const admit = (
+      post: Post,
+      source: BrowserCapture,
+      link?: Link,
+      claim?: { title?: string; description?: string; publishedAt?: string },
+    ) => {
+      if (seen.has(post.key)) return true;
+      const address = addresses.get(post.key);
+      if (xhs && !address) {
+        sourceFailure ??= failures.get(post.key);
+        return false;
+      }
+      seen.add(post.key);
+      const url = address?.url ?? post.url;
+      const text = (address?.source ?? source).text;
+      const requested =
+        typeof claim?.title === "string" ? claim.title.trim() : "";
+      const title =
+        requested && text.includes(requested)
+          ? requested
+          : (address?.link ?? link)?.title?.trim() || url;
+      const date = claim?.publishedAt;
+      candidates.push({
+        candidateId: randomUUID(),
+        postKey: post.key,
+        url,
+        title: title.slice(0, 1000),
+        description: String(claim?.description ?? "").slice(0, 5000),
+        ...(typeof date === "string" && text.includes(date)
+          ? { publishedAt: date.slice(0, 120) }
+          : {}),
+      });
+      return true;
+    };
+
+    for (const item of Array.isArray(output.candidates)
+      ? output.candidates
       : []) {
-      const post = canonicalPost(section.platform, item.url);
-      const source = result.sourceCaptures.has(item.sourceCaptureId)
-        ? result.captureData.get(item.sourceCaptureId)
-        : undefined;
+      const post = postAt(item?.url);
+      const source = capture(item?.sourceCaptureId);
       const link = source?.links.find(
         (link) =>
           link.url === item.url ||
           result.navigations.get(link.url) === item.url ||
-          (!!post &&
-            canonicalPost(section.platform, link.url)?.key === post.key),
+          (post && postAt(link.url)?.key === post.key),
       );
-      const opened = result.sourceOpened
-        .get(item.url)
-        ?.has(item.sourceCaptureId);
+      const opened = sourceOpened.get(item?.url)?.has(item?.sourceCaptureId);
       if (!post || !source || (!link && !opened)) {
-        excluded++;
+        excluded = true;
         continue;
       }
-      const xhs =
-        section.platform === "xiaohongshu" ? xhsAddress(post.key) : undefined;
-      if (section.platform === "xiaohongshu" && !xhs) {
-        excluded++;
-        unverified++;
-        sourceFailure ??= xhsFailure(post.key);
-        continue;
+      // Redirects may cross post identities. Keep the observed locator only
+      // when it belongs to this post (e.g. a YouTube timestamp).
+      const original = link && postAt(link.url);
+      if (
+        !admit(original?.key === post.key ? original : post, source, link, item)
+      ) {
+        unverified = true;
+        excluded = true;
       }
-      if (seen.has(post.key)) continue;
-      seen.add(post.key);
-      const observedPost = link
-        ? canonicalPost(section.platform, link.url)
-        : undefined;
-      const sourceUrl = xhs?.url ?? observedPost?.url ?? post.url;
-      const titleSource = xhs && "source" in xhs ? xhs.source! : source;
-      const titleLink = xhs && "link" in xhs ? xhs.link : link;
-      const requestedTitle =
-        typeof item.title === "string" ? item.title.trim() : "";
-      const title =
-        requestedTitle && titleSource.text.includes(requestedTitle)
-          ? requestedTitle
-          : titleLink?.title?.trim() || sourceUrl;
-      candidates.push({
-        candidateId: randomUUID(),
-        postKey: post.key,
-        url: sourceUrl,
-        title: title.slice(0, 1000),
-        description: String(item.description ?? "").slice(0, 5000),
-        ...(typeof item.publishedAt === "string" &&
-        titleSource.text.includes(item.publishedAt)
-          ? { publishedAt: item.publishedAt.slice(0, 120) }
-          : {}),
-      });
     }
-    const requestedState = result.output.citationState;
-    if (requestedState === "failed" || !candidates.length)
-      for (const source of scopedCaptures) {
-        const posts = source.links
-          .map((link) => ({
-            link,
-            post: canonicalPost(section.platform, link.url),
-          }))
-          .filter(
-            (
-              item,
-            ): item is {
-              link: BrowserCapture["links"][number];
-              post: NonNullable<ReturnType<typeof canonicalPost>>;
-            } => !!item.post,
-          );
-        for (const { link, post } of posts) {
-          if (seen.has(post.key)) continue;
-          const xhs =
-            section.platform === "xiaohongshu"
-              ? xhsAddress(post.key)
-              : undefined;
-          if (section.platform === "xiaohongshu" && !xhs) {
-            sourceFailure ??= xhsFailure(post.key);
-            continue;
-          }
-          seen.add(post.key);
-          candidates.push({
-            candidateId: randomUUID(),
-            postKey: post.key,
-            url: xhs?.url ?? post.url,
-            title: (
-              (xhs && "link" in xhs ? xhs.link?.title : link.title)?.trim() ||
-              post.url
-            ).slice(0, 1000),
-            description: "",
-          });
+
+    const requestedState = output.citationState;
+    const recover = () => requestedState === "failed" || !candidates.length;
+    if (recover())
+      for (const source of sources)
+        for (const link of source.links) {
+          const post = postAt(link.url);
+          if (post) admit(post, source, link);
         }
+    if (recover())
+      for (const [url, source] of openedCards) {
+        const post = postAt(url);
+        if (post && addresses.has(post.key))
+          admit(post, source, undefined, { title: result.observed.get(url) });
       }
-    if (
-      section.platform === "xiaohongshu" &&
-      (requestedState === "failed" || !candidates.length)
-    ) {
-      for (const [url, ids] of result.sourceOpened) {
-        const post = canonicalPost("xiaohongshu", url);
-        if (!post || seen.has(post.key)) continue;
-        const address = xhsAddress(post.key);
-        const source = [...ids]
-          .map((id) =>
-            result.sourceCaptures.has(id)
-              ? result.captureData.get(id)
-              : undefined,
-          )
-          .find((capture) => capture?.sourceKind === "source_panel");
-        if (!address || !source) continue;
-        seen.add(post.key);
-        const title = result.observed.get(url)?.trim();
-        candidates.push({
-          candidateId: randomUUID(),
-          postKey: post.key,
-          url: address.url,
-          title: (title && source.text.includes(title)
-            ? title
-            : address.url
-          ).slice(0, 1000),
-          description: "",
-        });
-      }
-    }
-    const sourceIds: string[] = Array.isArray(result.output.sourceCaptureIds)
-      ? result.output.sourceCaptureIds
+    const sourceIds: string[] = Array.isArray(output.sourceCaptureIds)
+      ? output.sourceCaptureIds
       : [];
-    const capturedSources = sourceIds
-      .filter((id) => result.sourceCaptures.has(id))
-      .map((id) => result.captureData.get(id)!);
-    const observedPosts = capturedSources.some((capture) =>
-      capture.links.some((link) => canonicalPost(section.platform, link.url)),
+    const capturedSources = sourceIds.map(capture).filter((s) => !!s);
+    const observedPosts = capturedSources.some((s) =>
+      s.links.some((link) => postAt(link.url)),
     );
     const citationState =
       requestedState === "completed" && candidates.length && !unverified
         ? "completed"
         : requestedState === "empty" &&
-            result.output.citationsPending === false &&
+            output.citationsPending === false &&
             capturedSources.length &&
             !observedPosts &&
             !candidates.length
           ? "empty"
           : "failed";
     if (
-      typeof result.output.platformPrompt !== "string" ||
-      !result.fills.includes(result.output.platformPrompt)
+      typeof output.platformPrompt !== "string" ||
+      !result.fills.includes(output.platformPrompt)
     )
       throw new Error("Search question must match browser input");
     return {
-      rawReply: result.output.rawReply,
+      rawReply: output.rawReply,
       candidates,
-      platformPrompt: result.output.platformPrompt,
+      platformPrompt: output.platformPrompt,
       citationExtraction: {
         state: citationState,
         ...(citationState === "failed"
@@ -593,7 +544,7 @@ export class PlatformAccess {
                 sourceFailure ??
                   (unverified
                     ? "source_unverified: 小红书原帖地址尚未核验"
-                    : (result.output.error ?? "browser_interaction_failed")),
+                    : (output.error ?? "browser_interaction_failed")),
               ),
             }
           : {}),

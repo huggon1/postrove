@@ -3,6 +3,14 @@ import {
   type ReadingDiagnostic,
 } from "./reading-diagnostics";
 
+export const browserAccessErrors = [
+  "login_required",
+  "verification_required",
+  "access_limited",
+  "action_required",
+  "browser_interaction_failed",
+];
+
 /** Known navigation states establish access requirements independently of model output. */
 export function observedPageDiagnostic(
   address: string,
