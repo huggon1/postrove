@@ -137,4 +137,6 @@ const bridge: DesktopBridge = {
   onChanged: subscribe(channels.changed),
 };
 
+if (process.argv.includes("--postrove-demo"))
+  contextBridge.exposeInMainWorld("postroveDemo", true);
 contextBridge.exposeInMainWorld("postrove", bridge);

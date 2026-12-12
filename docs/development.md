@@ -6,7 +6,7 @@ For branch or worktree creation, PRs, batch promotion, and urgent release fixes,
 
 ## Try the desktop in a minute
 
-Run `npm ci` once, then `npm run demo` or `npm run demo -- --language zh-CN`. Open the pixel-game topic, compare replies, search for the tutorial and switch to its original text. These records are fictional. The command creates a temporary review profile and removes it on exit. Quit the app to finish. Use a persistent review profile for real setup.
+Run `npm ci` once, then `npm run demo` or `npm run demo -- --language zh-CN`. Open the pixel-game topic, compare replies, search for the tutorial and switch to its original text. These records are fictional. In this temporary tour, each of the four source titles opens a local reading. The tour hides external source and collection actions on the sample topic. The screenshots use the normal release controls with two example readings. The command creates a temporary review profile and removes it on exit. Quit the app to finish. Use a persistent review profile for real setup.
 
 ## Run the application from source
 

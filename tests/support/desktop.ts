@@ -18,6 +18,7 @@ type Options = {
   zone?: string;
   endpoint?: string;
   updates?: boolean;
+  demo?: boolean;
   workers?: "default" | "reading-model";
 };
 
@@ -67,7 +68,14 @@ export const test = base.extend<{
     const active = new Set<ElectronApplication>();
     try {
       await use(
-        async ({ mode = "review", zone, endpoint, updates, workers } = {}) => {
+        async ({
+          mode = "review",
+          zone,
+          endpoint,
+          updates,
+          workers,
+          demo,
+        } = {}) => {
           const entry = updates ? resolve("dist/main/update-test.cjs") : ".";
           const app = await launchChineseApplication({
             args: ["--use-mock-keychain", entry],
@@ -76,6 +84,7 @@ export const test = base.extend<{
               POSTROVE_TEST_DATA: profile,
               POSTROVE_RUN_MODE: mode,
               POSTROVE_EVAL_DENY_KEYCHAIN: "1",
+              ...(demo && { POSTROVE_DEMO: "1" }),
               ...(zone && { TZ: zone }),
               ...(endpoint && { POSTROVE_TEST_ENDPOINT: endpoint }),
               ...(workers && {

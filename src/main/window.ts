@@ -19,6 +19,10 @@ export function createWindow(mode = "installed") {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      additionalArguments:
+        mode === "review" && process.env.POSTROVE_DEMO === "1"
+          ? ["--postrove-demo"]
+          : [],
     },
   });
   if (mode !== "installed")

@@ -7,7 +7,7 @@ Follow a question through its sources. Keep the question, reply author and origi
 - Follow system appearance from the first frame. Use white pages with a light gray sidebar in light mode and charcoal pages with a darker sidebar in dark mode. Keep system type and a single bookmark accent. Keep color for source recognition, focus, progress and outcomes. A page has one visible primary heading. Navigation selection also uses shape and `aria-current`.
 - At 936 px and above, keep navigation and contextual controls in one sidebar. Collapse to icons for more reading room. Settings categories use the space normally occupied by members. Below 936 px, put primary navigation at the top. At 600 px and below, move it to the bottom and keep notices clear of it.
 - Keep the composer above the topic list. Recipients are editable before sending. A blocked or partial send must name the actual action. Never submit an unfinished IME composition. Preserve drafts across navigation.
-- Use a continuous reply thread by default. Compare reuses the same reply controls in independently scrollable columns. Jump links focus the selected answer. The reading pane keeps version switching near the text. A body match brings the passage into view and highlights it in the matched language. Title matches respect saved reading progress. Long URLs, source titles and code must stay inside their pane.
+- Use a continuous reply thread by default. Compare reuses the same reply controls in independently scrollable columns. Jump links focus the selected answer. The reading pane keeps version switching near the text. A body match brings the passage into view and highlights it in the matched language. Title matches respect saved reading progress. Long URLs, source titles and code must stay inside their pane. A library item with a missing or unreadable cover uses its source, title and summary.
 - Reserve motion for page entry, panel movement, focus and state changes. Respect reduced motion. Keep native dialogs, visible keyboard focus, Escape dismissal and focus return. A notification must leave navigation reachable.
 
 ## Review evidence
@@ -23,6 +23,7 @@ Follow a question through its sources. Keep the question, reply author and origi
 | Search opens | Search / 搜索, Search topics, reading and schedules / 搜索话题、阅读和定时消息 | Required input label and scope. Category and empty-result text reuse existing translations. |
 | A recipient is selected | Remove / 移除 plus the member name, EN or ZH on compact chips | Existing remove action and member language, spelled out in the accessible name |
 | Keyboard actions | ⌘ K or Ctrl K, ⌘ ↵ or Ctrl ↵ | Shortcuts for opening search and sending. The send title uses the current action. |
+| Demo source titles | Reading / 阅读 | Existing reading action opens the bundled article. A deleted local record disables its source. |
 | Multiple replies | Compare / 并排比较 | Required toggle between continuous reading and columns |
 | Source counts | 1 source, 1 source selected, Could not collect 1 source | Grammatical forms of existing count messages |
 | Other page headings, menu items, search categories, member and update states | Existing product strings in both locales | Same operation and state as before |

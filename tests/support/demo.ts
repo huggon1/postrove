@@ -187,108 +187,110 @@ const routes = [
   },
 ] as const;
 
-export async function seedDemo(profile: string, language: keyof typeof copy) {
+export async function seedDemo(
+  profile: string,
+  language: keyof typeof copy,
+  interactive = false,
+) {
   const c = copy[language];
-  const original = copy["zh-CN"].body;
-  const material = {
-    id: "interface-yellow-main",
-    role: "main",
-    url: articleUrl,
-    title: c.title,
-    source: {
-      platform: "xiaohongshu",
-      sourceUrl: articleUrl,
-      sourceIdentity: language === "zh-CN" ? "像素实验室" : "Pixel Lab",
-      title: c.title,
-      fetchedAt: stamp,
-      markdown: original,
-      contentBlocks: [{ type: "text", text: original }],
-      images: [
-        {
-          imageId: "interface-yellow",
-          url: imageUrl,
-          alt: "Pixel game notes",
-          cachedUrl: `postrove-image://${imageId}`,
-        },
-      ],
-      completeness: "complete",
-      completenessNote: "Main article and illustration.",
-    },
-    chunks: [{ index: 0, original, translated: c.body, complete: true }],
-    summary: c.summary,
-    state: "completed",
-  };
-  const task = {
-    taskId: randomUUID(),
-    resultId: randomUUID(),
-    materialId: randomUUID(),
-    target: { entry: "app", sourceUrl: articleUrl },
-    state: "completed",
-    phase: "已保存",
-    outputLanguage: language,
-    materials: [material],
-    source: material.source,
-    report: {
-      materials: [material],
-      source: material.source,
-      outputLanguage: language,
-    },
-    activities: [],
-    createdAt: stamp,
-    updatedAt: stamp,
-    finishedAt: stamp,
-  };
   const search = { version: 1, reports: [demoTopic(language)], follows: [] };
-  const blueMaterial = {
-    ...material,
-    id: "interface-blue-main",
-    url: blueUrl,
-    title: c.blueTitle,
-    source: {
-      ...material.source,
-      platform: "x",
-      sourceUrl: blueUrl,
-      sourceIdentity: "lin.dev",
+  const zh = language === "zh-CN";
+  const [motion, game, video, forum] = routes;
+  const readings = [
+    {
+      route: game,
+      identity: zh ? "像素实验室" : "Pixel Lab",
+      title: c.title,
+      original: copy["zh-CN"].body,
+      translated: c.body,
+      summary: c.summary,
+      image: { url: imageUrl, id: "interface-yellow", hash: imageId },
+    },
+    {
+      route: motion,
+      identity: "lin.dev",
       title: c.blueTitle,
-      markdown: copy.en.blueBody,
-      contentBlocks: [{ type: "text", text: copy.en.blueBody }],
-      images: [
+      original: copy.en.blueBody,
+      translated: c.blueBody,
+      summary: c.blueSummary,
+      image: { url: blueImageUrl, id: "interface-blue", hash: blueImageId },
+    },
+  ];
+  // The tour opens a local note for each candidate, including the two links
+  // left uncollected in the production screenshots.
+  const extra = interactive
+    ? [video, forum].map((route) => ({
+        route,
+        identity: route === video ? "Pixel Lab" : "r/postrove_demo",
+        title: c.sources[route.platform],
+        original: copy.en.replies[route.platform],
+        translated: c.replies[route.platform],
+        summary:
+          route === video
+            ? zh
+              ? "从移动开始，再加落地检测。"
+              : "Start with movement, then test landing."
+            : zh
+              ? "地图只放一个平台，用它反复测试跳跃。"
+              : "Use one platform to test the jump repeatedly.",
+        image: undefined,
+      }))
+    : [];
+  const tasks = [...readings, ...extra].map(
+    ({ route, identity, title, original, translated, summary, image }) => {
+      const { platform, url } = route;
+      const source = {
+        platform,
+        sourceUrl: url,
+        sourceIdentity: identity,
+        title,
+        fetchedAt: stamp,
+        markdown: original,
+        contentBlocks: [{ type: "text", text: original }],
+        images: image
+          ? [
+              {
+                imageId: image.id,
+                url: image.url,
+                alt: "Pixel game notes",
+                cachedUrl: `postrove-image://${image.hash}`,
+              },
+            ]
+          : [],
+        completeness: "complete",
+        completenessNote: "Complete demo article.",
+      };
+      const materials = [
         {
-          imageId: "interface-blue",
-          url: blueImageUrl,
-          alt: "Pixel game notes",
-          cachedUrl: `postrove-image://${blueImageId}`,
+          id: (image?.id ?? platform) + "-main",
+          role: "main",
+          url,
+          title,
+          source,
+          chunks: [{ index: 0, original, translated, complete: true }],
+          summary,
+          state: "completed",
         },
-      ],
+      ];
+      return {
+        taskId: randomUUID(),
+        resultId: randomUUID(),
+        materialId: randomUUID(),
+        target: { entry: "app", sourceUrl: url },
+        state: "completed",
+        phase: "已保存",
+        outputLanguage: language,
+        materials,
+        source,
+        report: { materials, source, outputLanguage: language },
+        activities: [],
+        createdAt: stamp,
+        updatedAt: stamp,
+        finishedAt: stamp,
+      };
     },
-    chunks: [
-      {
-        index: 0,
-        original: copy.en.blueBody,
-        translated: c.blueBody,
-        complete: true,
-      },
-    ],
-    summary: c.blueSummary,
-  };
-  const blueTask = {
-    ...task,
-    taskId: randomUUID(),
-    resultId: randomUUID(),
-    materialId: randomUUID(),
-    target: { entry: "app", sourceUrl: blueUrl },
-    materials: [blueMaterial],
-    source: blueMaterial.source,
-    report: {
-      materials: [blueMaterial],
-      source: blueMaterial.source,
-      outputLanguage: language,
-    },
-  };
-  const forwarding = forwardingStateSchema.parse({
-    version: 1,
-    tasks: [task, blueTask],
-  });
+  );
+  const forwarding = forwardingStateSchema.parse({ version: 1, tasks });
   const files = {
     "business-generation.json": {
       generation: "search-follow-v1",

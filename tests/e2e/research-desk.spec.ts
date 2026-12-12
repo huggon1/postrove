@@ -8,9 +8,9 @@ for (const language of ["zh-CN", "en"] as const) {
       desktop,
       profile,
     }, info) => {
-      const demo = seeded ? await seedDemo(profile, language) : undefined;
+      const demo = seeded ? await seedDemo(profile, language, true) : undefined;
       if (!seeded) await saveJson(profile, "preferences.json", { language });
-      const { page, app } = await desktop();
+      const { page, app } = await desktop({ demo: seeded });
       await page.emulateMedia({ colorScheme: "light" });
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -150,6 +150,19 @@ for (const language of ["zh-CN", "en"] as const) {
           ).toBeLessThanOrEqual(1);
           await shot("compare-" + width);
         }
+        const sources = page.locator(".thread-modal .source-title");
+        await expect(sources).toHaveCount(4);
+        for (const source of await sources.all()) {
+          await expect(source).toBeEnabled();
+          await source.click();
+          await expect(page.locator(".reader-article h1")).toBeVisible();
+          await expect(
+            page.locator(".reader-modal").getByRole("button", {
+              name: en ? "Open source link" : "打开原链接",
+            }),
+          ).toHaveCount(0);
+          await page.keyboard.press("Escape");
+        }
         await page.keyboard.press("Escape");
         await expect(page.locator("#message")).toHaveValue("a private draft");
         await page
@@ -189,7 +202,19 @@ for (const language of ["zh-CN", "en"] as const) {
         await shot("reader-dark");
         await page.keyboard.press("Escape");
         await button(page, en ? "Reading" : "阅读").click();
-        await expect(page.locator(".reading-card-title")).toHaveCount(2);
+        await expect(page.locator(".reading-card-title")).toHaveCount(4);
+        const plain = page.locator(".reading-cover:not(:has(img))");
+        await expect(plain).toHaveCount(2);
+        const cover = page.locator(".reading-cover img").first();
+        await cover.evaluate(
+          (el: HTMLImageElement) => (el.src = "data:image/png;base64,AA=="),
+        );
+        await expect(cover).toBeHidden();
+        await expect(page.locator(".reading-origin").first()).toBeVisible();
+        await expect(page.locator(".reading-cover").first()).toHaveCSS(
+          "background-image",
+          "none",
+        );
         await shot("library-dark");
         await page.locator(".library-search input").fill("horizontal speed");
         await expect(page.locator(".reading-card-title")).toHaveCount(1);

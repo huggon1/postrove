@@ -15,9 +15,17 @@ test.beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "postrove-system-language-"));
 });
 test.afterEach(async () => {
-  await application?.close();
-  application = undefined;
-  await rm(root, { recursive: true, force: true });
+  try {
+    if (application) {
+      const process = application.process();
+      await application.close();
+      expect(process.signalCode).toBeNull();
+      expect(process.exitCode).toBe(0);
+    }
+  } finally {
+    application = undefined;
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 async function launch(languages: string[]) {

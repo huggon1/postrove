@@ -39,7 +39,7 @@ async function review() {
       const { seedDemo } = await import("../../tests/support/demo");
       const locale =
         options.language ?? Intl.DateTimeFormat().resolvedOptions().locale;
-      await seedDemo(profile, locale.startsWith("zh") ? "zh-CN" : "en");
+      await seedDemo(profile, locale.startsWith("zh") ? "zh-CN" : "en", true);
       console.log(
         "Fictional demo. Quit Postrove to remove the temporary profile.",
       );
@@ -59,7 +59,10 @@ async function review() {
         ...process.env,
         POSTROVE_TEST_DATA: profile,
         POSTROVE_RUN_MODE: "review",
-        ...(options.demo && { POSTROVE_EVAL_DENY_KEYCHAIN: "1" }),
+        ...(options.demo && {
+          POSTROVE_EVAL_DENY_KEYCHAIN: "1",
+          POSTROVE_DEMO: "1",
+        }),
       },
     });
     for (const signal of ["SIGINT", "SIGTERM"] as const)

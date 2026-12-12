@@ -37,7 +37,7 @@ import {
   legacyAdvisor,
   type AdvisorId,
 } from "../../shared/advisor-contracts";
-import { bridge } from "../bridge";
+import { bridge, demo } from "../bridge";
 import { Markdown } from "../components/Primitives";
 import { t, tf, useLanguage } from "../i18n";
 import {
@@ -680,6 +680,26 @@ export function TopicThread({
   const source = (candidate: (typeof candidates)[number]) => {
     const submission = submitted.get(candidate.postKey);
     const parsed = submission && readings.get(submission.taskId);
+    if (demo) {
+      const match = workspace.library.find(
+        (item) => item.sourceUrl === candidate.url,
+      );
+      return (
+        <div className="source-tile" key={candidate.candidateId}>
+          <span className="source-mark">
+            <LinkSimple />
+          </span>
+          <button
+            className="source-title"
+            disabled={!match}
+            onClick={() => match && onRead(match.taskId)}
+          >
+            <strong>{candidate.title}</strong>
+            {match && <small>{t("阅读")}</small>}
+          </button>
+        </div>
+      );
+    }
     const active = parsed?.reportState === "processing";
     return (
       <div className="source-entry" key={candidate.candidateId}>
@@ -959,7 +979,7 @@ export function TopicThread({
         )}
         <div className="reply-section-head">
           <h3>{tf("{0} 位成员的回复", report.sections.length)}</h3>
-          {allCandidates.length > 0 && (
+          {!demo && allCandidates.length > 0 && (
             <div>
               <button
                 className="text-button"
@@ -1087,23 +1107,25 @@ export function TopicThread({
                         <LinkSimple />
                         {tf("{0} 个来源", section.candidates.length)}
                       </span>
-                      <button
-                        className="text-button"
-                        disabled={
-                          saving || !available(section.candidates).length
-                        }
-                        onClick={() =>
-                          void collect(
-                            available(section.candidates),
-                            section.sectionId,
-                          )
-                        }
-                      >
-                        {t("收取这些来源")}
-                        {savingTarget === section.sectionId && (
-                          <CircleNotch className="spin" />
-                        )}
-                      </button>
+                      {!demo && (
+                        <button
+                          className="text-button"
+                          disabled={
+                            saving || !available(section.candidates).length
+                          }
+                          onClick={() =>
+                            void collect(
+                              available(section.candidates),
+                              section.sectionId,
+                            )
+                          }
+                        >
+                          {t("收取这些来源")}
+                          {savingTarget === section.sectionId && (
+                            <CircleNotch className="spin" />
+                          )}
+                        </button>
+                      )}
                     </div>
                     {collectFeedback(section.sectionId)}
                     {section.candidates.map(source)}

@@ -19,7 +19,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { bridge } from "../bridge";
+import { bridge, demo } from "../bridge";
 import { Markdown } from "../components/Primitives";
 import type { UiForwardingReport } from "../product-ui";
 import { t, tf } from "../i18n";
@@ -186,14 +186,16 @@ export function ReadingLibrary({
                 onClick={() => onOpen(item.taskId, target)}
                 aria-label={tf("阅读：{0}", item.title)}
               >
-                {image ? (
+                {image && (
                   <img
+                    key={image.cachedUrl || image.url}
+                    onError={(event) => {
+                      event.currentTarget.hidden = true;
+                    }}
                     src={image.cachedUrl || image.url}
                     alt=""
                     loading="lazy"
                   />
-                ) : (
-                  <BookOpen weight="duotone" />
                 )}
                 <span className="reading-origin">
                   {item.platform === "web" ||
@@ -382,17 +384,19 @@ export function ReadingView({
   return (
     <Modal label={t("阅读内容")} className="reader-modal" onClose={close}>
       <ModalHeader title={t("阅读")} onClose={close}>
-        <IconButton
-          label={t("打开原链接")}
-          disabled={pending("open")}
-          onClick={() =>
-            void runAction("open", () =>
-              bridge.openRepositoryLink(material?.url || report.sourceUrl),
-            )
-          }
-        >
-          <ArrowUpRight />
-        </IconButton>
+        {!demo && (
+          <IconButton
+            label={t("打开原链接")}
+            disabled={pending("open")}
+            onClick={() =>
+              void runAction("open", () =>
+                bridge.openRepositoryLink(material?.url || report.sourceUrl),
+              )
+            }
+          >
+            <ArrowUpRight />
+          </IconButton>
+        )}
         {!active && (
           <IconButton
             label={t(copiedPath ? "已复制路径" : "复制结果文件路径")}

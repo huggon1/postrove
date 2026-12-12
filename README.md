@@ -45,7 +45,7 @@ npm ci
 npm run demo
 ```
 
-Open the pixel-game topic, choose **Compare**, then search for the saved tutorial. The demo starts with a temporary profile and removes it when you quit. It needs no account or model key to explore the example.
+Open the pixel-game topic, choose **Compare**, then open any of the four sources locally. Search for “horizontal speed” to jump to the exact paragraph. The demo starts with a temporary profile and removes it when you quit. It needs no account or model key to explore the example.
 
 ## Installation and use
 

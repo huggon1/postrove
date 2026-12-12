@@ -131,16 +131,22 @@
 .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(256px,100%),1fr)); gap: 32px 22px }
 .reading-card { display: flex; flex-direction: column; min-width: 0; transition: transform .24s var(--ease) }
 .reading-card:hover { transform: translateY(-2px) }
-.reading-cover {
-  display: grid; place-items: center; height: 158px; width: 100%; overflow: hidden; border-radius: 10px;
-  background: repeating-linear-gradient(-45deg,transparent 0 8px,#ffffff47 8px 9px),#e0e5fa;
-  position: relative; color: #586ebc;
+.reading-cover { width: 100%; text-align: start; overflow: hidden; position: relative; color: var(--muted) }
+.reading-origin { display: block; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 540 }
+.reading-cover:has(img:not([hidden])) {
+  height: 158px; border-radius: 10px; background: var(--soft);
+  .reading-origin {
+    position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); color: var(--ink);
+    background: light-dark(#fffc,#181818df); padding: 4px 8px; border-radius: 5px; backdrop-filter: blur(8px);
+  }
 }
-.reading-cover:is(.xiaohongshu,.youtube,.reddit) { background-color: #f6ddd2; color: #b45832 }
-.reading-cover:is(.github,.x) { background-color: #dee9e6; color: #446964 }
-.reading-cover > svg { width: 44px; height: 44px }
-.reading-cover > img { position: absolute; width: 100%; height: 100%; object-fit: cover; inset: 0 }
-.reading-origin { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: light-dark(#fffc,#181818df); color: var(--ink); padding: 4px 8px; font-size: 12px; font-weight: 540; border-radius: 5px; backdrop-filter: blur(8px) }
+.reading-cover > img { width: 100%; height: 100%; object-fit: cover; vertical-align: top }
+.reading-card:not(:has(img:not([hidden]))) {
+  .reading-origin { display: flex; align-items: center; gap: 8px }
+  .reading-origin::before { content: ""; width: 7px; height: 11px; background: var(--orange); clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%) }
+  h2 { font-size: 22px }
+  .reading-card-body > p { -webkit-line-clamp: 6; font-size: 14px; line-height: 1.75 }
+}
 .reading-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 15px 2px 0 }
 .reading-card-title { align-self: start; text-align: left }
 .reading-card-title h2 { font-size: 18px; font-weight: 620; line-height: 1.35; letter-spacing: -.02em }
