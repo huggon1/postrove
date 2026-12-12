@@ -16,6 +16,7 @@ export interface ProtectedStorage {
   retire?(): Promise<void>;
 }
 export class ModelStore implements ProtectedStorage {
+  private imported?: Buffer;
   constructor(
     private file: string,
     private readLegacy?: LegacyReader,
@@ -42,7 +43,10 @@ export class ModelStore implements ProtectedStorage {
     }
     try {
       const value = readConnection(JSON.parse(this.readLegacy(bytes)));
-      if (value) await this.save(value);
+      if (value) {
+        await this.save(value);
+        this.imported = bytes;
+      }
       return value;
     } catch {
       throw new Error("旧模型配置无法迁移，原文件已保留");
@@ -59,21 +63,10 @@ export class ModelStore implements ProtectedStorage {
       );
       if (!value) return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
     }
     const evidenceFile = this.plainFile.replace(/\.json$/, ".migrated.json");
-    if (!value) {
-      // A prior API migration may have removed plaintext before encrypted cleanup.
-      const evidence = JSON.parse(
-        await readFile(evidenceFile, "utf8").catch((error) => {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") return "null";
-          throw error;
-        }),
-      );
-      if (evidence?.method === "generic_api" && evidence.migratedTo === "pi")
-        await rm(this.file, { force: true });
-      return;
-    }
     await writePrivateJson(evidenceFile, {
       method: value.method,
       modelId: value.modelId,
@@ -82,6 +75,10 @@ export class ModelStore implements ProtectedStorage {
       migratedTo: "pi",
     });
     await rm(this.plainFile, { force: true });
-    await rm(this.file, { force: true });
+    // A plaintext migration or a stale marker cannot authorize deleting another backup.
+    const imported = this.imported;
+    this.imported = undefined;
+    if (imported && imported.equals(await readFile(this.file)))
+      await rm(this.file, { force: true });
   }
 }

@@ -98,7 +98,19 @@ test("legacy credentials require an explicit import, ordinary restarts call no O
     getSelectedStorageBackend: () => "fixture",
     decryptString: () => token,
   };
-  const normal = legacySecretReader(system, {});
+  let lookups = 0;
+  const resolveStorage = () => {
+    lookups++;
+    return system;
+  };
+  const normal = legacySecretReader(resolveStorage, {});
+  assert.equal(
+    legacySecretReader(resolveStorage, {
+      POSTROVE_IMPORT_LEGACY_SECRETS: "1",
+      POSTROVE_EVAL_DENY_KEYCHAIN: "1",
+    }),
+    undefined,
+  );
   assert.equal(normal, undefined);
   assert.equal(await new ModelStore(model, normal).load(), null);
   assert.equal(
@@ -109,9 +121,10 @@ test("legacy credentials require an explicit import, ordinary restarts call no O
   assert.equal(calls, 0);
   assert.equal(await readFile(model, "utf8"), "opaque");
   assert.deepEqual(await readFile(queue), original);
-  const explicit = legacySecretReader(system, {
+  const explicit = legacySecretReader(resolveStorage, {
     POSTROVE_IMPORT_LEGACY_SECRETS: "1",
   });
+  assert.equal(lookups, 0);
   assert.equal(
     await new TelegramCredentialStore(bot, explicit).getBotToken(),
     token,
@@ -128,6 +141,33 @@ test("legacy credentials require an explicit import, ordinary restarts call no O
   );
   assert.equal(await new TelegramCredentialStore(bot).getBotToken(), token);
   assert.equal(calls, 2);
+});
+
+test("model cleanup retires only the exact encrypted file it imported", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-legacy-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const model = join(root, "model.enc");
+  const connection = {
+    method: "generic_api",
+    api: "openai-completions",
+    baseUrl: "http://127.0.0.1:1",
+    modelId: "fixture",
+    apiKey: "fictional",
+  } as const;
+  await writeFile(model, "opaque");
+  const normal = new ModelStore(model);
+  await normal.save(connection);
+  await normal.retire();
+  await normal.retire();
+  assert.equal(await readFile(model, "utf8"), "opaque");
+  const explicit = new ModelStore(model, () => JSON.stringify(connection));
+  assert.deepEqual(await explicit.load(), connection);
+  await writeFile(model, "replacement");
+  await explicit.retire();
+  assert.equal(await readFile(model, "utf8"), "replacement");
+  assert.deepEqual(await explicit.load(), connection);
+  await explicit.retire();
+  assert.deepEqual(await readdir(root), ["model.migrated.json"]);
 });
 
 test("one inaccessible legacy link does not stall subsequent bot receipts", async () => {

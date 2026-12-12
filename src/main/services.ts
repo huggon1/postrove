@@ -122,7 +122,7 @@ export async function initializeServices(
     resourcesPath: process.resourcesPath,
     cwd: process.cwd(),
   });
-  const readLegacy = legacySecretReader(safeStorage);
+  const readLegacy = legacySecretReader(() => safeStorage);
 
   const restoreModelNetwork = configureMainModelNetwork();
   const models = new ModelService({

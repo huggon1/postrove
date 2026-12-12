@@ -10,11 +10,12 @@ export const importingLegacySecrets = (env: NodeJS.ProcessEnv = process.env) =>
   env.POSTROVE_IMPORT_LEGACY_SECRETS === "1" && env.POSTROVE_EVAL_DENY_KEYCHAIN !== "1";
 
 export function legacySecretReader(
-  storage: LegacyStorage,
+  getStorage: () => LegacyStorage,
   env: NodeJS.ProcessEnv = process.env,
 ): LegacyReader | undefined {
   if (!importingLegacySecrets(env)) return;
   return (bytes) => {
+    const storage = getStorage();
     if (
       !storage.isEncryptionAvailable() ||
       (process.platform === "linux" &&
