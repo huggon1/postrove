@@ -29,6 +29,7 @@ import {
 } from "../../../shared/source-contracts";
 import type { ModelExecutionConfig } from "../../../shared/model-contracts";
 import type {
+  ReadingTaskView,
   ForwardingTaskSummary,
   ForwardingTaskDetail,
 } from "../../../shared/forwarding-view-contracts";
@@ -140,7 +141,7 @@ function sourceRegressed(saved: ReadingMaterial, refreshed: ReadingMaterial) {
 
 function withoutSecret(task: ForwardingTaskRecord) {
   const { xhsAccessTokenCiphertext: _secret, ...safe } = task;
-  return structuredClone(safe);
+  return safe;
 }
 
 async function normalizeInput(rawUrl: string) {
@@ -218,9 +219,8 @@ export class ForwardingPipelineService {
         }
       }
     });
-    for (const task of this.dependencies.store.snapshot().tasks)
-      if (task.finishedAt)
-        await this.dependencies.publish?.(this.read(task.taskId));
+    for (const task of this.dependencies.store.snapshot(({ tasks }) => tasks.filter((t) => t.finishedAt)))
+      await this.dependencies.publish?.(this.detail(task));
     this.dependencies.changed();
     this.schedulePump();
   }
@@ -230,9 +230,7 @@ export class ForwardingPipelineService {
     identity?: { taskId: string; resultId: string },
   ) {
     if (identity) {
-      const existing = this.dependencies.store
-        .snapshot()
-        .tasks.find((t) => t.taskId === identity.taskId);
+      const existing = this.dependencies.store.task(identity.taskId);
       if (existing) {
         if (existing.resultId !== identity.resultId)
           throw new Error("Forwarding identity conflict");
@@ -251,9 +249,7 @@ export class ForwardingPipelineService {
   async submitBot(input: BotForwardingSubmission) {
     forwardingInputSchema.parse(input.sourceUrl);
     const normalized = await normalizeInput(input.sourceUrl);
-    const existing = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === input.taskId);
+    const existing = this.dependencies.store.task(input.taskId);
     if (existing) {
       const origin = existing.target.origin;
       if (
@@ -279,9 +275,7 @@ export class ForwardingPipelineService {
 
   async submitTelegram(input: ForwardingTelegramSubmission) {
     forwardingInputSchema.parse(input.sourceUrl);
-    const existing = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === input.taskId);
+    const existing = this.dependencies.store.task(input.taskId);
     if (existing) {
       if (
         existing.resultId !== input.resultId ||
@@ -333,9 +327,7 @@ export class ForwardingPipelineService {
     telegramMessageKey?: string;
   }) {
     if (this.closed) throw new Error("转发服务已关闭");
-    const existing = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === input.taskId);
+    const existing = this.dependencies.store.task(input.taskId);
     if (existing) {
       if (
         existing.resultId !== input.resultId ||
@@ -465,12 +457,34 @@ export class ForwardingPipelineService {
     this.schedulePump();
   }
 
+  readingTasks(known: Set<string>, hidden: (id: string) => boolean): ReadingTaskView[] {
+    return this.dependencies.store.snapshot(({ tasks }) =>
+      tasks.filter((task) => !hidden(task.materialId))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((task) => {
+          const { taskId, materialId, state, phase, message, createdAt, finishedAt, target, report } = task;
+          const version = finishedAt && state !== "running" && state !== "queued"
+            ? [taskId, materialId, task.attemptId ?? task.resultId, state, task.updatedAt].join("/")
+            : undefined;
+          const source = report?.source ?? task.source;
+          return {
+            taskId, materialId, state, phase, message, createdAt, finishedAt, version,
+            sourceUrl: target.sourceUrl,
+            content: version && known.has(version) ? undefined : {
+              hasReport: !!report,
+              outputLanguage: task.outputLanguage,
+              materials: report?.materials ?? task.materials,
+              title: source?.title,
+              platform: source?.platform,
+              sourceIdentity: source?.sourceIdentity,
+            },
+          };
+        }));
+  }
+
   list(): ForwardingTaskSummary[] {
-    return this.dependencies.store
-      .snapshot()
-      .tasks.slice()
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((task) => ({
+    return this.dependencies.store.snapshot(({ tasks }) =>
+      tasks.map((task) => ({
         taskId: task.taskId,
         materialId: task.materialId,
         resultId: task.resultId,
@@ -483,6 +497,9 @@ export class ForwardingPipelineService {
           total: task.materials?.length ?? 0,
         },
         hasSource: !!task.source,
+        hasReport: !!task.report,
+        reportTitle: task.report?.source.title,
+        failureStage: task.failureStage,
         hasMaterials: Boolean(task.materials?.length),
         activities: task.activities.slice(-10),
         createdAt: task.createdAt,
@@ -490,14 +507,16 @@ export class ForwardingPipelineService {
         updatedAt: task.updatedAt,
         ...(task.message ? { message: task.message } : {}),
         ...(task.diagnostic ? { diagnostic: task.diagnostic } : {}),
-      }));
+      })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
   }
 
   read(taskId: string): ForwardingTaskDetail {
-    const task = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === taskId);
+    const task = this.dependencies.store.task(taskId);
     if (!task) throw new Error("转发任务不存在");
+    return this.detail(task);
+  }
+
+  private detail(task: ForwardingTaskRecord): ForwardingTaskDetail {
     return {
       task: withoutSecret(task),
       partial: {
@@ -519,11 +538,9 @@ export class ForwardingPipelineService {
         !this.dependencies.executionGate?.paused &&
         this.active.size < this.maxActive
       ) {
-        const task = this.dependencies.store
-          .snapshot()
-          .tasks.find(
-            (item) => item.state === "queued" && !this.active.has(item.taskId),
-          );
+        const task = this.dependencies.store.snapshot(({ tasks }) =>
+          tasks.find((item) => item.state === "queued" && !this.active.has(item.taskId)),
+        );
         if (!task) break;
         const releaseExecution = this.dependencies.executionGate?.tryEnter({
           id: task.taskId,
@@ -551,9 +568,7 @@ export class ForwardingPipelineService {
     let browserReading = false;
     try {
       entry.lease = await this.dependencies.acquire();
-      const task = this.dependencies.store
-        .snapshot()
-        .tasks.find((item) => item.taskId === taskId);
+      const task = this.dependencies.store.task(taskId);
       if (!task || this.closed || this.active.get(taskId) !== entry) {
         await entry.lease.release();
         return;
@@ -614,9 +629,7 @@ export class ForwardingPipelineService {
           );
           if (this.active.get(taskId) !== entry || this.closed) return;
           if (
-            !this.dependencies.store
-              .snapshot()
-              .tasks.find((t) => t.taskId === taskId)?.materials
+            !this.dependencies.store.task(taskId)?.materials
           )
             await this.receive(taskId, {
               type: "materials",
@@ -696,9 +709,7 @@ export class ForwardingPipelineService {
         entry.chain = entry.chain
           .then(async () => {
             if (this.active.get(taskId) === entry) {
-              const current = this.dependencies.store
-                .snapshot()
-                .tasks.find((item) => item.taskId === taskId);
+              const current = this.dependencies.store.task(taskId);
               await this.failTask(
                 taskId,
                 current ? knownStage(current.phase) : stage,
@@ -709,9 +720,7 @@ export class ForwardingPipelineService {
           .catch(() => {});
       });
       entry.timer = setTimeout(() => {
-        const current = this.dependencies.store
-          .snapshot()
-          .tasks.find((item) => item.taskId === taskId);
+        const current = this.dependencies.store.task(taskId);
         void this.failTask(
           taskId,
           current ? knownStage(current.phase) : stage,
@@ -739,9 +748,7 @@ export class ForwardingPipelineService {
       command.config.credential = "";
       this.dependencies.changed();
     } catch (error) {
-      const current = this.dependencies.store
-        .snapshot()
-        .tasks.find((task) => task.taskId === taskId);
+      const current = this.dependencies.store.task(taskId);
       const failureStage = browserReading
         ? "source"
         : stage === "source"
@@ -791,9 +798,7 @@ export class ForwardingPipelineService {
       return;
     }
     const event = parsed.data;
-    const snapshotTask = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === taskId);
+    const snapshotTask = this.dependencies.store.task(taskId);
     if (!snapshotTask || snapshotTask.state !== "running") return;
     if ("resultId" in event && event.resultId !== snapshotTask.resultId) {
       await this.failTask(taskId, "summary", "工作进程返回了不匹配的结果身份");

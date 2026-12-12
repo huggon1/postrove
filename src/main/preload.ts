@@ -108,6 +108,8 @@ const bridge: DesktopBridge = {
   unifiedTaskSnapshots: () => ipcRenderer.invoke(taskChannels.snapshots),
   taskActivities: (taskId) =>
     ipcRenderer.invoke(taskChannels.activities, taskId),
+  readingTasks: (versions) =>
+    ipcRenderer.invoke(forwardingChannels.tasks, versions),
   forwardingTasks: () => ipcRenderer.invoke(forwardingChannels.tasks),
   forwardingTask: (taskId) =>
     ipcRenderer.invoke(forwardingChannels.task, taskId),

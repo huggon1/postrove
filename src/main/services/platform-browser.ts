@@ -1,8 +1,9 @@
 import { capturedText } from "../../platforms/browser/dom";
 import { type BrowserContext, type Page } from "playwright-core";
 import { join } from "node:path";
-import { mkdir, writeFile, access, readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { z } from "zod";
+import { writePrivateJson } from "../storage/json-store";
 import type { Platform } from "../../platforms/types";
 import type { XhsAuth } from "./xhs-auth";
 import { ChromeProfiles, chromeExecutable } from "./chrome-profiles";
@@ -10,33 +11,15 @@ import { BrowserTaskQueue } from "./browser-task-queue";
 import {
   accountFromPage,
   accountFromSession,
-  accountHomes,
+  accountSites,
+  loginSites,
+  signedIn,
   accountSession,
   savedAccountsSchema,
   type PlatformAccount,
   type LoginSite,
 } from "./platform-account";
-type BrowserSite = Platform | "gemini";
-const loginSites = [
-  "x",
-  "xiaohongshu",
-  "gemini",
-  "reddit",
-  "bilibili",
-] as const;
-const loginUrls: Record<LoginSite, string> = {
-  x: "https://x.com/i/flow/login",
-  xiaohongshu: "https://www.xiaohongshu.com/explore",
-  gemini: "https://gemini.google.com/app",
-  reddit: "https://www.reddit.com/login/",
-  bilibili: "https://passport.bilibili.com/login",
-};
-const accountActionUrls: Record<Exclude<LoginSite, "bilibili">, string> = {
-  x: "https://x.com/i/grok",
-  xiaohongshu: "https://www.xiaohongshu.com/ai_chat",
-  gemini: "https://gemini.google.com/app",
-  reddit: "https://www.reddit.com/answers/",
-};
+type BrowserSite = Platform | LoginSite;
 const sessionCookieSchema = z.array(
   z.object({
     name: z.string(),
@@ -45,41 +28,6 @@ const sessionCookieSchema = z.array(
   }),
 );
 type SessionCookies = z.infer<typeof sessionCookieSchema>;
-const sessionDomains: Record<LoginSite, RegExp> = {
-  x: /(^|\.)x\.com$/,
-  xiaohongshu: /(^|\.)xiaohongshu\.com$/,
-  gemini: /(^|\.)google\.com$/,
-  reddit: /(^|\.)reddit\.com$/,
-  bilibili: /(^|\.)bilibili\.com$/,
-};
-function signedIn(
-  site: LoginSite,
-  cookies: { name: string; domain?: string; expires: number }[],
-  legacyMetadata = false,
-) {
-  const groups =
-    site === "x"
-      ? [["auth_token"], ["ct0"]]
-      : site === "xiaohongshu"
-        ? [["web_session"]]
-        : site === "gemini"
-          ? [["__Secure-1PSID", "__Secure-3PSID", "SID"]]
-          : site === "bilibili"
-            ? [["SESSDATA"]]
-            : [["reddit_session"]];
-  return groups.every((names) =>
-    cookies.some(
-      (c) =>
-        names.includes(c.name) &&
-        ((!!c.domain && sessionDomains[site].test(c.domain)) ||
-          // The previous launcher saved X/XHS cookie names and expiry only.
-          (legacyMetadata &&
-            !c.domain &&
-            (site === "x" || site === "xiaohongshu"))) &&
-        (c.expires === -1 || c.expires > Date.now() / 1000),
-    ),
-  );
-}
 export function isPlatformAiEntry(raw: string) {
   try {
     const u = new URL(raw);
@@ -118,12 +66,13 @@ const operationSchema = z
   .strict();
 export type BrowserOperation = z.infer<typeof operationSchema>;
 export class PlatformBrowser {
-  private contexts = new Map<Platform, Promise<BrowserContext>>();
+  private current?: BrowserContext;
   private contextHeadless?: boolean;
   private contextQueue: Promise<unknown> = Promise.resolve();
   private closing = false;
   private statusQueue: Promise<unknown> = Promise.resolve();
-  private statusCache = new Map<BrowserSite, string>();
+  private savedStatus?: string;
+  private publishedStatus?: string;
   private jobs = new BrowserTaskQueue();
   private chrome = new ChromeProfiles();
   private taskPages = new WeakSet<Page>();
@@ -154,14 +103,15 @@ export class PlatformBrowser {
       try {
         return await this.readSessionCookies(profile);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") return;
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
     }
   }
   async searchSignInRequired(site: LoginSite) {
     if (this.searchLoginBlocked.has(site)) return true;
     const cookies =
-      this.lastSessionCookies ?? (await this.savedSessionCookies(site));
+      this.lastSessionCookies ??
+      (await this.savedSessionCookies(site).catch(() => undefined));
     if (!cookies || signedIn(site, cookies, !this.lastSessionCookies))
       return false;
     if (!this.lastSessionCookies && (site === "x" || site === "xiaohongshu")) {
@@ -210,63 +160,52 @@ export class PlatformBrowser {
       return this.jobs.run(() => this.openQueuedContext(platform, headless));
     return this.openQueuedContext(platform);
   }
-  private openQueuedContext(platform: BrowserSite, headless?: boolean) {
+  private openQueuedContext(_platform: BrowserSite, headless?: boolean) {
     const operation = this.contextQueue
       .catch(() => {})
       .then(async () => {
         const desired = headless ?? this.activeHeadless ?? this.taskHeadless();
-        const previous = this.contexts.get("web");
-        if (previous && this.contextHeadless !== desired) {
-          const context = await previous;
-          await this.saveStatus(platform, context);
-          // ChromeProfiles relaunches the verified mode and transfers session
-          // cookies before closing Chrome, including cookies without expiry.
-          this.contexts.delete("web");
-          this.loginPages.clear();
+        if (this.current?.browser()?.isConnected()) {
+          if (this.contextHeadless === desired) return this.current;
+          await this.saveStatus(this.current);
         }
-        return this.openContext(platform, desired);
+        // ChromeProfiles transfers session cookies on a visibility change.
+        this.current = undefined;
+        this.loginPages.clear();
+        return this.openContext(desired);
       });
     this.contextQueue = operation;
     return operation;
   }
-  private async openContext(platform: BrowserSite, headless: boolean) {
-    const key: Platform = "web";
-    let existing = this.contexts.get(key);
-    if (!existing) {
-      existing = (async () => {
-        const dir = join(this.root, "shared");
-        await mkdir(dir, { recursive: true, mode: 0o700 });
-        const browser = await this.chrome.connect(dir, headless);
-        const context = browser.contexts()[0];
-        if (!context) {
-          await browser.close();
-          throw new Error("Platform browser context unavailable");
-        }
-        context.setDefaultTimeout(12000);
-        browser.on("disconnected", () => {
-          if (this.contexts.get(key) === existing) {
-            this.contexts.delete(key);
-            this.loginPages.clear();
-          }
-          this.changed();
-        });
-        await this.migrateSessions(context, headless);
-        const timer = setInterval(
-          () => void this.saveStatus(platform, context).catch(() => {}),
-          3000,
-        );
-        timer.unref();
-        browser.once("disconnected", () => clearInterval(timer));
-        await this.saveStatus(platform, context);
-        return context;
-      })();
+  private async openContext(headless: boolean) {
+    const directory = join(this.root, "shared");
+    const browser = await this.chrome.connect(directory, headless);
+    try {
+      const context = browser.contexts()[0];
+      if (!context) throw new Error("Platform browser context unavailable");
+      context.setDefaultTimeout(12000);
+      await this.migrateSessions(context, headless);
+      this.current = context;
       this.contextHeadless = headless;
-      this.contexts.set(key, existing);
-      existing.catch(() => {
-        if (this.contexts.get(key) === existing) this.contexts.delete(key);
+      const timer = setInterval(
+        () => void this.saveStatus(context).catch(() => {}),
+        3000,
+      );
+      timer.unref();
+      browser.once("disconnected", () => {
+        clearInterval(timer);
+        if (this.current === context) {
+          this.current = undefined;
+          this.loginPages.clear();
+          this.changed();
+        }
       });
+      await this.saveStatus(context);
+      return context;
+    } catch (error) {
+      await browser.close().catch(() => {});
+      throw error;
     }
-    return existing;
   }
   private async migrateSessions(context: BrowserContext, headless: boolean) {
     for (const platform of ["github", "x", "xiaohongshu"] as const) {
@@ -293,11 +232,9 @@ export class PlatformBrowser {
             ),
         );
         if (fresh.length) await context.addCookies(fresh);
-        await writeFile(
-          marker,
-          JSON.stringify({ migratedAt: new Date().toISOString() }),
-          { mode: 0o600 },
-        );
+        await writePrivateJson(marker, {
+          migratedAt: new Date().toISOString(),
+        });
       } finally {
         await this.chrome.close(old, previous);
       }
@@ -314,20 +251,17 @@ export class PlatformBrowser {
   async status(platform: LoginSite) {
     await this.loadAccounts();
     // Query existing profiles without launching a browser just to paint settings.
-    let cookies: any[] = [];
-    const running = this.contexts.get("web");
-    if (running) {
-      try {
-        const context = await running;
-        cookies = await context.cookies();
-        this.updateAccounts(cookies);
-      } catch {}
-    } else {
-      cookies = (await this.savedSessionCookies(platform)) ?? [];
-    }
+    const context = this.current;
+    const live = await context?.cookies();
+    if (live) this.updateAccounts(live);
+    const cookies =
+      live ??
+      this.lastSessionCookies ??
+      (await this.savedSessionCookies(platform)) ??
+      [];
     const connected =
       !this.searchLoginBlocked.has(platform) &&
-      signedIn(platform, cookies, !running);
+      signedIn(platform, cookies, !live && !this.lastSessionCookies);
     return {
       signedIn: connected,
       installed: !!chromeExecutable(),
@@ -336,14 +270,15 @@ export class PlatformBrowser {
         : {}),
     };
   }
-  private saveStatus(platform: BrowserSite, context: BrowserContext) {
+  private saveStatus(context: BrowserContext) {
     const operation = this.statusQueue
       .catch(() => {})
-      .then(() => this.commitStatus(platform, context));
+      .then(() => this.commitStatus(context));
     this.statusQueue = operation;
     return operation;
   }
-  private async commitStatus(_platform: BrowserSite, context: BrowserContext) {
+  private async commitStatus(context: BrowserContext) {
+    if (context !== this.current) return;
     await this.loadAccounts();
     const cookies = await context.cookies();
     this.lastSessionCookies = cookies.map(({ name, domain, expires }) => ({
@@ -352,31 +287,34 @@ export class PlatformBrowser {
       expires,
     }));
     this.updateAccounts(cookies);
-    await writeFile(
-      join(this.root, "shared", "postrove-session-status.json"),
-      JSON.stringify({
-        accounts: this.accounts,
-        cookies: this.lastSessionCookies,
-      }),
-      { mode: 0o600 },
+    const data = { accounts: this.accounts, cookies: this.lastSessionCookies };
+    const serialized = JSON.stringify(data);
+    if (serialized !== this.savedStatus) {
+      await writePrivateJson(
+        join(this.root, "shared", "postrove-session-status.json"),
+        data,
+      );
+      this.savedStatus = serialized;
+    }
+    // The optional note reader retries on the next tick. Its file must never
+    // block a search or a login on another platform.
+    if (this.xhs?.installed())
+      await this.xhs.importBrowserCookies(cookies).catch(() => {});
+    const published = JSON.stringify(
+      loginSites.map((site) => [
+        signedIn(site, cookies),
+        this.accounts[site]?.account,
+      ]),
     );
-    if (this.xhs?.installed()) await this.xhs.importBrowserCookies(cookies);
-    for (const platform of loginSites) {
-      const status = JSON.stringify({
-        signedIn: signedIn(platform, cookies),
-        account: this.accounts[platform]?.account,
-      });
-      if (this.statusCache.get(platform) !== status) {
-        this.statusCache.set(platform, status);
-        this.changed();
-      }
+    if (this.publishedStatus !== published) {
+      this.publishedStatus = published;
+      this.changed();
     }
   }
 
   private loadAccounts() {
     return (this.accountMetadata ??= (async () => {
       try {
-        const { readFile } = await import("node:fs/promises");
         const saved = JSON.parse(
           await readFile(
             join(this.root, "shared", "postrove-session-status.json"),
@@ -402,35 +340,30 @@ export class PlatformBrowser {
       if (seen && previous !== session) this.forgetSearchLoginBlock(site);
       if (!session || this.accounts[site]?.session !== session)
         delete this.accounts[site];
-      if (
-        session &&
-        ((seen && previous !== session) || this.pendingLogins.has(site))
-      ) {
-        this.pendingLogins.delete(site);
-        // Login capture shares the browser barrier with explicit account actions.
+      // Cookie rotation invalidates the old identity but must not launch a
+      // network lookup or hold the shared browser for an unrelated platform.
+      if (session && this.pendingLogins.delete(site)) {
         void this.refreshAccount(site).catch(() => {});
       }
     }
   }
   refreshAccount(site: LoginSite) {
-    return this.jobs.run(async () => {
-      const context = await this.openQueuedContext(
-        site,
-        this.contextHeadless ?? this.taskHeadless(),
-      );
-      const cookies = await context.cookies();
-      if (!signedIn(site, cookies)) throw new Error("Account login required");
-      const session = accountSession(site, cookies);
-      const key = `${site}:${session}`;
-      let pending = this.accountAttempts.get(key);
-      if (!pending) {
-        pending = this.captureAccount(site, context, session).finally(() =>
-          this.accountAttempts.delete(key),
+    const key = `${site}:${this.observedSessions.get(site) ?? ""}`;
+    const pending = this.accountAttempts.get(key);
+    if (pending) return pending;
+    const attempt = this.jobs
+      .run(async () => {
+        const context = await this.openQueuedContext(
+          site,
+          this.contextHeadless ?? this.taskHeadless(),
         );
-        this.accountAttempts.set(key, pending);
-      }
-      await pending;
-    });
+        const cookies = await context.cookies();
+        if (!signedIn(site, cookies)) throw new Error("Account login required");
+        await this.captureAccount(site, context, accountSession(site, cookies));
+      })
+      .finally(() => this.accountAttempts.delete(key));
+    this.accountAttempts.set(key, attempt);
+    return attempt;
   }
   private async captureAccount(
     site: LoginSite,
@@ -447,7 +380,7 @@ export class PlatformBrowser {
       try {
         await page.setViewportSize({ width: 1280, height: 900 });
         if (this.contextHeadless) await this.chrome.useChromeIdentity(page);
-        await page.goto(accountHomes[site], {
+        await page.goto(accountSites[site].home, {
           waitUntil: "commit",
           timeout: 20000,
         });
@@ -466,51 +399,53 @@ export class PlatformBrowser {
       throw new Error("Account changed during refresh");
     if (!account) throw new Error("Account name unavailable");
     this.accounts[site] = { session, account };
-    await this.saveStatus(site, context);
+    await this.saveStatus(context);
   }
   openHome(platform: LoginSite) {
-    return this.openVisiblePage(platform, accountHomes[platform]);
+    return this.openVisiblePage(platform, accountSites[platform].home);
   }
 
   openAccountAction(platform: Exclude<LoginSite, "bilibili">) {
-    return this.openVisiblePage(platform, accountActionUrls[platform]);
-  }
-
-  private openVisiblePage(platform: LoginSite, url: string) {
-    return this.jobs.run(async () => {
-      const context = await this.openQueuedContext(platform, false);
-      const page = await context.newPage();
-      await page.bringToFront();
-      await page.goto(url, {
-        waitUntil: "commit",
-        timeout: 30_000,
-      });
-      await page.bringToFront();
-      await this.saveStatus(platform, context);
-    });
+    return this.openVisiblePage(platform, accountSites[platform].action);
   }
 
   login(platform: LoginSite) {
-    return this.jobs.run(() => this.openLogin(platform));
+    return this.openVisiblePage(platform, accountSites[platform].login, true);
   }
-  private async openLogin(platform: LoginSite) {
-    const context = await this.openQueuedContext(platform, false);
-    const existing = this.loginPages.get(platform);
-    if (existing && !existing.isClosed()) {
-      await existing.bringToFront();
-      return;
-    }
-    const page = await context.newPage();
-    this.loginPages.set(platform, page);
-    this.pendingLogins.add(platform);
-    await page.goto(loginUrls[platform], { waitUntil: "domcontentloaded" });
-    await page.bringToFront();
-    page.on("close", () => {
-      if (this.loginPages.get(platform) === page)
-        this.loginPages.delete(platform);
-      void this.saveStatus(platform, context)
-        .then(() => this.forgetSearchLoginBlock(platform))
-        .catch(() => {});
+
+  private openVisiblePage(platform: LoginSite, url: string, login = false) {
+    return this.jobs.run(async () => {
+      const context = await this.openQueuedContext(platform, false);
+      const existing = login && this.loginPages.get(platform);
+      if (existing && !existing.isClosed()) return existing.bringToFront();
+      const page = await context.newPage();
+      if (login) {
+        this.loginPages.set(platform, page);
+        this.pendingLogins.add(platform);
+        page.once("close", () => {
+          if (this.loginPages.get(platform) !== page) return;
+          this.loginPages.delete(platform);
+          void this.saveStatus(context)
+            .then(() => this.forgetSearchLoginBlock(platform))
+            .catch(() => {});
+        });
+      }
+      try {
+        await page.bringToFront();
+        await page.goto(url, {
+          waitUntil: login ? "domcontentloaded" : "commit",
+          timeout: 30_000,
+        });
+        await page.bringToFront();
+        await this.saveStatus(context);
+      } catch (error) {
+        if (login) {
+          this.pendingLogins.delete(platform);
+          this.loginPages.delete(platform);
+        }
+        await page.close().catch(() => {});
+        throw error;
+      }
     });
   }
   logout(platform: LoginSite) {
@@ -519,12 +454,13 @@ export class PlatformBrowser {
   private async clearLogin(platform: LoginSite) {
     const context = await this.openQueuedContext(platform);
     await context.clearCookies({
-      domain: sessionDomains[platform],
+      domain: accountSites[platform].domain,
     });
     await this.chrome.clearPreviousSession(join(this.root, platform));
+    this.pendingLogins.delete(platform);
     const login = this.loginPages.get(platform);
     await login?.close().catch(() => {});
-    await this.saveStatus(platform, context);
+    await this.saveStatus(context);
     if (platform === "xiaohongshu") await this.xhs?.logout();
   }
   async exclusive<T>(
@@ -551,7 +487,7 @@ export class PlatformBrowser {
         } finally {
           signal.removeEventListener("abort", abort);
           await page?.close().catch(() => {});
-          if (context) await this.saveStatus(platform, context).catch(() => {});
+          if (context) await this.saveStatus(context).catch(() => {});
           if (--this.activeTasks === 0) this.activeHeadless = undefined;
         }
       },
@@ -1033,18 +969,16 @@ export class PlatformBrowser {
     this.closing = true;
     await this.jobs.close();
     await this.contextQueue.catch(() => {});
-    await Promise.all(
-      [...this.contexts.entries()].map(async ([platform, pending]) => {
-        try {
-          const context = await pending;
-          await this.saveStatus(platform, context).catch(() => {});
-          const browser = context.browser();
-          if (browser)
-            await this.chrome.close(join(this.root, "shared"), browser);
-        } catch {}
-      }),
-    );
+    const context = this.current;
+    if (context) {
+      await this.saveStatus(context).catch(() => {});
+      const browser = context.browser();
+      if (browser)
+        await this.chrome
+          .close(join(this.root, "shared"), browser)
+          .catch(() => {});
+    }
     await this.chrome.shutdown();
-    this.contexts.clear();
+    this.current = undefined;
   }
 }

@@ -38,6 +38,7 @@ import {
 } from "../shared/focus-search-contracts";
 import { FocusSearchStore } from "./storage/focus-search-store";
 import { FocusSearchService } from "./services/focus-search/service";
+import { registerPlatformIpc } from "./services/platform-ipc";
 import { PlatformBrowser } from "./services/platform-browser";
 import { BrowserAgent, type SearchProgress } from "./services/browser-agent";
 import { searchChannels } from "../shared/ipc-contracts";
@@ -47,14 +48,7 @@ import type { Language } from "../shared/language";
 import { app, clipboard, safeStorage, shell, utilityProcess } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  channels,
-  modelChannels,
-  platformConnectionChannels,
-  readingSiteChannels,
-  xChannels,
-  xhsChannels,
-} from "../shared/ipc-contracts";
+import { channels, modelChannels } from "../shared/ipc-contracts";
 import { TaskStore } from "./storage/task-store";
 import { ForwardingStore } from "./services/forwarding/store";
 import { ForwardingPipelineService } from "./services/forwarding/service";
@@ -71,6 +65,7 @@ import {
   configureMainModelNetwork,
 } from "./services/worker-environment";
 import { ModelService, ModelSettingsError } from "./services/model-service";
+import { legacySecretReader } from "./storage/legacy-secret";
 import { ModelStore } from "./storage/model-store";
 import {
   encodeLocalIntegrationSecret,
@@ -91,7 +86,6 @@ import {
   advisorIdSchema,
   allowsGuest,
   type AdvisorId,
-  platformConnectionIdSchema,
   platformConnections,
   legacyAdvisor,
 } from "../shared/advisor-contracts";
@@ -137,43 +131,14 @@ export async function initializeServices(
     resourcesPath: process.resourcesPath,
     cwd: process.cwd(),
   });
-  const legacyIntegrationAvailable = () => {
-    if (
-      process.env.POSTROVE_TEST_DATA &&
-      process.env.POSTROVE_EVAL_DENY_KEYCHAIN === "1"
-    )
-      throw new Error("EV-14: legacy Safe Storage access attempted");
-    return (
-      safeStorage.isEncryptionAvailable() &&
-      (process.platform !== "linux" ||
-        safeStorage.getSelectedStorageBackend() !== "basic_text")
-    );
-  };
-  const decryptLegacyIntegration = (value: string) => {
-    if (!legacyIntegrationAvailable())
-      throw new Error("旧凭据需要一次钥匙串读取");
-    if (
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-        value,
-      )
-    )
-      throw new Error("旧凭据格式无效");
-    return safeStorage.decryptString(Buffer.from(value, "base64"));
-  };
+  const readLegacy = legacySecretReader(safeStorage);
 
   const restoreModelNetwork = configureMainModelNetwork();
   models = new ModelService({
     root: join(app.getPath("userData"), "pi"),
     storage: new ModelStore(
       join(app.getPath("userData"), "model-connection.enc"),
-      {
-        available: () =>
-          safeStorage.isEncryptionAvailable() &&
-          (process.platform !== "linux" ||
-            safeStorage.getSelectedStorageBackend() !== "basic_text"),
-        encrypt: (text) => safeStorage.encryptString(text),
-        decrypt: (bytes) => safeStorage.decryptString(bytes),
-      },
+      readLegacy,
     ),
     openLogin: (url) => shell.openExternal(url),
     check: checkModel,
@@ -297,7 +262,7 @@ export async function initializeServices(
   await migrateQueuedIntegrationSecrets(
     join(app.getPath("userData"), "forwarding.json"),
     "forwarding",
-    decryptLegacyIntegration,
+    readLegacy,
   );
   await forwardingStore.open();
   forwarding = new ForwardingPipelineService({
@@ -329,10 +294,7 @@ export async function initializeServices(
     },
     changed,
     protectSensitive: async (value) => encodeLocalIntegrationSecret(value),
-    revealSensitive: async (value) => {
-      const local = readLocalIntegrationSecret(value);
-      return local ?? decryptLegacyIntegration(value);
-    },
+    revealSensitive: async (value) => readLocalIntegrationSecret(value),
     ...(profileMode === "test"
       ? {}
       : {
@@ -588,15 +550,12 @@ export async function initializeServices(
   await migrateQueuedIntegrationSecrets(
     join(app.getPath("userData"), "telegram.json"),
     "telegram",
-    decryptLegacyIntegration,
+    readLegacy,
   );
   await telegramStore.open();
   telegramCredentials = new TelegramCredentialStore(
     join(app.getPath("userData"), "telegram-bot-token.enc"),
-    {
-      isEncryptionAvailable: legacyIntegrationAvailable,
-      decryptString: (bytes) => safeStorage.decryptString(bytes),
-    },
+    readLegacy,
   );
   telegram = new TelegramService(
     telegramStore,
@@ -641,11 +600,7 @@ export async function initializeServices(
       await forwarding!.submitBot(request);
     },
     protect: async (value) => encodeLocalIntegrationSecret(value),
-    reveal: async (value) => {
-      const result = readLocalIntegrationSecret(value);
-      if (result === undefined) throw new Error("Invalid local token");
-      return result;
-    },
+    reveal: async (value) => readLocalIntegrationSecret(value),
     changed,
   });
   if (profileMode === "installed" && feishuCredentials.get())
@@ -687,17 +642,18 @@ export async function initializeServices(
     });
   registerTaskIpc(
     {
-      snapshots: () =>
-        taskView!
-          .snapshots()
+      snapshots: () => {
+        const reading = forwarding!.list();
+        const sources = new Map(reading.map((task) => [task.taskId, task]));
+        const reports = new Map(
+          search.reports().map((report) => [report.taskId, report]),
+        );
+        return taskView!
+          .snapshots(reading)
           .filter((t) => !deletions.hidden("task", t.taskId))
           .map((task) => {
-            const report = search
-              .reports()
-              .find((r) => r.taskId === task.taskId);
-            const parsed = forwarding!
-              .list()
-              .find((r) => r.taskId === task.taskId);
+            const report = reports.get(task.taskId);
+            const parsed = sources.get(task.taskId);
             const resultDeleted = report
               ? deletions.hidden("search", report.reportId)
               : !!parsed && deletions.hidden("parsed", parsed.materialId);
@@ -705,14 +661,14 @@ export async function initializeServices(
               ...task,
               label:
                 report?.question ??
-                (parsed
-                  ? (forwarding!.read(task.taskId).task.report?.source.title ??
-                    parsed.target.sourceUrl)
-                  : task.label),
+                parsed?.reportTitle ??
+                parsed?.target.sourceUrl ??
+                task.label,
               result: resultDeleted ? undefined : task.result,
               resultDeleted,
             };
-          }),
+          });
+      },
       activities: (taskId) =>
         deletions.hidden("task", taskId) ? [] : taskView!.activities(taskId),
     },
@@ -933,22 +889,24 @@ export async function initializeServices(
         return { ok: false, message: "Invalid search request" };
       try {
         let value: unknown;
-        if (channel === searchChannels.reports)
+        if (channel === searchChannels.reports) {
+          const hiddenTasks = new Set(
+            forwardingStore.snapshot(({ tasks }) =>
+              tasks
+                .filter((task) => deletions.hidden("parsed", task.materialId))
+                .map((task) => task.taskId),
+            ),
+          );
           value = search
             .reports()
             .filter((r) => !deletions.hidden("search", r.reportId))
             .map((report) => ({
               ...report,
-              submissions: report.submissions.filter((reservation) => {
-                const parsed = forwarding!
-                  .list()
-                  .find((t) => t.taskId === reservation.taskId);
-                return (
-                  !parsed || !deletions.hidden("parsed", parsed.materialId)
-                );
-              }),
+              submissions: report.submissions.filter(
+                (reservation) => !hiddenTasks.has(reservation.taskId),
+              ),
             }));
-        else if (channel === searchChannels.follows) value = search.follows();
+        } else if (channel === searchChannels.follows) value = search.follows();
         else if (channel === searchChannels.saveFollow)
           value = await search.saveFollow(args[0]);
         else if (channel === searchChannels.updateFollow)
@@ -1013,121 +971,7 @@ export async function initializeServices(
       }
     });
   stage("external_ipc");
-  for (const channel of Object.values(platformConnectionChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length !== 1
-      )
-        return { ok: false, message: "无效的请求" };
-      const id = platformConnectionIdSchema.safeParse(args[0]);
-      if (!id.success) return { ok: false, message: "无效的请求" };
-      const connection = platformConnections.find(
-        (item) => item.id === id.data,
-      )!;
-      try {
-        if (channel === platformConnectionChannels.status)
-          return { ok: true, value: await browser.status(connection.site) };
-        if (channel === platformConnectionChannels.login)
-          await browser.login(connection.site);
-        else if (channel === platformConnectionChannels.refreshAccount)
-          await browser.refreshAccount(connection.site);
-        else if (channel === platformConnectionChannels.home)
-          await browser.openHome(connection.site);
-        else if (channel === platformConnectionChannels.openAccountAction)
-          await browser.openAccountAction(connection.site);
-        else await browser.logout(connection.site);
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: channel.endsWith(":refresh-account")
-            ? "账号名称刷新失败，请稍后重试"
-            : "平台登录操作未完成，请稍后重试",
-        };
-      }
-    });
-
-  for (const channel of Object.values(readingSiteChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length !== 1 ||
-        args[0] !== "bilibili"
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === readingSiteChannels.status)
-          return { ok: true, value: await browser.status("bilibili") };
-        if (channel === readingSiteChannels.login)
-          await browser.login("bilibili");
-        else if (channel === readingSiteChannels.refreshAccount)
-          await browser.refreshAccount("bilibili");
-        else if (channel === readingSiteChannels.home)
-          await browser.openHome("bilibili");
-        else await browser.logout("bilibili");
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: channel.endsWith(":refresh-account")
-            ? "账号名称刷新失败，请稍后重试"
-            : "平台登录操作未完成，请稍后重试",
-        };
-      }
-    });
-
-  for (const channel of Object.values(xChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === xChannels.status)
-          return { ok: true, value: await browser.status("x") };
-        if (channel === xChannels.login) await browser.login("x");
-        else await browser.logout("x");
-        return { ok: true, value: undefined };
-      } catch {
-        return { ok: false, message: "X 登录状态操作未完成，请稍后重试" };
-      }
-    });
-
-  for (const channel of Object.values(xhsChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === xhsChannels.status)
-          return { ok: true, value: await browser.status("xiaohongshu") };
-        if (channel === xhsChannels.login) {
-          await browser.login("xiaohongshu");
-          return { ok: true, value: undefined };
-        }
-        await browser.logout("xiaohongshu");
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: xhsAuth!.installed()
-            ? "小红书连接未完成，请检查网络或稍后重试"
-            : "小红书组件不可用，请重新安装应用",
-        };
-      }
-    });
+  registerPlatformIpc(browser, expected, () => xhsAuth!.installed());
 
   for (const channel of Object.values(modelChannels))
     handle(channel, async (event, ...args: unknown[]) => {

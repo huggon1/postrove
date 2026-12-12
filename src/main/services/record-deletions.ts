@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { writePrivateJson } from "../storage/json-store";
 import {
   deletionStateSchema,
   type RecordRef,
@@ -51,9 +51,7 @@ export class RecordDeletions {
   }
   private async save(next: typeof this.state) {
     deletionStateSchema.parse(next);
-    await mkdir(dirname(this.file), { recursive: true });
-    await writeFile(`${this.file}.tmp`, JSON.stringify(next), { mode: 0o600 });
-    await rename(`${this.file}.tmp`, this.file);
+    await writePrivateJson(this.file, next);
     this.state = next;
     this.changed();
   }

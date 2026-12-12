@@ -2,6 +2,7 @@ import { ApplicationUpdates } from "./services/application-updates";
 import { createElectronUpdateDriver } from "./services/electron-update-driver";
 import { registerUpdateIpc } from "./services/application-updates-ipc";
 import { updateChannels } from "../shared/update-contracts";
+import { importingLegacySecrets } from "./storage/legacy-secret";
 import { claimProfile } from "./runtime/profile-lock";
 import { nativeText } from "./native-language";
 import { installMenu } from "./menu";
@@ -22,6 +23,8 @@ protocol.registerSchemesAsPrivileged(
   })),
 );
 app.setName("Postrove");
+if (process.platform === "darwin" && !importingLegacySecrets())
+  app.commandLine.appendSwitch("use-mock-keychain");
 app.setPath(
   "userData",
   process.env.POSTROVE_TEST_DATA

@@ -1,153 +1,117 @@
 import { z } from "zod";
 import type { Language } from "./language";
+import { sourceProfiles, type SourceProfileId } from "./source-profiles";
 
-export const advisorIdSchema = z.enum([
-  "x-grok-zh",
-  "x-grok-en",
-  "xiaohongshu-diandian-zh",
-  "youtube-gemini-zh",
-  "youtube-gemini-en",
-  "reddit-ai-en",
-]);
-export type AdvisorId = z.infer<typeof advisorIdSchema>;
-export const advisors = [
-  {
-    id: "x-grok-zh",
-    connectionId: "x-grok",
-    platform: "x",
-    name: "Grok",
-    language: "zh-CN",
-    skill: "x-search",
-  },
-  {
-    id: "x-grok-en",
-    connectionId: "x-grok",
-    platform: "x",
-    name: "Grok",
-    language: "en",
-    skill: "x-search",
-  },
-  {
-    id: "xiaohongshu-diandian-zh",
-    connectionId: "xiaohongshu-diandian",
-    platform: "xiaohongshu",
-    name: "点点",
-    language: "zh-CN",
-    skill: "xiaohongshu-search",
-  },
-  {
-    id: "youtube-gemini-zh",
-    connectionId: "gemini-web",
-    platform: "youtube",
-    name: "Gemini",
-    language: "zh-CN",
-    skill: "gemini-youtube-search",
-  },
-  {
-    id: "youtube-gemini-en",
-    connectionId: "gemini-web",
-    platform: "youtube",
-    name: "Gemini",
-    language: "en",
-    skill: "gemini-youtube-search",
-  },
-  {
-    id: "reddit-ai-en",
-    connectionId: "reddit-web",
-    platform: "reddit",
-    name: "Reddit AI",
-    language: "en",
-    skill: "reddit-search",
-  },
-] as const;
+// A website session can serve several search routes. IDs are persisted in old
+// reports, so adding a locale must never rename an existing expert.
+const connections = {
+  "x-grok": { site: "x", name: "Grok", guest: false },
+  "xiaohongshu-diandian": { site: "xiaohongshu", name: "点点", guest: false },
+  "gemini-web": { site: "gemini", name: "Gemini", guest: false },
+  "reddit-web": { site: "reddit", name: "Reddit AI", guest: true },
+} as const;
+
 export const advisorRoutes = [
-  { id: "x-grok", connectionId: "x-grok", platform: "x", skill: "x-search" },
+  {
+    id: "x-grok",
+    connectionId: "x-grok",
+    platform: "x",
+    skill: "x-search",
+    experts: [
+      ["zh-CN", "x-grok-zh"],
+      ["en", "x-grok-en"],
+    ],
+    legacy: "en",
+  },
   {
     id: "xiaohongshu-diandian",
     connectionId: "xiaohongshu-diandian",
     platform: "xiaohongshu",
     skill: "xiaohongshu-search",
+    experts: [["zh-CN", "xiaohongshu-diandian-zh"]],
+    legacy: "zh-CN",
   },
   {
     id: "youtube-gemini",
     connectionId: "gemini-web",
     platform: "youtube",
     skill: "gemini-youtube-search",
+    experts: [
+      ["zh-CN", "youtube-gemini-zh"],
+      ["en", "youtube-gemini-en"],
+    ],
+    legacy: "zh-CN",
   },
   {
     id: "reddit-ai",
     connectionId: "reddit-web",
     platform: "reddit",
     skill: "reddit-search",
+    experts: [["en", "reddit-ai-en"]],
+    legacy: "en",
   },
-] as const;
+] as const satisfies readonly {
+  id: string;
+  connectionId: keyof typeof connections;
+  platform: SourceProfileId;
+  skill: string;
+  experts: readonly (readonly [Language, string])[];
+  legacy: Language;
+}[];
+
 export type AdvisorRoute = (typeof advisorRoutes)[number];
-export function advisorRouteFor(advisor: Advisor): AdvisorRoute {
-  return advisorRoutes.find(
-    (route) =>
-      route.connectionId === advisor.connectionId &&
-      route.platform === advisor.platform,
-  )!;
-}
-export const platformConnectionIdSchema = z.enum([
-  "x-grok",
-  "xiaohongshu-diandian",
-  "gemini-web",
-  "reddit-web",
-]);
-export type PlatformConnectionId = z.infer<typeof platformConnectionIdSchema>;
-export const platformConnections = [
-  {
-    id: "x-grok",
-    site: "x",
-    name: "Grok",
-    source: "X",
-    advisorId: "x-grok-zh",
-  },
-  {
-    id: "xiaohongshu-diandian",
-    site: "xiaohongshu",
-    name: "点点",
-    source: "小红书",
-    advisorId: "xiaohongshu-diandian-zh",
-  },
-  {
-    id: "gemini-web",
-    site: "gemini",
-    name: "Gemini",
-    source: "YouTube",
-    advisorId: "youtube-gemini-zh",
-  },
-  {
-    id: "reddit-web",
-    site: "reddit",
-    name: "Reddit AI",
-    source: "Reddit",
-    advisorId: "reddit-ai-en",
-  },
-] as const;
+export const advisors = advisorRoutes.flatMap(
+  ({ connectionId, platform, skill, experts }) =>
+    experts.map(([language, id]) => ({
+      id,
+      connectionId,
+      platform,
+      name: connections[connectionId].name,
+      language,
+      skill,
+    })),
+);
 export type Advisor = (typeof advisors)[number];
+export const advisorIdSchema = z.enum(advisors.map(({ id }) => id));
+export type AdvisorId = Advisor["id"];
+export const platformConnectionIdSchema = z.enum([
+  ...new Set(advisorRoutes.map((route) => route.connectionId)),
+]);
+export type PlatformConnectionId = AdvisorRoute["connectionId"];
+export const platformConnections = platformConnectionIdSchema.options.map(
+  (id) => {
+    const route = advisorRoutes.find((route) => route.connectionId === id)!;
+    return {
+      id,
+      ...connections[id],
+      source: sourceProfiles[route.platform].name,
+      advisorId: route.experts[0][1],
+    };
+  },
+);
+
 export const allowsGuest = (connectionId: string) =>
-  connectionId === "reddit-web";
+  platformConnections.some((item) => item.id === connectionId && item.guest);
+
 export function advisorById(id: AdvisorId): Advisor {
   return advisors.find((advisor) => advisor.id === id)!;
+}
+export function advisorRouteFor(advisor: Advisor): AdvisorRoute {
+  return advisorRoutes.find((route) =>
+    route.experts.some(([, id]) => id === advisor.id),
+  )!;
 }
 export function legacyAdvisor(
   platform: Advisor["platform"],
   language?: Language,
 ): AdvisorId {
-  return platform === "x"
-    ? language === "zh-CN"
-      ? "x-grok-zh"
-      : "x-grok-en"
-    : platform === "youtube"
-      ? language === "en"
-        ? "youtube-gemini-en"
-        : "youtube-gemini-zh"
-      : platform === "reddit"
-        ? "reddit-ai-en"
-        : "xiaohongshu-diandian-zh";
+  const { experts, legacy } = advisorRoutes.find(
+    (route) => route.platform === platform,
+  )!;
+  return (experts.find(([locale]) => locale === (language ?? legacy)) ??
+    experts[0])[1];
 }
+
 export const advisorSettingsSchema = z
   .object({
     version: z.literal(1),

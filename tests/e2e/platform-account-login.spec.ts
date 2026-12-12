@@ -21,7 +21,18 @@ test("login captures one account snapshot; explicit refresh updates it", async (
         body: `<button data-testid="SideNav_AccountSwitcher_Button">${name}<span>@fixture_account</span></button>`,
       });
     });
+    await context.route(
+      "https://x.com/i/flow/login",
+      (route) => route.abort("failed"),
+      { times: 1 },
+    );
+    await expect(browser.login("x")).rejects.toThrow(/ERR_FAILED/);
     await browser.login("x");
+    expect(
+      context
+        .pages()
+        .some((page) => page.url() === "https://x.com/i/flow/login"),
+    ).toBe(true);
     await context.addCookies([
       {
         name: "auth_token",
@@ -39,7 +50,10 @@ test("login captures one account snapshot; explicit refresh updates it", async (
     await new Promise((resolve) => setTimeout(resolve, 3500));
     expect((await browser.status("x")).account?.name).toBe("First account");
     expect(homeVisits).toBe(1);
-    await browser.refreshAccount("x");
+    await Promise.all([
+      browser.refreshAccount("x"),
+      browser.refreshAccount("x"),
+    ]);
     expect((await browser.status("x")).account?.name).toBe("Renamed account");
     expect(homeVisits).toBe(2);
   } finally {

@@ -3,9 +3,7 @@ import { botOriginSchema } from "../../../shared/bot-contracts";
 import { readingMaterialsSchema } from "../../../shared/reading-contracts";
 import { promptExecutionSchema } from "../../../shared/execution-contracts";
 import { languageSchema, type Language } from "../../../shared/language";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { renameWithRetry } from "../../storage/rename-with-retry";
+import { JsonStore } from "../../storage/json-store";
 import { z } from "zod";
 import {
   sourceSchema,
@@ -109,41 +107,19 @@ export const emptyForwardingState = (): ForwardingState => ({
   tasks: [],
 });
 
-export class ForwardingStore {
-  private state = emptyForwardingState();
-  private queue: Promise<unknown> = Promise.resolve();
-
-  constructor(private readonly file: string) {}
-
-  async open() {
-    try {
-      this.state = forwardingStateSchema.parse(
-        JSON.parse(await readFile(this.file, "utf8")),
-      );
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-        throw new Error("转发任务数据无法读取，原文件已保留");
-    }
+export class ForwardingStore extends JsonStore<ForwardingState> {
+  task(taskId: string) {
+    return this.snapshot(({ tasks }) =>
+      tasks.find((task) => task.taskId === taskId),
+    );
   }
-
-  snapshot() {
-    return structuredClone(this.state);
-  }
-
-  update(change: (state: ForwardingState) => void) {
-    const operation = this.queue.then(async () => {
-      const next = this.snapshot();
-      change(next);
-      forwardingStateSchema.parse(next);
-      await mkdir(dirname(this.file), { recursive: true });
-      await writeFile(`${this.file}.tmp`, JSON.stringify(next), {
-        mode: 0o600,
-      });
-      await renameWithRetry(`${this.file}.tmp`, this.file);
-      this.state = next;
-    });
-    this.queue = operation.catch(() => {});
-    return operation;
+  constructor(file: string) {
+    super(
+      file,
+      forwardingStateSchema,
+      emptyForwardingState(),
+      "转发任务数据无法读取，原文件已保留",
+    );
   }
 }
 

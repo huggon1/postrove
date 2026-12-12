@@ -2,31 +2,25 @@ import {
   ReadingFailure,
   readingDiagnostic,
 } from "../../shared/reading-diagnostics";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile, rm } from "node:fs/promises";
-import { createServer } from "node:net";
+import { mkdir, rm } from "node:fs/promises";
+import { loopbackPort } from "./loopback-port";
+import type { Cookie } from "playwright-core";
+import { createWorkerEnvironment } from "./worker-environment";
+import { accountSites } from "./platform-account";
+import { writePrivateJson } from "../storage/json-store";
 import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { XhsSession } from "../../shared/platform-contracts";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-async function freePort() {
-  return new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string")
-        return reject(new Error("无可用端口"));
-      server.close(() => resolve(address.port));
-    });
-  });
-}
 export class XhsAuth {
   private process?: ChildProcess;
   private connection?: XhsSession;
   private starting?: Promise<XhsSession>;
+  private cookieHash?: string;
+  private cookieWriteFailed = false;
   constructor(
     private dataDir: string,
     private runtimeRoot: string,
@@ -42,6 +36,11 @@ export class XhsAuth {
     return existsSync(this.executable());
   }
   async connect(): Promise<XhsSession> {
+    if (this.cookieWriteFailed)
+      throw new ReadingFailure(
+        readingDiagnostic("component_unavailable", "readiness"),
+        "小红书组件不可用",
+      );
     if (this.connection && this.process?.exitCode === null)
       return this.connection;
     if (this.starting) return this.starting;
@@ -57,7 +56,7 @@ export class XhsAuth {
         "小红书组件不可用",
       );
     await mkdir(this.dataDir, { recursive: true, mode: 0o700 });
-    const port = await freePort();
+    const port = await loopbackPort();
     const connection = {
       url: `http://127.0.0.1:${port}`,
       token: randomBytes(32).toString("hex"),
@@ -69,7 +68,7 @@ export class XhsAuth {
     const child = spawn(this.executable(), ["-port", `127.0.0.1:${port}`], {
       cwd: this.dataDir,
       env: {
-        ...process.env,
+        ...createWorkerEnvironment(),
         AUTH_TOKEN: connection.token,
         COOKIES_PATH: join(this.dataDir, "cookies.json"),
         ...(browser && existsSync(browser) ? { ROD_BROWSER_BIN: browser } : {}),
@@ -79,24 +78,22 @@ export class XhsAuth {
       windowsHide: true,
     });
     this.process = child;
-    let failedToSpawn = false;
-    child.on("error", () => {
-      failedToSpawn = true;
-      this.connection = undefined;
-      this.changed();
-    });
-    child.on("exit", () => {
+    const stopped = () => {
+      if (this.process !== child) return;
       this.connection = undefined;
       this.process = undefined;
       this.changed();
-    });
+    };
+    child.once("error", stopped);
+    child.once("exit", stopped);
     for (let attempt = 0; attempt < 120; attempt++) {
-      if (failedToSpawn || child.exitCode !== null || child.killed) break;
+      if (this.process !== child || child.exitCode !== null || child.killed)
+        break;
       try {
         const response = await fetch(`${connection.url}/health`, {
           signal: AbortSignal.timeout(1000),
         });
-        if (response.ok) {
+        if (response.ok && this.process === child && !child.killed) {
           this.connection = connection;
           this.changed();
           return connection;
@@ -112,41 +109,41 @@ export class XhsAuth {
       "小红书组件启动失败或超时",
     );
   }
-  async importBrowserCookies(
-    cookies: {
-      name: string;
-      value: string;
-      domain: string;
-      path: string;
-      expires: number;
-      httpOnly: boolean;
-      secure: boolean;
-      sameSite: string;
-    }[],
-  ) {
+  async importBrowserCookies(cookies: Cookie[]) {
     const relevant = cookies.filter((c) =>
-      c.domain.includes("xiaohongshu.com"),
+      accountSites.xiaohongshu.domain.test(c.domain),
     );
-    if (!relevant.length) return;
-    await mkdir(this.dataDir, { recursive: true, mode: 0o700 });
-    await writeFile(
-      join(this.dataDir, "cookies.json"),
-      JSON.stringify(
-        relevant.map((c) => ({
-          ...c,
-          expires: c.expires,
-        })),
-      ),
-      { mode: 0o600 },
-    );
+    const file = join(this.dataDir, "cookies.json");
+    if (!relevant.length && !existsSync(file)) {
+      this.cookieHash = undefined;
+      this.cookieWriteFailed = false;
+      return;
+    }
+    const hash = createHash("sha256")
+      .update(JSON.stringify(relevant))
+      .digest("hex");
+    if (!this.cookieWriteFailed && this.cookieHash === hash && existsSync(file))
+      return;
+    try {
+      await writePrivateJson(file, relevant);
+      this.cookieHash = hash;
+      this.cookieWriteFailed = false;
+    } catch (error) {
+      // Never continue a new collection with cookies from the previous login.
+      this.cookieWriteFailed = true;
+      this.shutdown();
+      throw error;
+    }
   }
   async logout() {
     this.shutdown();
+    this.cookieHash = undefined;
     await rm(join(this.dataDir, "cookies.json"), { force: true });
     this.changed();
   }
   shutdown() {
     this.process?.kill();
+    this.process = undefined;
     this.connection = undefined;
   }
 }

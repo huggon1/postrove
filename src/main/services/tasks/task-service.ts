@@ -18,17 +18,20 @@ export class TaskService {
   ) {}
 
   snapshots(): TaskSnapshot[] {
-    return this.store.snapshot().tasks;
+    return this.store.snapshot(({ tasks }) => tasks);
   }
 
   read(taskId: string): TaskSnapshot | undefined {
-    return this.store.snapshot().tasks.find((task) => task.taskId === taskId);
+    return this.store.snapshot(({ tasks }) =>
+      tasks.find((task) => task.taskId === taskId),
+    );
   }
 
   activities(taskId: string): TaskActivity[] {
     return this.store
-      .snapshot()
-      .activities.filter((activity) => activity.taskId === taskId)
+      .snapshot(({ activities }) =>
+        activities.filter((activity) => activity.taskId === taskId),
+      )
       .sort((a, b) => a.sequence - b.sequence);
   }
 

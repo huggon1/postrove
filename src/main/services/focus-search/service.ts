@@ -204,13 +204,15 @@ export class FocusSearchService {
     return nextFollowRun(follow.schedule, new Date(after));
   }
   reports() {
-    return this.store.snapshot().reports;
+    return this.store.snapshot(({ reports }) => reports);
   }
   follows() {
-    return this.store.snapshot().follows;
+    return this.store.snapshot(({ follows }) => follows);
   }
   readTask(taskId: string) {
-    const report = this.reports().find((r) => r.taskId === taskId);
+    const report = this.store.snapshot(({ reports }) =>
+      reports.find((r) => r.taskId === taskId),
+    );
     if (!report) throw new Error("Search report not found");
     return report;
   }
@@ -288,7 +290,11 @@ export class FocusSearchService {
         ).toISOString();
       }
     });
-    for (const report of this.reports()) {
+    const tasks = new Map(
+      this.tasks.snapshots().map((task) => [task.taskId, task]),
+    );
+    const reports = this.reports();
+    for (const report of reports) {
       if (report.status === "queued") {
         await this.tasks.create({
           taskId: report.taskId,
@@ -299,24 +305,27 @@ export class FocusSearchService {
         if (!this.active.has(report.taskId)) this.enqueue(report.taskId);
         continue;
       }
-      const task = this.tasks.read(report.taskId);
+      const task = tasks.get(report.taskId);
       if (
         task &&
         report.finishedAt &&
         report.status &&
         ["completed", "partial", "failed", "stopped"].includes(report.status)
       ) {
-        await this.tasks.reconcileSearchOutcome(
-          report.taskId,
+        const outcome =
           report.taskOutcome ??
-            (report.status === "completed"
-              ? "completed"
-              : report.status === "stopped"
-                ? "cancelled"
-                : "failed"),
-          report.reportId,
-          report.finishedAt,
-        );
+          (report.status === "completed"
+            ? "completed"
+            : report.status === "stopped"
+              ? "cancelled"
+              : "failed");
+        if (task.state !== outcome)
+          await this.tasks.reconcileSearchOutcome(
+            report.taskId,
+            outcome,
+            report.reportId,
+            report.finishedAt,
+          );
       } else if (task && ["queued", "running"].includes(task.state))
         await this.tasks.receive(report.taskId, {
           type: "failed",
@@ -329,7 +338,7 @@ export class FocusSearchService {
           ),
         });
     }
-    for (const report of this.reports())
+    for (const report of reports)
       if (report.finishedAt) await this.options.publish?.(report);
     if (this.timer) clearInterval(this.timer);
     const interval = this.options.schedulerIntervalMs ?? 1000;

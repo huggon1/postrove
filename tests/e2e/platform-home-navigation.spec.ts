@@ -18,6 +18,7 @@ for (const warmHeadless of [false, true])
     );
     const contexts = new WeakSet<BrowserContext>();
     let seeded = false;
+    let lookups = 0;
     // The production mode switch creates a fresh client context. Install controlled
     // responses on that context while retaining the real launcher and cookie transfer.
     const internal = browser as unknown as {
@@ -32,9 +33,10 @@ for (const warmHeadless of [false, true])
       if (!contexts.has(context)) {
         contexts.add(context);
         context.setDefaultNavigationTimeout(300);
-        context.request.get = (async () => ({
-          ok: () => false,
-        })) as unknown as typeof context.request.get;
+        context.request.get = (async () => {
+          lookups++;
+          return { ok: () => false };
+        }) as unknown as typeof context.request.get;
         if (!seeded) {
           await context.addCookies([
             {
@@ -83,7 +85,9 @@ for (const warmHeadless of [false, true])
       releaseScript();
       await home.waitForLoadState("domcontentloaded", { timeout: 5000 });
       expect((await browser.status("xiaohongshu")).account).toBeUndefined();
+      expect(lookups).toBe(0);
       await browser.refreshAccount("xiaohongshu");
+      expect(lookups).toBe(1);
       expect((await browser.status("xiaohongshu")).account).toEqual({
         name: "Late account name",
         handle: "fixture-late",
