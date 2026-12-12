@@ -44,7 +44,9 @@ if (selected && query.has("print")) {
   const title = s.id === "cover" ? `${e(c.hero[0])}<br><em>${e(c.hero[1])}</em>` : e(s.title).replace("\n", "<br>");
   const i = c.scenes.indexOf(s);
   document.body.className = "single-poster";
-  root.innerHTML = `<article class="poster poster-${s.id} ${i % 2 ? "mist" : ""}" id="poster-${s.id}">
+  root.innerHTML = s.id === "cover" && query.get("print") === "social"
+    ? `<article class="social"><header>${brand}<h1>${title}</h1></header>${folio()}</article>`
+    : `<article class="poster poster-${s.id} ${i % 2 ? "mist" : ""}" id="poster-${s.id}">
     <header>${brand}<span class="label">${icon("bookmark")}${e(s.label)}</span></header>
     <h1>${title}</h1>
     <p>${e(s.description)}</p>
