@@ -9,7 +9,7 @@ import { after, before, test } from "node:test";
 import { parse } from "parse5";
 import { buildHomepage } from "../../scripts/homepage/build.mjs";
 import { previewServer } from "../../scripts/homepage/serve.mjs";
-import { copy } from "../../website/content.js";
+import { copy, repo } from "../../website/content.js";
 import { languageFromPath, languageURL, legacyLanguageURL } from "../../website/routes.js";
 
 const root = "https://huggon1.github.io/postrove/";
@@ -135,6 +135,33 @@ for (const [language, name] of Object.entries(pages)) {
     }
   });
 
+  test(`${language} links the checked-in explorer, its other edition and offline exports`, async () => {
+    const directory = en ? "architecture/" : "architecture/zh-CN/";
+    const expected = root + directory;
+    const link = tags(await page(name), "a").find((el) => text(el) === c.architectureLink);
+    assert.equal(new URL(attr(link, "href"), url).href, expected);
+    const map = await page("architecture/" + name);
+    assert.equal(attr(tags(map, "html")[0], "lang"), language);
+    assert.equal(attr(find(map, "rel", "canonical"), "href"), expected);
+    for (const [lang, target] of Object.entries(urls))
+      assert.equal(attr(find(map, "hreflang", lang), "href"), target.replace(root, root + "architecture/"));
+
+    const [home, other] = tags(tags(map, "header")[0], "a");
+    assert.equal(new URL(attr(home, "href"), expected).href, url);
+    assert.equal(new URL(attr(other, "href"), expected).href, root + (en ? "architecture/zh-CN/" : "architecture/"));
+    const github = repo + "/blob/main/";
+    for (const source of tags(tags(map, "footer")[0], "a"))
+      assert.ok(attr(source, "href").startsWith(github + "docs/"));
+    const contract = (doc) => JSON.parse(find(doc, "id", "detail-contract").childNodes[0].value);
+    const original = parse(await readFile(new URL("../../docs/architecture/" + name, import.meta.url), "utf8"));
+    assert.deepEqual(contract(map), { ...contract(original), root: github });
+    assert.ok(tags(map, "script").every((el) => !attr(el, "src")));
+    for (const asset of ["overview.svg", "overview.mmd"]) {
+      const src = new URL("../../docs/" + directory + asset, import.meta.url);
+      assert.deepEqual(await file(directory + asset), await readFile(src));
+    }
+  });
+
   test(`${language} press kit contains every exported 1080 × 1440 PNG`, async () => {
     const zip = await file(`exports/postrove-cards-${language}.zip`);
     assert.equal(zip.readUInt32LE(zip.length - 22), 0x06054b50);
@@ -166,10 +193,10 @@ test("language routing keeps query context and anchors on legacy requests", () =
   }
 });
 
-test("the sitemap contains only language pages and excludes the press kit", async () => {
+test("the sitemap includes both product and architecture editions and excludes the press kit", async () => {
   const sitemap = (await file("sitemap.xml")).toString();
   const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]).sort();
-  assert.deepEqual(locations, [root, root + "zh-CN/"].sort());
+  assert.deepEqual(locations, [root, root + "zh-CN/", root + "architecture/", root + "architecture/zh-CN/"].sort());
   assert.equal(attr(find(await page("cards.html"), "name", "robots"), "content"), "noindex");
 });
 
@@ -180,6 +207,13 @@ test("preview serves both languages at the root and the Pages mount", async () =
       assert.equal(response.status, 200);
       assert.match(response.headers["content-type"], /^text\/html/);
       assert.ok(response.body.includes(copy[language].intro));
+      const route = prefix + "/architecture" + suffix;
+      const explorer = await http(route);
+      assert.equal(explorer.status, 200);
+      assert.ok(explorer.body.includes(`<html lang="${language}">`));
+      assert.equal((await http(route.slice(0, -1))).headers.location, route);
+      assert.match((await http(route + "overview.mmd")).headers["content-type"], /^text\/plain/);
+      assert.equal((await http(route + "build.mjs")).status, 404);
     }
     for (const route of ["/?lang=zh-CN", "/zh-CN"]) {
       const redirect = await http(prefix + route);

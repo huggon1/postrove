@@ -5,6 +5,7 @@ on:
     paths:
       - website/**
       - scripts/homepage/**
+      - docs/architecture/**
       - assets/film/**
       - assets/screenshots/**
       - assets/postrove-*.svg
@@ -15,6 +16,7 @@ on:
     paths:
       - website/**
       - scripts/homepage/**
+      - docs/architecture/**
       - assets/film/**
       - assets/screenshots/**
       - assets/postrove-*.svg
