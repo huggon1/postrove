@@ -10,6 +10,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { RecordDeletions } from "../../src/main/services/record-deletions";
 import { join } from "node:path";
 import { BotInbox } from "../../src/main/integrations/bots/inbox";
 import { emptyBotInbox } from "../../src/main/integrations/bots/contracts";
@@ -166,4 +168,54 @@ test("one inaccessible legacy link does not stall subsequent bot receipts", asyn
     state.queuedForwarding.map((item) => item.state),
     ["queued", "submitted"],
   );
+});
+
+test("bulk cleanup uses one owner snapshot and failed stops preserve independent visibility", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-removal-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const taskId = randomUUID(),
+    reportId = randomUUID();
+  const tasks = new Map(
+    Array.from(
+      { length: 500 },
+      () => [randomUUID() as string, "completed"] as const,
+    ),
+  );
+  const all = new Map<string, string>(tasks);
+  all.set(taskId, "running");
+  let snapshots = 0,
+    stops = 0;
+  const journal = new RecordDeletions(
+    join(root, "removed.json"),
+    () => {},
+    () => {
+      snapshots++;
+      return {
+        tasks: all,
+        search: new Map([[reportId, taskId]]),
+        parsed: new Map(),
+      };
+    },
+    async () => {
+      if (++stops === 1) throw new Error("stop failed");
+    },
+  );
+  await journal.open();
+  const removed = await journal.delete("ended");
+  assert.equal(removed?.records.length, 500);
+  assert.equal(snapshots, 1);
+  const record = { kind: "search" as const, id: reportId };
+  await assert.rejects(journal.delete([record]), /stop failed/);
+  assert.equal(journal.hidden("search", reportId), false);
+  const [first, duplicate] = await Promise.all([
+    journal.delete([record, record]),
+    journal.delete([record]),
+  ]);
+  assert.equal(first?.records.length, 1);
+  assert.equal(duplicate, undefined);
+  assert.equal(stops, 2);
+  await journal.undo(removed!.operationId);
+  assert.equal(journal.hidden("task", removed!.records[0].id), false);
+  assert.equal(journal.hidden("search", reportId), true);
+  assert.equal(journal.hidden("task", taskId), false);
 });

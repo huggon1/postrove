@@ -312,14 +312,15 @@ export async function initializeServices(
   const searchStore = new FocusSearchStore(join(root, "focus-search.json"));
   await searchStore.open();
   const advisorStore = new AdvisorStore(join(root, "advisors.json"));
-  const usedAdvisors = new Set(
-    searchStore
-      .snapshot()
-      .reports.flatMap((report) =>
-        report.sections.map(
-          (section) =>
-            section.advisorId ??
-            legacyAdvisor(section.platform, section.promptLanguage),
+  const usedAdvisors = searchStore.snapshot(
+    ({ reports }) =>
+      new Set(
+        reports.flatMap(({ sections }) =>
+          sections.map(
+            (section) =>
+              section.advisorId ??
+              legacyAdvisor(section.platform, section.promptLanguage),
+          ),
         ),
       ),
   );
@@ -503,25 +504,23 @@ export async function initializeServices(
   deletions = new RecordDeletions(
     join(root, "record-deletions.json"),
     changed,
-    (ref) => {
-      let taskId: string | undefined;
-      if (ref.kind === "task") taskId = ref.id;
-      if (ref.kind === "search") taskId = search.findReport(ref.id)?.taskId;
-      if (ref.kind === "parsed")
-        taskId = forwarding.list().find((r) => r.materialId === ref.id)?.taskId;
-      const task = taskView.snapshots().find((t) => t.taskId === taskId);
-      return task
-        ? {
-            taskId: task.taskId,
-            active: ["queued", "running", "awaiting_user"].includes(task.state),
-          }
-        : undefined;
+    () => {
+      const reading = forwarding.list();
+      return {
+        tasks: new Map(
+          taskView.snapshots(reading).map((task) => [task.taskId, task.state]),
+        ),
+        parsed: new Map(reading.map((task) => [task.materialId, task.taskId])),
+        search: searchStore.snapshot(
+          ({ reports }) =>
+            new Map(reports.map((report) => [report.reportId, report.taskId])),
+        ),
+      };
     },
-    async (taskId) => {
-      const task = taskView.snapshots().find((t) => t.taskId === taskId);
-      if (task?.kind === "focus_search") await search.cancel(taskId);
-      else await forwarding.cancel(taskId);
-    },
+    (taskId) =>
+      tasks.read(taskId)?.kind === "focus_search"
+        ? search.cancel(taskId)
+        : forwarding.cancel(taskId),
   );
   await deletions.open();
   await search.recover();
@@ -662,15 +661,7 @@ export async function initializeServices(
       view: () => deletions.pending(),
       delete: (ref) => deletions.delete([recordRefSchema.parse(ref)]),
       undo: (id) => deletions.undo(idSchema.parse(id)),
-      clearEnded: () =>
-        deletions.delete(
-          taskView
-            .snapshots()
-            .filter((t) =>
-              ["completed", "failed", "cancelled"].includes(t.state),
-            )
-            .map((t) => ({ kind: "task" as const, id: t.taskId })),
-        ),
+      clearEnded: () => deletions.delete("ended"),
     },
     {
       invalid: "Invalid record request",

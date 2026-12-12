@@ -62,10 +62,10 @@ export class JsonStore<S> {
     return structuredClone(project ? project(this.state) : this.state);
   }
 
-  update(change: (state: S) => void) {
+  update(change: (state: S) => unknown) {
     const commit = this.pending.then(async () => {
       const draft = this.snapshot();
-      change(draft);
+      await change(draft);
       const next = this.schema.parse(draft);
       await writePrivateJson(this.file, next);
       this.state = next;
