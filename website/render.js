@@ -20,10 +20,11 @@ function tour(c, language) {
       <h2 id="tour-title">${e(c.viewApp)}</h2>
       <div class="tabs" role="group" aria-label="${e(c.viewApp)}">
         ${Object.entries(scenes).map(([id, label]) =>
-          `<a data-scene="${id}" href="${src(id)}" aria-current="${id === "compare"}">${e(label)}</a>`).join("")}
+          `<a id="tour-${id}" data-scene="${id}" href="${src(id)}" aria-current="${id === "compare"}">${e(label)}</a>`).join("")}
       </div>
     </div>
-    <a class="screen" href="${src("compare")}" target="_blank" rel="noopener" aria-label="${e(c.tabCompare)}">
+    <a class="screen" href="${src("compare")}" target="_blank" rel="noopener" aria-labelledby="tour-compare tour-zoom">
+      <span id="tour-zoom" hidden>${language === "en" ? "Open full-size screenshot in a new tab" : "在新标签页查看完整截图"}</span>
       <noscript><img src="${src("compare")}" width="2200" height="1520" loading="lazy" alt="${e(c.tabCompare)}"></noscript>${icon("zoom")}
     </a>
     <p class="caption">${e(c.appCaption)} <a href="${repo}/releases/tag/v0.2.5">${language === "en" ? "Release notes" : "版本说明"}${icon("arrow")}</a></p>
@@ -36,7 +37,7 @@ function movie(c, language, file) {
     <video id="intro-video" controls playsinline preload="none" data-poster="./assets/film/poster.jpg" aria-label="${e(c.watch)}">
       <source src="${file}" type="video/mp4">
       <track kind="captions" src="./assets/film/captions-en.vtt" srclang="en" label="English">
-      <track kind="captions" src="./assets/film/captions-zh-CN.vtt" srclang="zh-CN" label="中文">
+      <track kind="captions" src="./assets/film/captions-zh-CN.vtt" srclang="zh-CN" label="简体中文">
     </video>
     <a hidden class="video-fallback" href="${file}" download>${icon("download")}${language === "en" ? "Download film" : "下载短片"} · MP4</a>
   </dialog>`;
