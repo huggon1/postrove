@@ -6,7 +6,7 @@ Postrove presents questions as topics. Selected AI members reply independently t
 
 The desktop sidebar opens Topics, Reading, Scheduled sends, Members and Settings. It collapses to an icon rail. Smaller windows use compact navigation. An empty workspace offers a direct path to each missing prerequisite. A topic keeps the original question, each member's answer, its source links and its receipt together. The topic list supports all, unread and scheduled views.
 
-Search opens with Command/Ctrl+K. It matches visible topic questions, replies, source names and links, reading text in either language, and schedules. Arrow keys select a match. Enter opens it and Escape returns to the draft. Command/Ctrl+N focuses the composer. Command/Ctrl+1, 2 and 3 switch between Topics, Reading and Scheduled sends. Command/Ctrl+Backslash toggles the desktop sidebar.
+Search opens with Command/Ctrl+K. It matches visible topic questions, replies, source names and links, reading text in either language, and schedules. Arrow keys select a match. Enter opens it and Escape returns to the draft. A matching reply or reading passage opens the corresponding member or material in the matching language. When the phrase is present in the rendered text, the view reveals and highlights it. A title match restores the previous reading position. Command/Ctrl+N focuses the composer. Command/Ctrl+1, 2 and 3 switch between Topics, Reading and Scheduled sends. Command/Ctrl+Backslash toggles the desktop sidebar.
 
 Compare places existing replies side by side. Member shortcuts move focus to a specific answer. Switching layouts retains source selections. Each member's version, receipts, collection and retry actions retain their existing scope.
 

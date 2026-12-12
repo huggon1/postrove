@@ -4,10 +4,10 @@ Follow a question through its sources. Keep the question, reply author and origi
 
 ## Layout
 
-- Use neutral white surfaces, a light gray sidebar, near-black system type and one bookmark accent. Keep color for source recognition, focus, progress and outcomes. A page has one visible primary heading. Navigation selection also uses shape and `aria-current`.
+- Follow system appearance from the first frame. Use white pages with a light gray sidebar in light mode and charcoal pages with a darker sidebar in dark mode. Keep system type and a single bookmark accent. Keep color for source recognition, focus, progress and outcomes. A page has one visible primary heading. Navigation selection also uses shape and `aria-current`.
 - At 936 px and above, keep navigation and contextual controls in one sidebar. Collapse to icons for more reading room. Settings categories use the space normally occupied by members. Below 936 px, put primary navigation at the top. At 600 px and below, move it to the bottom and keep notices clear of it.
 - Keep the composer above the topic list. Recipients are editable before sending. A blocked or partial send must name the actual action. Never submit an unfinished IME composition. Preserve drafts across navigation.
-- Use a continuous reply thread by default. Compare reuses the same reply controls in independently scrollable columns. Jump links focus the selected answer. The reading pane keeps version switching near the text. Long URLs, source titles and code must stay inside their pane.
+- Use a continuous reply thread by default. Compare reuses the same reply controls in independently scrollable columns. Jump links focus the selected answer. The reading pane keeps version switching near the text. A body match brings the passage into view and highlights it in the matched language. Title matches respect saved reading progress. Long URLs, source titles and code must stay inside their pane.
 - Reserve motion for page entry, panel movement, focus and state changes. Respect reduced motion. Keep native dialogs, visible keyboard focus, Escape dismissal and focus return. A notification must leave navigation reachable.
 
 ## Review evidence
@@ -25,4 +25,4 @@ Follow a question through its sources. Keep the question, reply author and origi
 | Source counts | 1 source, 1 source selected, Could not collect 1 source | Grammatical forms of existing count messages |
 | Other page headings, menu items, search categories, member and update states | Existing product strings in both locales | Same operation and state as before |
 
-[Desktop scenarios](../tests/e2e/research-desk.spec.ts) exercise setup, collapse, removing a recipient, search, focus, scrolling and draft retention at 1100, 640 and 390 px. [Layout](../tests/e2e/workspace-layout.spec.ts) checks both locales through nine widths. [Update notices](../tests/e2e/application-update-notices.spec.ts) adds the 340 px case. Rebuild the [published views](../assets/screenshots/README.md) from the same fictional records used by the demo.
+[Desktop scenarios](../tests/e2e/research-desk.spec.ts) exercise both system appearances, setup, collapse, removing a recipient, search, passage highlighting, focus, scrolling and draft retention at 1100, 640 and 390 px. [Layout](../tests/e2e/workspace-layout.spec.ts) checks both locales through nine widths. [Update notices](../tests/e2e/application-update-notices.spec.ts) adds the 340 px case. Rebuild the [published views](../assets/screenshots/README.md) from the same fictional records used by the demo.
