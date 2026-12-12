@@ -10,10 +10,11 @@ function readConnection(value: unknown) {
   return storedSchema.parse(value);
 }
 export type StoredConnection = z.infer<typeof storedSchema>;
+type MigrationCheck = (source: StoredConnection) => Promise<boolean>;
 export interface ProtectedStorage {
   load(): Promise<StoredConnection | null>;
   save(value: StoredConnection): Promise<void>;
-  retire?(): Promise<void>;
+  retire?(matches: MigrationCheck): Promise<void>;
 }
 export class ModelStore implements ProtectedStorage {
   private imported?: Buffer;
@@ -55,17 +56,16 @@ export class ModelStore implements ProtectedStorage {
   async save(value: StoredConnection) {
     await writePrivateJson(this.plainFile, storedSchema.parse(value));
   }
-  async retire() {
-    let value: StoredConnection | null = null;
+  async retire(matches: MigrationCheck) {
+    let raw: string;
     try {
-      value = readConnection(
-        JSON.parse(await readFile(this.plainFile, "utf8")),
-      );
-      if (!value) return;
+      raw = await readFile(this.plainFile, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
       throw error;
     }
+    const value = readConnection(JSON.parse(raw));
+    if (!value || !(await matches(value))) return;
     const evidenceFile = this.plainFile.replace(/\.json$/, ".migrated.json");
     await writePrivateJson(evidenceFile, {
       method: value.method,
@@ -74,6 +74,7 @@ export class ModelStore implements ProtectedStorage {
       api: value.api,
       migratedTo: "pi",
     });
+    if ((await readFile(this.plainFile, "utf8")) !== raw) return;
     await rm(this.plainFile, { force: true });
     // A plaintext migration or a stale marker cannot authorize deleting another backup.
     const imported = this.imported;

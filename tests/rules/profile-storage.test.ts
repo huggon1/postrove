@@ -161,16 +161,17 @@ test("model cleanup retires only the exact encrypted file it imported", async (t
   await writeFile(model, "opaque");
   const normal = new ModelStore(model);
   await normal.save(connection);
-  await normal.retire();
-  await normal.retire();
+  const migrated = async () => true;
+  await normal.retire(migrated);
+  await normal.retire(migrated);
   assert.equal(await readFile(model, "utf8"), "opaque");
   const explicit = new ModelStore(model, () => JSON.stringify(connection));
   assert.deepEqual(await explicit.load(), connection);
   await writeFile(model, "replacement");
-  await explicit.retire();
+  await explicit.retire(migrated);
   assert.equal(await readFile(model, "utf8"), "replacement");
   assert.deepEqual(await explicit.load(), connection);
-  await explicit.retire();
+  await explicit.retire(migrated);
   assert.deepEqual(await readdir(root), ["model.migrated.json"]);
 });
 
