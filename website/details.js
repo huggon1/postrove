@@ -1,4 +1,4 @@
-import { escapeHTML as e } from "./content.js";
+import { escapeHTML as e, repo } from "./content.js";
 
 // Setup and data handling follow the root READMEs' Installation and use section.
 // The platform list follows their AI members table.
@@ -8,8 +8,9 @@ export const detailsCopy = {
     questions: [
       {
         question: "What do I need to get started?",
+        demo: ["Try the demo from source", "README.md#try-it-before-signing-in"],
         answer:
-          "Install Google Chrome and Postrove. In Settings → Background models, add a connection, complete authentication, and select a model. Open Members to sign in where required and enable the platform’s language experts.",
+          "Install Google Chrome and Postrove. In Settings → Background models, add a connection, complete authentication, and select a model. In Manage members, sign in and enable a language expert. Reddit allows guests.",
       },
       {
         question: "Which platform AI can I ask?",
@@ -28,8 +29,9 @@ export const detailsCopy = {
     questions: [
       {
         question: "需要配置什么？",
+        demo: ["先试用，免登录", "README.zh-CN.md#先试用免登录"],
         answer:
-          "安装 Google Chrome 和 Postrove。在“设置 → 后台模型”中新建连接、完成认证并选择模型。打开成员管理，按平台要求登录并启用语言专家。",
+          "安装 Google Chrome 和 Postrove。在“设置 → 后台模型”中新建连接、完成认证并选择模型。在“管理成员”里登录平台并启用语言专家。Reddit 支持访客提问。",
       },
       {
         question: "可以向哪些平台 AI 提问？",
@@ -50,8 +52,10 @@ export function renderDetails(language) {
   if (!c) throw new Error(`Unsupported homepage language: ${language}`);
   return `<section class="setup-details section-width" id="getting-started" aria-labelledby="setup-title"><h2 id="setup-title">${e(c.title)}</h2><div class="setup-questions">${c.questions
     .map(
-      ({ question, answer }) =>
-        `<details open><summary>${e(question)}</summary><p>${e(answer)}</p></details>`,
+      ({ question, answer, demo }) =>
+        `<details open><summary>${e(question)}</summary><p>${e(answer)}${demo
+          ? ` <a href="${repo}/blob/main/${demo[1]}">${e(demo[0])} ↗</a>`
+          : ""}</p></details>`,
     )
     .join("")}</div></section>`;
 }

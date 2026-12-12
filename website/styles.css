@@ -21,6 +21,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 html { scroll-padding-top: 64px }
+#main { overflow-x: clip }
 a { text-decoration: none; color: inherit }
 a, button, summary, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation }
 button { padding: 0; font: inherit; color: inherit; border: 0; background: none }
@@ -131,7 +132,7 @@ h1:lang(zh-CN) em { font: inherit; letter-spacing: inherit }
   isolation: isolate;
   user-select: none;
 }
-.folio::before {
+.folio:not(:has(.still))::before {
   content: "";
   position: absolute;
   inset: 84% 12% 2% 17%;
@@ -148,11 +149,15 @@ h1:lang(zh-CN) em { font: inherit; letter-spacing: inherit }
   transform-origin: 50% 75%;
   filter: drop-shadow(5px 9px 10px #1c1c1f26);
 }
+/* Match the cropped cover to the full camera frame without a jump on hover. */
+.folio .still { inset: 5.35% auto auto 8.25%; width: 84%; filter: drop-shadow(8px 15px 14px #15151828) }
 .folio .folder { filter: drop-shadow(15px 20px 18px #15151826) }
 .folio .cover { filter: drop-shadow(0 -3px 6px #1515182b) }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth }
-  .folio :where(img:not(.folder, .cover)) {
+  .folio .still { animation: arrive .6s ease-out }
+  @keyframes arrive { from { transform: translateY(3%) rotate(-2deg) } }
+  .folio :where(img:not(.folder, .cover, .still)) {
     animation: file-in .8s var(--spring) backwards;
     transition: transform .5s var(--spring);
   }
@@ -242,7 +247,7 @@ details p { color: var(--muted); padding-bottom: 18px }
 .tabs { background: #191b2109; padding: 4px; border-radius: 10px }
 .tabs a { padding: 10px 16px; font-size: 15px }
 .tabs a[aria-current="true"] { background: white; color: var(--ink); box-shadow: 0 1px 5px #1515181f }
-.screen { display: block; position: relative; cursor: zoom-in }
+.screen { display: block; position: relative; cursor: zoom-in; aspect-ratio: 2200/1520; border-radius: 15px; background: var(--mist) }
 .screen img { width: 100%; border-radius: 15px; box-shadow: 0 0 0 1px #191b211c, 0 15px 40px #1116331a }
 .screen svg { background: var(--ink); color: white; border-radius: 50%; padding: 13px; position: absolute; width: 50px; height: 50px; right: 20px; bottom: 20px; opacity: 0; transition: opacity .2s }
 .screen:is(:focus-visible,:hover) svg { opacity: 1 }
@@ -260,6 +265,8 @@ details p { color: var(--muted); padding-bottom: 18px }
 .manuscript small { display: block; padding-bottom: 28px; color: var(--muted) }
 .setup-details { display: grid; align-items: start; grid-template-columns: 42% 52%; gap: 6%; padding-block: 0 clamp(78px, 8vw, 126px) }
 .setup-details summary { font-size: clamp(18px, 1.4vw, 23px); letter-spacing: -.025em }
+.setup-details a { color: var(--blue); white-space: nowrap }
+.setup-details a:hover { text-decoration: underline }
 .setup-details details p { max-width: 61ch; padding-bottom: 28px }
 .download { padding-block: clamp(56px, 6vw, 96px); background: var(--mist) }
 .download .availability { color: var(--muted); margin-top: 12px }
@@ -318,7 +325,7 @@ html:has(dialog[open]) { overflow: hidden }
   .actions { gap: 18px; justify-content: center }
   .availability { font-size: 12px; margin-top: 12px }
   .folio { width: min(107%, 550px); margin: 24px 0 0; align-self: center }
-  .folio::before { filter: blur(15px) }
+  .folio:not(:has(.still))::before { filter: blur(15px) }
   .split, .library .split, .setup-details { gap: 40px }
   .reader { box-shadow: 0 0 0 1px #18181a11, 6px 6px #e8e8ea, 11px 11px #dbdbde, 9px 24px 36px #1515180d }
   .chapter { padding-block: 64px }
@@ -328,7 +335,8 @@ html:has(dialog[open]) { overflow: hidden }
   .aside { margin-top: 24px }
   .tour-head, .download .section-width { flex-direction: column; gap: 24px; text-align: center }
   .tour-head { margin-bottom: 28px }
-  .screen img { border-radius: 6px }
+  .screen, .screen img { border-radius: 6px }
+  .screen svg { opacity: 1; width: 32px; height: 32px; padding: 8px; right: 8px; bottom: 8px }
   .caption { font-size: 13px; margin-top: 20px }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 360px) }
   .tabs a { font-size: 14px; padding-block: 12px }
@@ -353,6 +361,12 @@ html:has(dialog[open]) { overflow: hidden }
   .reader header { gap: 8px }
   .paper .label { font-size: 11px }
   .versions span, .tabs a { font-size: 13px; padding-inline: 8px }
+}
+@media (max-width: 760px) and (max-height: 760px) and (orientation: portrait) {
+  .hero { padding-block: 26px 36px }
+  .hero .label { margin-bottom: 12px }
+  .hero-copy p { margin-block: 16px }
+  .hero .folio { width: min(103%, 44svh); margin-top: 12px }
 }
 @media (max-width: 345px) {
   .hero .actions { gap: 10px; font-size: 13px }

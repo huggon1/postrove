@@ -82,7 +82,7 @@ const zh = {
   tabAsk: "话题",
   tabReply: "回答与来源",
   tabRead: "阅读",
-  tabCompare: "对比",
+  tabCompare: "并排比较",
   architectureLink: "查看完整架构",
   gettingStarted: "安装指南",
   feedback: "反馈问题",
