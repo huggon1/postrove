@@ -16,7 +16,7 @@
 | `services/application-updates.ts`, `services/electron-update-driver.ts`, `services/execution-gate.ts` | Update state, native validation, and execution admission                 |
 | `services/model-service.ts`                                                                           | Native Pi connections, authentication interactions, and execution leases |
 | `runtime/profile.ts`                                                                                  | Validated profile preparation and upgrade retention                      |
-| `storage/`                                                                                            | Atomic local stores                                                      |
+| `storage/`                                                                                            | [Typed local state and atomic JSON replacement](storage/json-store.ts)                                                      |
 
 `services/content-service.ts` runs bounded shared text capabilities. `services/result-publisher.ts` publishes immutable terminal Markdown packages. `storage/advisor-store.ts` saves enabled language experts.
 

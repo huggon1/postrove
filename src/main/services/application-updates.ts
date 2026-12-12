@@ -1,4 +1,5 @@
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { writePrivateJson } from "../storage/json-store";
 import { join } from "node:path";
 import type {
   ApplicationUpdateView,
@@ -72,13 +73,11 @@ export class ApplicationUpdates {
         console.warn("Application update receipt could not be read");
     }
   }
-  private async saveMarker(record: object) {
-    await mkdir(this.options.root, { recursive: true });
-    const path = join(this.options.root, "application-update.json");
-    await writeFile(path + ".tmp", JSON.stringify(record) + "\n", {
-      mode: 0o600,
-    });
-    await rename(path + ".tmp", path);
+  private saveMarker(record: object) {
+    return writePrivateJson(
+      join(this.options.root, "application-update.json"),
+      record,
+    );
   }
   start() {
     if (!this.options.driver || this.startup || this.closed) return;

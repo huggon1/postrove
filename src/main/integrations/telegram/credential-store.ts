@@ -1,6 +1,5 @@
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { chmod, readFile, rm } from "node:fs/promises";
+import { writePrivateJson } from "../../storage/json-store";
 import { z } from "zod";
 import type { TelegramSecretCipher } from "./service";
 import { encodeLocalIntegrationSecret, readLocalIntegrationSecret } from "../../storage/local-integration-secret";
@@ -49,11 +48,7 @@ export class TelegramCredentialStore implements TelegramSecretCipher {
     const token = rawToken.trim();
     if (!/^\d{5,20}:[A-Za-z0-9_-]{20,200}$/.test(token))
       throw new Error("Telegram Bot Token 格式无效");
-    const payload = JSON.stringify(localCredentialFileSchema.parse({ version: 2, botToken: token }));
-    await mkdir(dirname(this.plainFile), { recursive: true, mode: 0o700 });
-    const temporary = `${this.plainFile}.${randomUUID()}.tmp`;
-    await writeFile(temporary, payload, { mode: 0o600, flag: "wx" });
-    await rename(temporary, this.plainFile);
+    await writePrivateJson(this.plainFile, { version: 2, botToken: token });
   }
 
   async getBotToken() {

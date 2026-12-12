@@ -29,10 +29,10 @@ import {
 } from "../../pi/model-runtime";
 import {
   PiConnectionStore,
-  writePrivateJson,
   type PiConnection,
   type PiConnections,
 } from "../storage/pi-connection-store";
+import { writePrivateJson } from "../storage/json-store";
 import type { ProtectedStorage } from "../storage/model-store";
 
 type Runtime = Awaited<ReturnType<typeof createModelRuntime>>;

@@ -2,10 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { defaultPiOptions } from "../../src/shared/model-contracts";
-import {
-  writePrivateJson,
-  type PiConnection,
-} from "../../src/main/storage/pi-connection-store";
+import { writePrivateJson } from "../../src/main/storage/json-store";
+import type { PiConnection } from "../../src/main/storage/pi-connection-store";
 
 // Fictional native Pi connections; the endpoint is always a test-owned loopback server.
 export async function seedModelSettings(

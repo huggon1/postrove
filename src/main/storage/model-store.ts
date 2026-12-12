@@ -1,9 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { readFile, rm } from "node:fs/promises";
 import { z } from "zod";
 import { apiSettingsSchema } from "../../shared/model-contracts";
-import { writePrivateJson } from "./pi-connection-store";
+import { writePrivateJson } from "./json-store";
 const storedSchema = apiSettingsSchema.extend({ apiKey: z.string().min(1) });
 function readConnection(value: unknown) {
   if ((value as { method?: string } | null)?.method !== "generic_api")
@@ -56,11 +54,7 @@ export class ModelStore implements ProtectedStorage {
     }
   }
   async save(value: StoredConnection) {
-    const encoded = JSON.stringify(storedSchema.parse(value));
-    await mkdir(dirname(this.plainFile), { recursive: true, mode: 0o700 });
-    const temporary = `${this.plainFile}.${randomUUID()}.tmp`;
-    await writeFile(temporary, encoded, { mode: 0o600, flag: "wx" });
-    await rename(temporary, this.plainFile);
+    await writePrivateJson(this.plainFile, storedSchema.parse(value));
   }
   async retire() {
     let value: StoredConnection | null = null;
