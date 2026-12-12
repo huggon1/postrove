@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { readingDiagnostic } from "../../src/shared/reading-diagnostics";
+import { XhsAuth } from "../../src/main/services/xhs-auth";
 import {
   accountSession,
   accountSites,
@@ -51,16 +56,73 @@ test("account session fingerprints follow only the selected platform authenticat
   );
 });
 
-
 test("session checks use the same platform domains and credentials as account fingerprints", () => {
   for (const site of loginSites) {
     const { home, cookies } = accountSites[site];
-    const active = cookies.map(([name]) => ({ name, domain: new URL(home).hostname, expires: -1 }));
+    const active = cookies.map(([name]) => ({
+      name,
+      domain: new URL(home).hostname,
+      expires: -1,
+    }));
     assert.equal(signedIn(site, active), true);
     assert.equal(signedIn(site, active.slice(1)), false);
-    assert.equal(signedIn(site, active.map(c => ({...c, domain: c.domain + ".invalid"}))), false);
-    assert.equal(signedIn(site, active.map(c => ({...c, expires: 0}))), false);
+    assert.equal(
+      signedIn(
+        site,
+        active.map((c) => ({ ...c, domain: c.domain + ".invalid" })),
+      ),
+      false,
+    );
+    assert.equal(
+      signedIn(
+        site,
+        active.map((c) => ({ ...c, expires: 0 })),
+      ),
+      false,
+    );
   }
-  assert.equal(signedIn("x", [{name: "auth_token", domain: ".x.com", expires: -1}]), false);
-  assert.equal(signedIn("gemini", [{name: "SID", domain: ".google.com", expires: -1}]), true);
+  assert.equal(
+    signedIn("x", [{ name: "auth_token", domain: ".x.com", expires: -1 }]),
+    false,
+  );
+  assert.equal(
+    signedIn("gemini", [{ name: "SID", domain: ".google.com", expires: -1 }]),
+    true,
+  );
+});
+
+test("the optional note reader scopes cookies and cannot reuse a stale login after a failed sync", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-cookies-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const reader = new XhsAuth(root, root, () => {});
+  const file = join(root, "cookies.json");
+  const cookie = {
+    name: "web_session",
+    value: "fictional",
+    domain: ".xiaohongshu.com",
+    path: "/",
+    expires: -1,
+    secure: true,
+    httpOnly: true,
+    sameSite: "Lax" as const,
+  };
+  await reader.importBrowserCookies([
+    cookie,
+    { ...cookie, domain: "notxiaohongshu.com" },
+    { ...cookie, domain: "xiaohongshu.com.invalid" },
+  ]);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), [cookie]);
+  await reader.importBrowserCookies([]);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), []);
+  await rm(file);
+  await mkdir(file);
+  await assert.rejects(reader.importBrowserCookies([cookie]));
+  await assert.rejects(reader.connect(), {
+    diagnostic: readingDiagnostic("component_unavailable", "readiness"),
+  });
+  await rm(file, { recursive: true });
+  await reader.importBrowserCookies([cookie]);
+  await assert.rejects(reader.connect(), {
+    diagnostic: readingDiagnostic("component_missing", "readiness"),
+  });
 });

@@ -46,7 +46,9 @@ test("shared Chrome sessions retain both accounts and retain login across reconn
       const version = await context.newPage();
       await version.goto("chrome://version");
       const command = await version.locator("#command_line").innerText();
-      expect(command).not.toContain("--use-mock-keychain");
+      expect(command.includes("--use-mock-keychain")).toBe(
+        process.platform === "darwin",
+      );
       expect(command).not.toContain("--disable-extensions");
       expect(command).not.toContain("--no-sandbox");
       expect(command).toContain(join(root, "platforms", "shared"));
