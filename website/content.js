@@ -35,7 +35,7 @@ const en = {
   appCaption: "The film and screenshots show the source build with sample topics. Version 0.2.5 lacks Compare and global search.",
   tabAsk: "Topics",
   tabReply: "Replies & sources",
-  tabRead: "Reader",
+  tabRead: "Reading",
   tabCompare: "Compare",
   architectureLink: "Explore the architecture",
   gettingStarted: "Installation guide",

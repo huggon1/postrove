@@ -8,7 +8,7 @@ export const detailsCopy = {
     demo: {
       label: "Source demo · Compare & global search",
       setup: "Use Node.js 24+ and a source checkout with a demo script in package.json. Run these commands in the project folder.",
-      steps: "Open the pixel-game topic, select Compare and press ⌘ K or Ctrl K to search. The example needs no account or model key. Quitting removes the temporary profile.",
+      steps: "Open the pixel-game topic and choose Compare. Press Esc to return, then use ⌘ K or Ctrl K to search for “horizontal speed”. No login or model key required. Quit to clear the temporary profile.",
     },
     questions: [
       {
@@ -25,7 +25,7 @@ export const detailsCopy = {
       {
         question: "Where is my data stored?",
         answer:
-          "Reports and website sessions are stored on your computer. Tasks send related questions and materials to your configured model.",
+          "Reports and website sessions are stored on your computer. Tasks send relevant questions and materials to the selected platforms and configured model.",
       },
     ],
   },
@@ -34,7 +34,7 @@ export const detailsCopy = {
     demo: {
       label: "源码试玩 · 并排比较与全局搜索",
       setup: "安装 Node.js 24 或更高版本，确认这份源码的 package.json 包含 demo 脚本。在项目目录运行以下命令。",
-      steps: "打开像素游戏话题，选择「并排比较」，按 ⌘ K 或 Ctrl K 搜索。体验示例无需账号或模型密钥，退出应用后自动清理临时数据。",
+      steps: "打开像素游戏话题，选择「并排比较」。按 Esc 返回，再用 ⌘ K 或 Ctrl K 搜索 “horizontal speed”。示例无需账号或模型密钥，退出后自动清理临时数据。",
     },
     questions: [
       {
@@ -51,7 +51,7 @@ export const detailsCopy = {
       {
         question: "数据保存在哪里？",
         answer:
-          "报告和网站会话保存在本机。任务执行时，相关问题和材料会发送给配置的模型。",
+          "报告和网站会话保存在本机。任务执行时，相关问题和材料会发送给所选平台和配置的模型。",
       },
     ],
   },

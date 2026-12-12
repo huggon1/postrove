@@ -13,8 +13,9 @@ function watchFilm() {
   const open = () => {
     if (!video.poster) {
       video.poster = video.dataset.poster;
-      if (document.documentElement.lang === "zh-CN")
-        video.querySelector('track[srclang="zh-CN"]').track.mode = "showing";
+      const tracks = [...video.textTracks];
+      const local = tracks.find((track) => track.language === document.documentElement.lang);
+      if (local && !tracks.some((track) => track.mode === "showing")) local.mode = "showing";
     }
     dialog.showModal();
   };
@@ -82,7 +83,7 @@ function examples() {
   const controls = [...document.querySelectorAll("[data-scene]")];
   function select(control) {
     preview.dataset.src = screen.href = control.href;
-    screen.setAttribute("aria-label", control.textContent);
+    screen.setAttribute("aria-labelledby", control.id + " tour-zoom");
     controls.forEach((item) => item.setAttribute("aria-current", String(item === control)));
   }
   select(controls.find((item) => item.dataset.scene === query.get("view")) ||
