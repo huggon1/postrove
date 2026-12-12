@@ -255,6 +255,7 @@ type ReaderSession = {
 const readerSessions = new Map<string, ReaderSession>();
 
 export function ReadingView({
+  sample = false,
   target,
   workspace,
   report,
@@ -262,6 +263,7 @@ export function ReadingView({
 }: {
   workspace: Workspace;
   report: UiForwardingReport;
+  sample?: boolean;
   target?: SearchTarget;
   onClose(): void;
 }) {
@@ -384,53 +386,59 @@ export function ReadingView({
   return (
     <Modal label={t("阅读内容")} className="reader-modal" onClose={close}>
       <ModalHeader title={t("阅读")} onClose={close}>
-        {!demo && (
-          <IconButton
-            label={t("打开原链接")}
-            disabled={pending("open")}
-            onClick={() =>
-              void runAction("open", () =>
-                bridge.openRepositoryLink(material?.url || report.sourceUrl),
-              )
-            }
-          >
-            <ArrowUpRight />
-          </IconButton>
-        )}
-        {!active && (
-          <IconButton
-            label={t(copiedPath ? "已复制路径" : "复制结果文件路径")}
-            tooltip
-            disabled={pending("copy")}
-            onClick={async () => {
-              setCopiedPath(false);
-              const path = await runAction("copy", () =>
-                bridge.copyResultPath("reading", report.taskId),
-              );
-              if (path) setCopiedPath(true);
-            }}
-          >
-            {pending("copy") ? (
-              <CircleNotch className="spin" />
-            ) : copiedPath ? (
-              <Check />
-            ) : (
-              <Copy />
+        {!sample && (
+          <>
+            {!demo && (
+              <IconButton
+                label={t("打开原链接")}
+                disabled={pending("open")}
+                onClick={() =>
+                  void runAction("open", () =>
+                    bridge.openRepositoryLink(
+                      material?.url || report.sourceUrl,
+                    ),
+                  )
+                }
+              >
+                <ArrowUpRight />
+              </IconButton>
             )}
-          </IconButton>
-        )}
-        {!active && (
-          <IconButton
-            label={t("结果文件")}
-            disabled={pending("files")}
-            onClick={() =>
-              void runAction("files", () =>
-                bridge.revealResult("reading", report.taskId),
-              )
-            }
-          >
-            <FileText />
-          </IconButton>
+            {!active && (
+              <IconButton
+                label={t(copiedPath ? "已复制路径" : "复制结果文件路径")}
+                tooltip
+                disabled={pending("copy")}
+                onClick={async () => {
+                  setCopiedPath(false);
+                  const path = await runAction("copy", () =>
+                    bridge.copyResultPath("reading", report.taskId),
+                  );
+                  if (path) setCopiedPath(true);
+                }}
+              >
+                {pending("copy") ? (
+                  <CircleNotch className="spin" />
+                ) : copiedPath ? (
+                  <Check />
+                ) : (
+                  <Copy />
+                )}
+              </IconButton>
+            )}
+            {!active && (
+              <IconButton
+                label={t("结果文件")}
+                disabled={pending("files")}
+                onClick={() =>
+                  void runAction("files", () =>
+                    bridge.revealResult("reading", report.taskId),
+                  )
+                }
+              >
+                <FileText />
+              </IconButton>
+            )}
+          </>
         )}
       </ModalHeader>
       <div className="reader-controls">
@@ -440,49 +448,51 @@ export function ReadingView({
             translated={!!hasReading}
             onChange={selectVersion}
           />
-          <div className="reader-task-actions">
-            {active ? (
-              <button
-                className="text-button danger-text"
-                disabled={executionPending}
-                onClick={() =>
-                  void runAction("stop", () =>
-                    bridge.cancelForwarding(report.taskId),
-                  )
-                }
-              >
-                {executionPending ? (
-                  <CircleNotch className="spin" />
-                ) : (
-                  <StopCircle />
-                )}
-                {t("停止")}
-              </button>
-            ) : (
-              (task?.status === "failed" || task?.status === "cancelled") && (
+          {!sample && (
+            <div className="reader-task-actions">
+              {active ? (
                 <button
-                  className="text-button"
+                  className="text-button danger-text"
                   disabled={executionPending}
                   onClick={() =>
-                    void runAction("retry", () =>
-                      bridge.retryForwarding(report.taskId),
+                    void runAction("stop", () =>
+                      bridge.cancelForwarding(report.taskId),
                     )
                   }
                 >
-                  {executionPending && <CircleNotch className="spin" />}
-                  {t("重试")}
+                  {executionPending ? (
+                    <CircleNotch className="spin" />
+                  ) : (
+                    <StopCircle />
+                  )}
+                  {t("停止")}
                 </button>
-              )
-            )}
-            <button
-              className="text-button"
-              aria-expanded={receipts}
-              onClick={() => setReceipts(!receipts)}
-            >
-              {t("处理状态")}
-              <CaretDown className="disclosure-caret" />
-            </button>
-          </div>
+              ) : (
+                (task?.status === "failed" || task?.status === "cancelled") && (
+                  <button
+                    className="text-button"
+                    disabled={executionPending}
+                    onClick={() =>
+                      void runAction("retry", () =>
+                        bridge.retryForwarding(report.taskId),
+                      )
+                    }
+                  >
+                    {executionPending && <CircleNotch className="spin" />}
+                    {t("重试")}
+                  </button>
+                )
+              )}
+              <button
+                className="text-button"
+                aria-expanded={receipts}
+                onClick={() => setReceipts(!receipts)}
+              >
+                {t("处理状态")}
+                <CaretDown className="disclosure-caret" />
+              </button>
+            </div>
+          )}
         </div>
         {materials.length > 1 && (
           <label className="material-select">

@@ -22,6 +22,8 @@ import type {
 } from "../shared/focus-search-contracts";
 import { normalizeSchedule } from "../shared/schedules";
 import type { RecordDeletion, RecordRef } from "../shared/deletion-contracts";
+import { exampleData } from "../shared/example";
+import type { UiForwardingReport } from "./product-ui";
 import { bridge } from "./bridge";
 import { t, tf, useLanguage } from "./i18n";
 import {
@@ -57,7 +59,34 @@ import { Find, type Destination, type SearchTarget } from "./workspace/Find";
 
 type Page = Destination | "settings";
 export function App() {
-  useLanguage();
+  const language = useLanguage();
+  const [sample, setSample] = useState<{
+    topic: FocusSearchReport;
+    library: UiForwardingReport[];
+  }>();
+  function previewTopic() {
+    const { topic, tasks } = exampleData(
+      language,
+      (_, art) => `../assets/${art}-lab.svg`,
+    );
+    const library = tasks.map<UiForwardingReport>(
+      ({ taskId, materialId, materials, source, phase }) => ({
+        taskId,
+        materialId,
+        materials,
+        sourceIdentity: source.sourceIdentity,
+        sourceUrl: source.sourceUrl,
+        platform: source.platform,
+        title: materials[0].title,
+        summary: materials[0].summary,
+        fetchedAt: source.fetchedAt,
+        reportState: "complete",
+        stageLabel: phase,
+        outputLanguage: language,
+      }),
+    );
+    setSample({ topic, library });
+  }
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
   const [collapsed, setCollapsed] = useState(false);
@@ -115,10 +144,14 @@ export function App() {
       return {};
     }
   });
-  const active = workspace.reports.find(
-    (report) => report.reportId === topicId || report.taskId === topicId,
+  const active =
+    sample?.topic ??
+    workspace.reports.find(
+      (report) => report.reportId === topicId || report.taskId === topicId,
+    );
+  const reader = (sample?.library ?? workspace.library).find(
+    (report) => report.taskId === readerId,
   );
-  const reader = workspace.library.find((report) => report.taskId === readerId);
   const enabled = workspace.members?.enabled;
   useEffect(() => {
     workspace.setError("");
@@ -133,7 +166,7 @@ export function App() {
       );
   }, [enabled?.join(",")]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || sample) return;
     setSeen((old) => ({
       ...old,
       [active.reportId]: active.finishedAt || active.createdAt,
@@ -415,6 +448,7 @@ export function App() {
             <>
               {fresh && (
                 <FirstTopic
+                  previewTopic={previewTopic}
                   members={!!enabled?.length}
                   openMembers={() => openMembers()}
                   openModels={() => {
@@ -593,8 +627,9 @@ export function App() {
           workspace={workspace}
           report={active}
           target={target}
-          initialReceipts={receipts}
-          onClose={() => setTopicId("")}
+          sample={sample?.library}
+          initialReceipts={!sample && receipts}
+          onClose={() => (sample ? setSample(undefined) : setTopicId(""))}
           onRead={setReaderId}
           onDelete={() => void remove({ kind: "search", id: active.reportId })}
           onModelRecovery={openModelRecovery}
@@ -619,6 +654,7 @@ export function App() {
       {reader && (
         <ReadingView
           workspace={workspace}
+          sample={!!sample}
           report={reader}
           target={active ? undefined : target}
           onClose={() => setReaderId("")}
@@ -716,10 +752,12 @@ export function App() {
 }
 
 function FirstTopic({
+  previewTopic,
   members,
   openMembers,
   openModels,
 }: {
+  previewTopic(): void;
   members: boolean;
   openMembers(): void;
   openModels(): void;
@@ -761,6 +799,10 @@ function FirstTopic({
             <ArrowRight />
           </button>
         )}
+        <button onClick={previewTopic}>
+          <span>{t("打开示例话题")}</span>
+          <ArrowRight />
+        </button>
       </div>
       <button className="film-cover" onClick={() => setPlaying(true)}>
         <img src="../assets/folio.webp" alt="" />

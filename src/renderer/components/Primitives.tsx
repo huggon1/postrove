@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 let diagramSequence = 0;
@@ -11,9 +11,11 @@ export function Markdown({
   images?: { url: string; cachedUrl?: string }[];
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const html = useMemo(
-    () =>
-      DOMPurify.sanitize(marked.parse(children, { async: false }), {
+  useLayoutEffect(() => {
+    const content = DOMPurify.sanitize(
+      marked.parse(children, { async: false }),
+      {
+        RETURN_DOM_FRAGMENT: true,
         ALLOWED_TAGS: [
           "p",
           "br",
@@ -44,22 +46,20 @@ export function Markdown({
         ],
         ALLOWED_ATTR: ["href", "src", "alt", "title", "class"],
         ALLOWED_URI_REGEXP: /^https:\/\//i,
-      }),
-    [children],
-  );
-  useEffect(() => {
-    let active = true;
-    for (const image of root.current?.querySelectorAll("img") ?? []) {
+      },
+    );
+    // Resolve a cached image before the browser can request the remote original.
+    for (const image of content.querySelectorAll("img")) {
       const stored = images.find(
         (item) => item.url === image.getAttribute("src"),
       );
-      if (stored?.cachedUrl) image.src = stored.cachedUrl;
       image.loading = "lazy";
       image.referrerPolicy = "no-referrer";
+      if (stored?.cachedUrl) image.src = stored.cachedUrl;
     }
-    const codes = [
-      ...(root.current?.querySelectorAll("code.language-mermaid") ?? []),
-    ];
+    const codes = [...content.querySelectorAll("code.language-mermaid")];
+    root.current!.replaceChildren(content);
+    let active = true;
     if (codes.length)
       void import("mermaid").then(async ({ default: mermaid }) => {
         mermaid.initialize({
@@ -86,7 +86,7 @@ export function Markdown({
     return () => {
       active = false;
     };
-  }, [html, images]);
+  }, [children, images]);
   return (
     <div
       className="markdown"
@@ -98,7 +98,6 @@ export function Markdown({
           void window.postrove.openRepositoryLink(link.href);
         }
       }}
-      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 }

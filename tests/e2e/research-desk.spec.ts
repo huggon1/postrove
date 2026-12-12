@@ -76,6 +76,42 @@ for (const language of ["zh-CN", "en"] as const) {
         await page.keyboard.press("Escape");
         await expect(watch).toBeFocused();
         await expect(film).toHaveCount(0);
+        const external: string[] = [];
+        await page.route(/^https?:/, (route) => {
+          external.push(new URL(route.request().url()).hostname);
+          return route.abort();
+        });
+        const preview = button(page, en ? "Open sample topic" : "打开示例话题");
+        await page.locator("#message").fill("My draft");
+        await preview.click();
+        await page.locator(".compare-mode").click();
+        await expect(page.locator(".compare-mode")).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await expect(page.locator(".source-title")).toHaveCount(4);
+        await expect(page.locator(".thread-modal .danger-text")).toHaveCount(0);
+        await shot("sample");
+        for (const source of await page.locator(".source-title").all()) {
+          await source.click();
+          const reader = page.locator(".reader-modal");
+          await expect(reader.locator("h1").first()).toBeVisible();
+          await expect(reader.locator("a")).toHaveCount(0);
+          const image = reader.locator(".markdown img");
+          if (await image.count()) {
+            await image.evaluate((img: HTMLImageElement) => img.decode());
+            expect(await image.getAttribute("src")).toMatch(/-lab\.svg$/);
+          }
+          await page.keyboard.press("Escape");
+          await expect(source).toBeFocused();
+        }
+        await page.keyboard.press("Escape");
+        await expect(preview).toBeFocused();
+        await expect(page.locator("#message")).toHaveValue("My draft");
+        await expect(page.locator(".topic-card")).toHaveCount(0);
+        expect(external).toEqual([]);
+        await page.unroute(/^https?:/);
+        await page.locator("#message").fill("");
         await page.emulateMedia({
           colorScheme: "dark",
           reducedMotion: "reduce",

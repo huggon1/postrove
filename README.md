@@ -34,7 +34,7 @@ Collect one tutorial, a selection or every source. Paste a link directly, or for
 - **Ask again on a schedule.** Choose a time zone and a one-time, calendar or interval rule. Preview the next sends. Each run creates a topic while the app is running.
 - **Take it with you.** Copy the local path to `result.md` from the reader and hand it to a coding agent. [See the saved files](docs/data-contracts.md#result-packages).
 
-The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. On first launch, select **Watch demo** to play the captioned film offline.
+The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. On first launch, choose **Open sample topic** to compare all four replies and read their sources without an account. The sample stays out of your library. **Watch demo** plays the captioned film offline.
 
 ## Try it before signing in
 
@@ -45,7 +45,7 @@ npm ci
 npm run demo
 ```
 
-Open the pixel-game topic, choose **Compare**, then open any of the four sources locally. Search for “horizontal speed” to jump to the exact paragraph. The demo starts with a temporary profile and removes it when you quit. It needs no account or model key to explore the example.
+Open the pixel-game topic, choose **Compare**, then open any of the four sources locally. Press Esc to return to the topic list. Search for “horizontal speed” to jump to the exact paragraph. The demo starts with a temporary profile and removes it when you quit. It needs no account or model key to explore the example.
 
 ## Installation and use
 

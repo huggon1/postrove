@@ -37,7 +37,7 @@ import {
   legacyAdvisor,
   type AdvisorId,
 } from "../../shared/advisor-contracts";
-import { bridge, demo } from "../bridge";
+import { bridge, demo as tour } from "../bridge";
 import { Markdown } from "../components/Primitives";
 import { t, tf, useLanguage } from "../i18n";
 import {
@@ -543,6 +543,7 @@ export const TopicCard = memo(
 );
 
 export function TopicThread({
+  sample,
   target,
   workspace,
   report,
@@ -555,6 +556,7 @@ export function TopicThread({
 }: {
   workspace: Workspace;
   report: FocusSearchReport;
+  sample?: Workspace["library"];
   initialReceipts?: boolean;
   target?: SearchTarget;
   onClose(): void;
@@ -563,6 +565,7 @@ export function TopicThread({
   onAskAgain(): void;
   onModelRecovery(id: string): void;
 }) {
+  const demo = sample ?? (tour ? workspace.library : undefined);
   const scroll = useRef<HTMLDivElement>(null);
   const { runAction, pending, actionError } = useTaskActions(
     workspace,
@@ -681,9 +684,7 @@ export function TopicThread({
     const submission = submitted.get(candidate.postKey);
     const parsed = submission && readings.get(submission.taskId);
     if (demo) {
-      const match = workspace.library.find(
-        (item) => item.sourceUrl === candidate.url,
-      );
+      const match = demo.find((item) => item.sourceUrl === candidate.url);
       return (
         <div className="source-tile" key={candidate.candidateId}>
           <span className="source-mark">
@@ -779,7 +780,7 @@ export function TopicThread({
       className={compare ? "thread-modal comparing" : "thread-modal"}
       onClose={onClose}
     >
-      <ModalHeader title={t("话题")} onClose={onClose}>
+      <ModalHeader title={sample ? t("示例话题") : t("话题")} onClose={onClose}>
         {isRunning(report.status) ? (
           <button
             className="text-button danger-text"
@@ -822,17 +823,21 @@ export function TopicThread({
             <span>{t("并排比较")}</span>
           </button>
         )}
-        <IconButton label={t("删除话题")} onClick={onDelete}>
-          <Trash />
-        </IconButton>
-        <button
-          className={`text-button ${receipts ? "selected-action" : ""}`}
-          aria-expanded={receipts}
-          onClick={() => setReceipts(!receipts)}
-        >
-          {t("成员回执")}
-          <CaretDown className="disclosure-caret" />
-        </button>
+        {!sample && (
+          <>
+            <IconButton label={t("删除话题")} onClick={onDelete}>
+              <Trash />
+            </IconButton>
+            <button
+              className={`text-button ${receipts ? "selected-action" : ""}`}
+              aria-expanded={receipts}
+              onClick={() => setReceipts(!receipts)}
+            >
+              {t("成员回执")}
+              <CaretDown className="disclosure-caret" />
+            </button>
+          </>
+        )}
       </ModalHeader>
       {modelAuthorization && (
         <div className="thread-connection-feedback">

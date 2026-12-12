@@ -31,6 +31,8 @@ await sharp("assets/postrove-icon.svg", { density: 576 })
 await mkdir("dist/assets/film");
 for (const asset of [
   "folio.webp",
+  "pixel-lab.svg",
+  "motion-lab.svg",
   "postrove-mark.svg",
   "postrove-icon.svg",
   "film/postrove.mp4",
