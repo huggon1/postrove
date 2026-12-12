@@ -12,6 +12,7 @@ import type {
   SaveFollow,
   UpdateFollow,
   FocusSearchReport,
+  TopicView,
   StartFocusSearch,
   SearchReadiness,
   SearchSelection,
@@ -38,6 +39,7 @@ import type { TelegramStatus } from "./telegram-contracts";
 
 export const searchChannels = {
   reports: "search:reports",
+  topicReports: "search:topics",
   follows: "search:follows",
   saveFollow: "search:save-follow",
   updateFollow: "search:update-follow",
@@ -189,6 +191,7 @@ export interface DesktopBridge {
   deleteFollow(followId: string): Promise<ModelReply<void>>;
   exportTaskPiLogs(taskId: string): Promise<ModelReply<string | undefined>>;
   focusSearchReports(): Promise<ModelReply<FocusSearchReport[]>>;
+  topicReports(versions: string[]): Promise<ModelReply<TopicView[]>>;
   searchReadiness(ids: AdvisorId[]): Promise<ModelReply<SearchReadiness>>;
   openPlatformAccountAction(
     id: PlatformConnectionId,

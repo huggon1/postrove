@@ -1,3 +1,4 @@
+import { projectContent } from "../../../shared/visible-list";
 import {
   readingDiagnostic,
   diagnoseReadingError,
@@ -424,19 +425,15 @@ export class ForwardingPipelineService {
             message,
             createdAt,
             finishedAt,
-            version,
             sourceUrl: target.sourceUrl,
-            content:
-              version && known.has(version)
-                ? undefined
-                : {
-                    hasReport: !!report,
-                    outputLanguage: task.outputLanguage,
-                    materials: report?.materials ?? task.materials,
-                    title: source?.title,
-                    platform: source?.platform,
-                    sourceIdentity: source?.sourceIdentity,
-                  },
+            ...projectContent(known, version, {
+              hasReport: !!report,
+              outputLanguage: task.outputLanguage,
+              materials: report?.materials ?? task.materials,
+              title: source?.title,
+              platform: source?.platform,
+              sourceIdentity: source?.sourceIdentity,
+            }),
           };
         }),
     );

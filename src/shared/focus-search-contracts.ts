@@ -1,3 +1,4 @@
+import type { Versioned } from "./visible-list";
 import { z } from "zod";
 import {
   advisorIdSchema,
@@ -340,6 +341,8 @@ export type SearchPlatform = z.infer<typeof searchPlatformSchema>;
 export type SearchPeriod = z.infer<typeof searchPeriodSchema>;
 export type SearchSection = z.infer<typeof searchSectionSchema>;
 export type FocusSearchReport = z.infer<typeof focusSearchReportSchema>;
+export type TopicView = Pick<FocusSearchReport, "reportId" | "submissions"> &
+  Versioned<Omit<FocusSearchReport, "submissions">>;
 export type SearchState = z.infer<typeof searchStateSchema>;
 export type StartFocusSearch = z.input<typeof startFocusSearchSchema>;
 export type SearchSelection = z.infer<typeof searchSelectionSchema>;

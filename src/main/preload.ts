@@ -81,6 +81,7 @@ const bridge: DesktopBridge = {
   deleteFollow: send(searchChannels.deleteFollow),
   exportTaskPiLogs: send("tasks:export-pi-logs"),
   focusSearchReports: read(searchChannels.reports),
+  topicReports: send(searchChannels.topicReports),
   searchReadiness: send(searchChannels.readiness),
   openPlatformAccountAction: send(platformConnectionChannels.openAccountAction),
   startFocusSearch: send(searchChannels.start),

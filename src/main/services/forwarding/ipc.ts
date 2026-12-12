@@ -1,6 +1,7 @@
 import { handle, isMainFrame } from "../../ipc";
 import { shell } from "electron";
 import { z } from "zod";
+import { knownVersions } from "../../../shared/visible-list";
 import { forwardingChannels } from "../../../shared/ipc-contracts";
 import { webUrlSchema } from "../../../shared/source-contracts";
 import type { ForwardingPipelineService } from "./service";
@@ -23,10 +24,7 @@ export function registerForwardingIpc(
         let value: unknown;
         if (listing) {
           value = args.length
-            ? service.readingTasks(
-                new Set(z.array(z.string().max(256)).parse(args[0])),
-                hidden,
-              )
+            ? service.readingTasks(knownVersions(args[0]), hidden)
             : service.list().filter((r) => !hidden(r.materialId));
         } else if (channel === forwardingChannels.task) {
           const detail = service.read(z.string().uuid().parse(args[0]));
