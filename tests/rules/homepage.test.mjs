@@ -76,11 +76,28 @@ for (const [language, name] of Object.entries(pages)) {
     const [setup, providers, storage] = answers.map(text);
     assert.ok(setup.includes("Google Chrome"));
     assert.ok(setup.includes(en ? "Background models" : "后台模型"));
-    const demo = en ? "README.md#try-it-before-signing-in" : "README.zh-CN.md#先试用免登录";
-    assert.equal(attr(tags(answers[0], "a")[0], "href"), repo + "/blob/main/" + demo);
+    assert.equal(attr(tags(answers[0], "a")[0], "href"), "#source-demo");
     for (const provider of ["Grok", "Gemini", "YouTube", "Reddit"]) assert.ok(providers.includes(provider));
     const facts = en ? ["stored on your computer", "questions and materials", "configured model"] : ["保存在本机", "问题和材料", "配置的模型"];
     for (const fact of facts) assert.ok(storage.includes(fact), fact);
+  });
+
+  test(`${language} separates published installers from the source demo`, async () => {
+    const doc = await page(name);
+    const downloads = tags(doc, "a").filter((el) => attr(el, "href") === repo + "/releases/latest");
+    assert.equal(downloads.length, 2);
+    for (const link of downloads) assert.match(text(link), en ? /release/i : /发行版/);
+    const caption = find(doc, "class", "caption");
+    assert.match(text(caption), /0\.2\.5/);
+    assert.equal(attr(tags(caption, "a")[0], "href"), repo + "/releases/tag/v0.2.5");
+
+    const demo = find(find(doc, "class", "hero-copy"), "id", "source-demo");
+    assert.equal(demo.tagName, "details");
+    assert.equal(attr(demo, "open"), undefined);
+    assert.match(text(tags(demo, "summary")[0]), en ? /source/i : /源码/);
+    assert.match(text(demo), /Node\.js 24/);
+    assert.match(text(demo), /package\.json/);
+    assert.equal(tags(demo, "code")[0].childNodes[0].value, `npm ci\nnpm run demo -- --language ${language}`);
   });
 
   test(`${language} metadata describes its own canonical URL and reciprocal alternates`, async () => {

@@ -1,14 +1,19 @@
-import { escapeHTML as e, repo } from "./content.js";
+import { escapeHTML as e } from "./content.js";
 
 // Setup and data handling follow the root READMEs' Installation and use section.
 // The platform list follows their AI members table.
 export const detailsCopy = {
   en: {
     title: "Getting started",
+    demo: {
+      label: "Source demo · Compare & global search",
+      setup: "Use Node.js 24+ and a source checkout with a demo script in package.json. Run these commands in the project folder.",
+      steps: "Open the pixel-game topic, select Compare and press ⌘ K or Ctrl K to search. The example needs no account or model key. Quitting removes the temporary profile.",
+    },
     questions: [
       {
         question: "What do I need to get started?",
-        demo: ["Try the demo from source", "README.md#try-it-before-signing-in"],
+        demo: "Try the source demo",
         answer:
           "Install Google Chrome and Postrove. In Settings → Background models, add a connection, complete authentication, and select a model. In Manage members, sign in and enable a language expert. Reddit allows guests.",
       },
@@ -26,10 +31,15 @@ export const detailsCopy = {
   },
   "zh-CN": {
     title: "开始使用",
+    demo: {
+      label: "源码试玩 · 并排比较与全局搜索",
+      setup: "安装 Node.js 24 或更高版本，确认这份源码的 package.json 包含 demo 脚本。在项目目录运行以下命令。",
+      steps: "打开像素游戏话题，选择「并排比较」，按 ⌘ K 或 Ctrl K 搜索。体验示例无需账号或模型密钥，退出应用后自动清理临时数据。",
+    },
     questions: [
       {
         question: "需要配置什么？",
-        demo: ["先试用，免登录", "README.zh-CN.md#先试用免登录"],
+        demo: "源码免登录试玩",
         answer:
           "安装 Google Chrome 和 Postrove。在“设置 → 后台模型”中新建连接、完成认证并选择模型。在“管理成员”里登录平台并启用语言专家。Reddit 支持访客提问。",
       },
@@ -47,6 +57,19 @@ export const detailsCopy = {
   },
 };
 
+export function renderDemo(language) {
+  const demo = detailsCopy[language].demo;
+  return `<details class="source-demo" id="source-demo">
+    <summary>${e(demo.label)}</summary>
+    <div>
+      <p>${e(demo.setup)}</p>
+      <pre><code>npm ci
+npm run demo -- --language ${language}</code></pre>
+      <p>${e(demo.steps)}</p>
+    </div>
+  </details>`;
+}
+
 export function renderDetails(language) {
   const c = detailsCopy[language];
   if (!c) throw new Error(`Unsupported homepage language: ${language}`);
@@ -54,7 +77,7 @@ export function renderDetails(language) {
     .map(
       ({ question, answer, demo }) =>
         `<details open><summary>${e(question)}</summary><p>${e(answer)}${demo
-          ? ` <a href="${repo}/blob/main/${demo[1]}">${e(demo[0])} ↗</a>`
+          ? ` <a href="#source-demo">${e(demo)} ↑</a>`
           : ""}</p></details>`,
     )
     .join("")}</div></section>`;
