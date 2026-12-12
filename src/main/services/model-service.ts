@@ -850,7 +850,6 @@ export class ModelService {
       this.state.message = "连接已保存";
       this.changed();
       // Old leases own the remaining cleanup reference until their tasks finish.
-      await this.retireLegacySource();
       if (replacesId) await this.cleanupRetired(replacesId);
     });
   }
@@ -1077,8 +1076,29 @@ export class ModelService {
     }
   }
   private async retireLegacySource() {
+    // A restored profile can contain a different legacy connection. The migration
+    // flag prevents duplicate imports but does not prove the old key was saved.
+    const active = this.data.connections.find(
+      (c) => c.id === this.data.activeId,
+    );
+    if (active?.providerId !== "postrove-api") return;
     try {
-      await this.dependencies.storage.retire?.();
+      await this.dependencies.storage.retire?.(async (old) => {
+        const model = this.runtimes
+          .get(active.id)
+          ?.getModel(active.providerId, active.modelId);
+        if (
+          !model ||
+          old.modelId !== model.id ||
+          old.baseUrl !== model.baseUrl ||
+          old.api !== model.api
+        )
+          return false;
+        const saved = JSON.parse(
+          await readFile(this.paths(active.id).authPath, "utf8"),
+        )[active.providerId];
+        return saved?.type === "api_key" && saved.key === old.apiKey;
+      });
     } catch {
       this.state.message = "连接已保存，旧认证副本清理将在重启时继续";
       this.changed();

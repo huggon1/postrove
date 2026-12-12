@@ -9,6 +9,8 @@ import {
   type ModelDependencies,
 } from "../../src/main/services/model-service";
 import { seedModelSettings } from "../support/model-settings";
+import { ModelStore } from "../../src/main/storage/model-store";
+import { modelConfig, scratch } from "./fixtures";
 
 async function eventually(predicate: () => boolean) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -319,4 +321,47 @@ test("an empty library defers the provider catalog until the editor opens", asyn
   assert.ok(a.providers.length > 0);
   assert.deepEqual(a.providers, b.providers);
   assert.equal(a.current, null);
+});
+
+test("restarts retire only the exact legacy connection saved to Pi", async (t) => {
+  const root = await scratch(t);
+  const file = join(root, "model-connection.json");
+  const { credential, ...settings } = modelConfig();
+  const source = { ...settings, apiKey: credential };
+  const store = () => new ModelStore(join(root, "model-connection.enc"));
+  async function restart() {
+    const service = new ModelService({
+      root,
+      storage: store(),
+      openLogin: async () => assert.fail("unexpected login"),
+      changed: () => {},
+      check: async () => assert.fail("unexpected request"),
+    });
+    try {
+      await service.open();
+      return service.view().connections.map((c) => c.id);
+    } finally {
+      await service.close();
+    }
+  }
+  await store().save(source);
+  const ids = await restart();
+  assert.equal(ids.length, 1);
+  await assert.rejects(stat(file), { code: "ENOENT" });
+  // Simulate a crash after Pi committed the connection but before cleanup.
+  await store().save(source);
+  assert.deepEqual(await restart(), ids);
+  await assert.rejects(stat(file), { code: "ENOENT" });
+  const evidence = join(root, "model-connection.migrated.json");
+  await rm(evidence);
+  for (const change of [
+    { apiKey: "different-fictional-key" },
+    { baseUrl: "http://127.0.0.1:1" },
+  ]) {
+    await store().save({ ...source, ...change });
+    const restored = await readFile(file);
+    assert.deepEqual(await restart(), ids);
+    assert.deepEqual(await readFile(file), restored);
+    await assert.rejects(stat(evidence), { code: "ENOENT" });
+  }
 });
