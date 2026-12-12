@@ -1,5 +1,5 @@
 import { expect, chromium } from "@playwright/test";
-import { test, complete } from "../support/agent";
+import { test, complete, toolResults } from "../support/agent";
 
 import { readXhsVideoContext } from "../../src/main/services/xiaohongshu-video-context";
 
@@ -112,15 +112,7 @@ for (const scenario of [
     let calls = 0;
     let unobservedRejected = false;
     const { app, endpoint } = await agent("xiaohongshu", (input, res) => {
-      const results = input.messages
-        .filter((message: any) => message.role === "tool")
-        .map((message: any) => {
-          try {
-            return JSON.parse(message.content);
-          } catch {
-            return { error: String(message.content) };
-          }
-        });
+      const results = toolResults(input, (error) => ({ error }));
       let name = "browser",
         args: any,
         output: any;

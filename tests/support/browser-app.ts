@@ -1,6 +1,5 @@
-import { piTraceContext } from "../../src/worker/pi-trace-context";
 import { PlatformAccess } from "../../src/main/services/platform-access";
-import { app, BrowserWindow, utilityProcess } from "electron";
+import { app, utilityProcess } from "electron";
 import { FocusSearchStore } from "../../src/main/storage/focus-search-store";
 import { TaskStore } from "../../src/main/storage/task-store";
 import { TaskService } from "../../src/main/services/tasks/task-service";
@@ -9,64 +8,10 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { PlatformBrowser } from "../../src/main/services/platform-browser";
 import { BrowserAgent } from "../../src/main/services/browser-agent";
-import { runReadingJob } from "../../src/worker/jobs/forwarding/reading";
 import { ForwardingPipelineService } from "../../src/main/services/forwarding/service";
 import { ForwardingStore } from "../../src/main/services/forwarding/store";
-app.setPath("userData", process.env.POSTROVE_BROWSER_FIXTURE_ROOT!);
+app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
 let browser: PlatformBrowser;
-(globalThis as any).translateReadingFixture = async (endpoint: string) => {
-  const taskId = randomUUID(),
-    resultId = randomUUID();
-  const body =
-    '# Source\n\nUse `--style` exactly.\n\n```sh\nnode run.mjs --topic "RAG in 40 seconds"\n```\n\n[简体中文](https://reading.example.test/chinese)';
-  const events: any[] = [];
-  await piTraceContext.run(
-    { traceRoot: join(app.getPath("userData"), "traces"), taskId },
-    () =>
-      runReadingJob(
-        {
-          taskId,
-          resultId,
-          sourceUrl: "https://reading.example.test/",
-          outputLanguage: "zh-CN",
-          config: {
-            method: "generic_api",
-            modelId: "fixture",
-            api: "openai-completions",
-            baseUrl: endpoint,
-            credential: "fictional",
-          },
-        },
-        (event) => events.push(event),
-        new AbortController().signal,
-        {
-          collect: async () => [
-            {
-              id: "main",
-              role: "main",
-              url: "https://reading.example.test/",
-              title: "Faithful fixture",
-              state: "pending",
-              summary: "",
-              chunks: [],
-              source: {
-                sourceUrl: "https://reading.example.test/",
-                platform: "web",
-                sourceIdentity: "Fixture",
-                fetchedAt: new Date().toISOString(),
-                markdown: body,
-                contentBlocks: [{ type: "text", text: body }],
-                images: [],
-                completeness: "complete",
-                completenessNote: "Fixture complete text",
-              },
-            },
-          ],
-        },
-      ),
-  );
-  return events;
-};
 (globalThis as any).collectReadingFixture = async (endpoint: string) => {
   const root = app.getPath("userData");
   browser = new PlatformBrowser(join(root, "browser"), () => {}, undefined, {
@@ -303,13 +248,6 @@ let browser: PlatformBrowser;
     await browser.shutdown();
   }
 };
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({
-    show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true },
-  });
-  await window.loadURL("about:blank");
-});
 
 (globalThis as any).runLoginRedirectFixture = async (endpoint: string) => {
   const root = app.getPath("userData");
