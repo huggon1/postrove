@@ -1,27 +1,21 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { searchFixture, searchWait, type SearchRun } from "./search-fixtures";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { FocusSearchStore } from "../../src/main/storage/focus-search-store";
-import { FocusSearchService } from "../../src/main/services/focus-search/service";
-import { TaskStore } from "../../src/main/storage/task-store";
-import { TaskService } from "../../src/main/services/tasks/task-service";
 import { executeContent } from "../../src/worker/content/capabilities";
 import { splitMarkdown } from "../../src/worker/content/chunks";
-import { runReadingJob } from "../../src/worker/jobs/forwarding/reading";
+import { resumeReading } from "./reading-fixtures";
 import { advisors } from "../../src/shared/advisor-contracts";
 import type { ContentRequest } from "../../src/shared/content-contracts";
 import type {
   FocusSearchReport,
-  ModelAuthorizationIssue,
   QuestionPreparation,
   SearchSection,
 } from "../../src/shared/focus-search-contracts";
 import { classifyModelError } from "../../src/shared/task-failure";
 import type { ReadingMaterial } from "../../src/shared/reading-contracts";
-import type { ForwardingJobEventContract } from "../../src/worker/jobs/forwarding/contracts";
 
 const question = "我想做一个像素风游戏 最近什么题材比较流行";
 const englishQuestion =
@@ -33,56 +27,26 @@ const reply = (section: SearchSection) => ({
   citationExtraction: { state: "completed" as const },
 });
 
-async function until(check: () => boolean) {
-  for (let n = 0; n < 800 && !check(); n++)
-    await new Promise((done) => setTimeout(done, 5));
-  assert.ok(check(), "execution reaches the expected state");
-}
+const until = searchWait(800, "execution reaches the expected state");
 
-async function fixture(options: {
-  content: (
-    input: ContentRequest,
-    signal: AbortSignal,
-    taskId: string,
-  ) => Promise<string>;
-  execute?: (section: SearchSection) => Promise<ReturnType<typeof reply>>;
-  release?: () => Promise<void>;
-  modelAuthorization?: ModelAuthorizationIssue;
-}) {
-  const root = await mkdtemp(join(tmpdir(), "postrove-translation-rule-"));
-  const file = join(root, "focus-search.json");
-  const store = new FocusSearchStore(file);
-  const tasks = new TaskStore(join(root, "tasks.json"));
-  await store.open();
-  await tasks.open();
-  const service = new FocusSearchService(
-    store,
-    new TaskService(tasks),
-    {} as any,
-    async () => ({
-      content: options.content,
-      modelAuthorization: options.modelAuthorization,
+function fixture(
+  t: TestContext,
+  options: Partial<SearchRun> & Required<Pick<SearchRun, "content">>,
+) {
+  return searchFixture(
+    t,
+    {
+      ...options,
       execute: options.execute ?? (async (section) => reply(section)),
-      release: options.release ?? (async () => {}),
-    }),
-    () => {},
-    { schedulerIntervalMs: 0, language: () => "zh-CN" },
-  );
-  return {
-    service,
-    store,
-    file,
-    cleanup: async () => {
-      await service.shutdown();
-      await rm(root, { recursive: true, force: true });
     },
-  };
+    { language: () => "zh-CN" },
+  );
 }
 
-test("six experts share two saved question versions and process each reply once", async () => {
+test("six experts share two saved question versions and process each reply once", async (t) => {
   const calls: { input: ContentRequest; taskId: string }[] = [];
   const seen: SearchSection[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     content: async (input, _signal, taskId) => {
       calls.push({ input, taskId });
       return input.operation === "translate_question"
@@ -101,55 +65,50 @@ test("six experts share two saved question versions and process each reply once"
       return reply(section);
     },
   });
-  try {
-    const input = {
-      question,
-      platforms: ["x", "xiaohongshu", "youtube", "reddit"],
-      advisorIds: advisors.map((a) => a.id),
-    };
-    for (let run = 0; run < 2; run++) {
-      const id = await f.service.start(input);
-      await until(() => !!f.service.readTask(id).finishedAt);
-      const prepared = calls.filter(
-        (c) => c.taskId === id && c.input.operation === "translate_question",
-      );
-      assert.deepEqual(prepared.map((c) => c.input.targetLanguage).sort(), [
-        "en",
-        "zh-CN",
-      ]);
-      assert.equal(f.service.readTask(id).question, question);
-    }
-    assert.equal(seen.length, 12);
-    for (const section of seen)
-      assert.ok(
-        section.prompt.startsWith(
-          (section.promptLanguage === "en" ? englishQuestion : question) +
-            "\n\n",
-        ),
-      );
-    const englishPrompts = seen.filter((s) => s.promptLanguage === "en");
-    assert.match(
-      englishPrompts.find((s) => s.platform === "x")!.prompt,
-      /X posts/,
+  const input = {
+    question,
+    platforms: ["x", "xiaohongshu", "youtube", "reddit"],
+    advisorIds: advisors.map((a) => a.id),
+  };
+  for (let run = 0; run < 2; run++) {
+    const id = await f.service.start(input);
+    await until(() => !!f.service.readTask(id).finishedAt);
+    const prepared = calls.filter(
+      (c) => c.taskId === id && c.input.operation === "translate_question",
     );
-    assert.match(
-      englishPrompts.find((s) => s.platform === "reddit")!.prompt,
-      /Reddit/,
-    );
-    assert.equal(
-      calls.filter((c) => c.input.operation === "prepare_reading").length,
-      12,
-    );
-    assert.ok(!calls.some((c) => c.input.operation === "format_content"));
-  } finally {
-    await f.cleanup();
+    assert.deepEqual(prepared.map((c) => c.input.targetLanguage).sort(), [
+      "en",
+      "zh-CN",
+    ]);
+    assert.equal(f.service.readTask(id).question, question);
   }
+  assert.equal(seen.length, 12);
+  for (const section of seen)
+    assert.ok(
+      section.prompt.startsWith(
+        (section.promptLanguage === "en" ? englishQuestion : question) + "\n\n",
+      ),
+    );
+  const englishPrompts = seen.filter((s) => s.promptLanguage === "en");
+  assert.match(
+    englishPrompts.find((s) => s.platform === "x")!.prompt,
+    /X posts/,
+  );
+  assert.match(
+    englishPrompts.find((s) => s.platform === "reddit")!.prompt,
+    /Reddit/,
+  );
+  assert.equal(
+    calls.filter((c) => c.input.operation === "prepare_reading").length,
+    12,
+  );
+  assert.ok(!calls.some((c) => c.input.operation === "format_content"));
 });
 
-test("issue question reaches the platform verbatim after one shared same-language repair", async () => {
+test("issue question reaches the platform verbatim after one shared same-language repair", async (t) => {
   let attempts = 0;
   const seen: SearchSection[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     content: async (input) =>
       input.operation === "translate_question"
         ? executeContent(input, async () =>
@@ -166,29 +125,25 @@ test("issue question reaches the platform verbatim after one shared same-languag
       return reply(section);
     },
   });
-  try {
-    const id = await f.service.start({
-      question,
-      platforms: ["xiaohongshu", "x"],
-      advisorIds: ["xiaohongshu-diandian-zh", "x-grok-zh"],
-    });
-    await until(() => !!f.service.readTask(id).finishedAt);
-    assert.equal(attempts, 2);
-    assert.equal(seen.length, 2);
-    assert.equal(
-      seen[0].prompt,
-      question + "\n\n请基于相关小红书笔记回答，并附原笔记链接。",
-    );
-    assert.ok(seen.every((s) => !s.prompt.includes(badAnswer)));
-  } finally {
-    await f.cleanup();
-  }
+  const id = await f.service.start({
+    question,
+    platforms: ["xiaohongshu", "x"],
+    advisorIds: ["xiaohongshu-diandian-zh", "x-grok-zh"],
+  });
+  await until(() => !!f.service.readTask(id).finishedAt);
+  assert.equal(attempts, 2);
+  assert.equal(seen.length, 2);
+  assert.equal(
+    seen[0].prompt,
+    question + "\n\n请基于相关小红书笔记回答，并附原笔记链接。",
+  );
+  assert.ok(seen.every((s) => !s.prompt.includes(badAnswer)));
 });
 
-test("a failed language shares one correction budget, sends zero questions and leaves the other language usable", async () => {
+test("a failed language shares one correction budget, sends zero questions and leaves the other language usable", async (t) => {
   let englishAttempts = 0;
   const seen: SearchSection[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     content: async (input) => {
       if (input.operation !== "translate_question") return input.text;
       return executeContent(input, async () => {
@@ -204,32 +159,28 @@ test("a failed language shares one correction budget, sends zero questions and l
       return reply(section);
     },
   });
-  try {
-    const id = await f.service.start({
-      question,
-      platforms: ["x", "reddit", "xiaohongshu"],
-      advisorIds: ["x-grok-en", "reddit-ai-en", "xiaohongshu-diandian-zh"],
-    });
-    await until(() => !!f.service.readTask(id).finishedAt);
-    assert.equal(englishAttempts, 2);
-    assert.deepEqual(
-      seen.map((s) => s.advisorId),
-      ["xiaohongshu-diandian-zh"],
-    );
-    const report = f.service.readTask(id);
-    assert.equal(report.questionPreparations?.en?.state, "failed");
-    assert.ok(
-      report.sections
-        .filter((s) => s.promptLanguage === "en")
-        .every((s) => s.failureStage === "preparation" && s.state === "failed"),
-    );
-    assert.equal(report.status, "partial");
-  } finally {
-    await f.cleanup();
-  }
+  const id = await f.service.start({
+    question,
+    platforms: ["x", "reddit", "xiaohongshu"],
+    advisorIds: ["x-grok-en", "reddit-ai-en", "xiaohongshu-diandian-zh"],
+  });
+  await until(() => !!f.service.readTask(id).finishedAt);
+  assert.equal(englishAttempts, 2);
+  assert.deepEqual(
+    seen.map((s) => s.advisorId),
+    ["xiaohongshu-diandian-zh"],
+  );
+  const report = f.service.readTask(id);
+  assert.equal(report.questionPreparations?.en?.state, "failed");
+  assert.ok(
+    report.sections
+      .filter((s) => s.promptLanguage === "en")
+      .every((s) => s.failureStage === "preparation" && s.state === "failed"),
+  );
+  assert.equal(report.status, "partial");
 });
 
-test("revoked OAuth reaches every dependent receipt without opening a platform", async () => {
+test("revoked OAuth reaches every dependent receipt without opening a platform", async (t) => {
   const issue = {
     connectionId: randomUUID(),
     providerName: "OpenAI",
@@ -244,7 +195,7 @@ test("revoked OAuth reaches every dependent receipt without opening a platform",
   );
   assert.equal(code, "model_auth");
   const seen: string[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     modelAuthorization: issue,
     content: async () => {
       throw new Error(code);
@@ -254,40 +205,33 @@ test("revoked OAuth reaches every dependent receipt without opening a platform",
       return reply(section);
     },
   });
-  try {
-    const id = await f.service.start({
-      question,
-      platforms: ["x", "reddit"],
-      advisorIds: ["x-grok-zh", "x-grok-en", "reddit-ai-en"],
-    });
-    await until(() => !!f.service.readTask(id).finishedAt);
-    assert.equal(f.service.readTask(id).status, "failed");
-    assert.deepEqual(seen, []);
-    const saved = JSON.parse(await readFile(f.file, "utf8"))
-      .reports[0] as FocusSearchReport;
-    for (const section of saved.sections) {
-      assert.deepEqual(section.modelAuthorization, issue);
-      assert.equal(section.failureStage, "preparation");
-      assert.equal(section.checkpoint?.state, "prepared");
-    }
-    assert.doesNotMatch(
-      JSON.stringify(saved),
-      /invalid_grant|OAuth token request failed/,
-    );
-  } finally {
-    await f.cleanup();
+  const id = await f.service.start({
+    question,
+    platforms: ["x", "reddit"],
+    advisorIds: ["x-grok-zh", "x-grok-en", "reddit-ai-en"],
+  });
+  await until(() => !!f.service.readTask(id).finishedAt);
+  assert.equal(f.service.readTask(id).status, "failed");
+  assert.deepEqual(seen, []);
+  const saved = JSON.parse(await readFile(f.file, "utf8"))
+    .reports[0] as FocusSearchReport;
+  for (const section of saved.sections) {
+    assert.deepEqual(section.modelAuthorization, issue);
+    assert.equal(section.failureStage, "preparation");
+    assert.equal(section.checkpoint?.state, "prepared");
   }
+  assert.doesNotMatch(
+    JSON.stringify(saved),
+    /invalid_grant|OAuth token request failed/,
+  );
 });
 
-test("stopping the first waiter keeps the pending translation for another expert", async () => {
+test("stopping the first waiter keeps the pending translation for another expert", async (t) => {
   let calls = 0;
   let signal!: AbortSignal;
-  let release!: (question: string) => void;
-  const held = new Promise<string>((done) => {
-    release = done;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<string>();
   const seen: string[] = [];
-  const f = await fixture({
+  const f = await fixture(t, {
     content: async (input, sharedSignal) => {
       if (input.operation !== "translate_question") return input.text;
       calls++;
@@ -322,17 +266,16 @@ test("stopping the first waiter keeps the pending translation for another expert
     );
   } finally {
     release(englishQuestion);
-    await f.cleanup();
   }
 });
 
 for (const scope of ["expert", "topic"] as const)
-  test(`stopping the last ${scope} consumer cancels preparation before releasing its lease`, async () => {
+  test(`stopping the last ${scope} consumer cancels preparation before releasing its lease`, async (t) => {
     let entered = false,
       aborted = false,
       released = false,
       submitted = false;
-    const f = await fixture({
+    const f = await fixture(t, {
       content: async (_input, signal) => {
         entered = true;
         return new Promise<string>((_resolve, reject) => {
@@ -355,32 +298,28 @@ for (const scope of ["expert", "topic"] as const)
         released = true;
       },
     });
-    try {
-      const id = await f.service.start({
-        question,
-        platforms: ["x"],
-        advisorIds: ["x-grok-en"],
-      });
-      await until(() => entered);
-      if (scope === "topic") await f.service.cancel(id);
-      else
-        await f.service.cancelSection(
-          id,
-          f.service.readTask(id).sections[0].sectionId,
-        );
-      await until(() => released);
-      assert.equal(submitted, false);
-      assert.equal(f.service.readTask(id).sections[0].cancelled, true);
-    } finally {
-      await f.cleanup();
-    }
+    const id = await f.service.start({
+      question,
+      platforms: ["x"],
+      advisorIds: ["x-grok-en"],
+    });
+    await until(() => entered);
+    if (scope === "topic") await f.service.cancel(id);
+    else
+      await f.service.cancelSection(
+        id,
+        f.service.readTask(id).sections[0].sectionId,
+      );
+    await until(() => released);
+    assert.equal(submitted, false);
+    assert.equal(f.service.readTask(id).sections[0].cancelled, true);
   });
 
 for (const saved of ["ready", "failed", "preparing"] as const)
-  test(`recovery reuses ${saved} language state and observes submitted conversations`, async () => {
+  test(`recovery reuses ${saved} language state and observes submitted conversations`, async (t) => {
     let preparations = 0;
     const seen: SearchSection[] = [];
-    const f = await fixture({
+    const f = await fixture(t, {
       content: async (input) => {
         if (input.operation !== "translate_question") return input.text;
         preparations++;
@@ -391,62 +330,58 @@ for (const saved of ["ready", "failed", "preparing"] as const)
         return reply(section);
       },
     });
-    try {
-      const preparation: QuestionPreparation =
-        saved === "ready"
-          ? { state: "ready", question: englishQuestion }
-          : saved === "failed"
-            ? { state: "failed", error: "Question translation check failed" }
-            : { state: "preparing" };
-      const id = randomUUID();
-      const report: FocusSearchReport = {
-        reportId: randomUUID(),
-        taskId: id,
-        question,
-        createdAt: new Date().toISOString(),
-        outputLanguage: "zh-CN",
-        period: "all",
-        platforms: ["x", "reddit"],
-        submissions: [],
-        status: "running",
-        questionPreparations: { en: preparation },
-        sections: ["x-grok-en", "reddit-ai-en"].map((advisorId, index) => ({
-          sectionId: randomUUID(),
-          runId: randomUUID(),
-          advisorId: advisorId as "x-grok-en" | "reddit-ai-en",
-          platform: index ? "reddit" : "x",
-          promptLanguage: "en",
-          prompt: index ? question : "Already submitted question",
-          state: index ? "pending" : "running",
-          rawReply: "",
-          candidates: [],
-          checkpoint: index
-            ? { state: "prepared" }
-            : {
-                state: "submitted",
-                conversationUrl: "https://x.com/i/grok/conversation/saved",
-              },
-        })),
-      };
-      await f.store.update((state) => {
-        state.reports.push(report);
-      });
-      const reopened = new FocusSearchStore(f.file);
-      await reopened.open();
-      assert.deepEqual(reopened.snapshot().reports[0].questionPreparations, {
-        en: preparation,
-      });
-      await f.service.recover();
-      await until(() => !!f.service.readTask(id).finishedAt);
-      assert.equal(seen[0].prompt, "Already submitted question");
-      assert.equal(seen[0].checkpoint?.state, "submitted");
-      assert.equal(preparations, saved === "preparing" ? 1 : 0);
-      assert.equal(seen.length, saved === "failed" ? 1 : 2);
-      if (saved !== "failed")
-        assert.ok(seen[1].prompt.startsWith(englishQuestion + "\n\n"));
-    } finally {
-      await f.cleanup();
-    }
+    const preparation: QuestionPreparation =
+      saved === "ready"
+        ? { state: "ready", question: englishQuestion }
+        : saved === "failed"
+          ? { state: "failed", error: "Question translation check failed" }
+          : { state: "preparing" };
+    const id = randomUUID();
+    const report: FocusSearchReport = {
+      reportId: randomUUID(),
+      taskId: id,
+      question,
+      createdAt: new Date().toISOString(),
+      outputLanguage: "zh-CN",
+      period: "all",
+      platforms: ["x", "reddit"],
+      submissions: [],
+      status: "running",
+      questionPreparations: { en: preparation },
+      sections: ["x-grok-en", "reddit-ai-en"].map((advisorId, index) => ({
+        sectionId: randomUUID(),
+        runId: randomUUID(),
+        advisorId: advisorId as "x-grok-en" | "reddit-ai-en",
+        platform: index ? "reddit" : "x",
+        promptLanguage: "en",
+        prompt: index ? question : "Already submitted question",
+        state: index ? "pending" : "running",
+        rawReply: "",
+        candidates: [],
+        checkpoint: index
+          ? { state: "prepared" }
+          : {
+              state: "submitted",
+              conversationUrl: "https://x.com/i/grok/conversation/saved",
+            },
+      })),
+    };
+    await f.store.update((state) => {
+      state.reports.push(report);
+    });
+    const reopened = new FocusSearchStore(f.file);
+    await reopened.open();
+    assert.deepEqual(reopened.snapshot().reports[0].questionPreparations, {
+      en: preparation,
+    });
+    await f.service.recover();
+    await until(() => !!f.service.readTask(id).finishedAt);
+    assert.equal(seen[0].prompt, "Already submitted question");
+    assert.equal(seen[0].checkpoint?.state, "submitted");
+    assert.equal(preparations, saved === "preparing" ? 1 : 0);
+    assert.equal(seen.length, saved === "failed" ? 1 : 2);
+    if (saved !== "failed")
+      assert.ok(seen[1].prompt.startsWith(englishQuestion + "\n\n"));
   });
 
 test("reading preparation translates mixed content as data and repairs changed destinations once", async () => {
@@ -514,38 +449,21 @@ test("reading resumes saved chunks from the captured version and only retries un
     resultId: randomUUID(),
     sourceUrl: url,
     outputLanguage: "zh-CN" as const,
-    config: {
-      method: "generic_api" as const,
-      modelId: "fixture",
-      baseUrl: "http://127.0.0.1:9/v1",
-      api: "openai-completions" as const,
-      credential: "fictional",
-    },
-    resume: { materials: [material] },
   };
-  const events: ForwardingJobEventContract[] = [];
   const attempts: number[] = [];
-  const deps = {
-    collect: async (): Promise<ReadingMaterial[]> => {
-      throw new Error("Unexpected source recollection");
-    },
-    summarize: async () => "文章简介。",
-  };
-  await runReadingJob(
-    command,
-    (event) => events.push(event),
-    new AbortController().signal,
+  const summarize = async () => "文章简介。";
+  const partial = await resumeReading(
+    material,
     {
-      ...deps,
+      summarize,
       translate: async (_material, _text, index) => {
         attempts.push(index);
         if (index === 1) throw new Error("temporary failure");
         return { text: "第一部分。", truncated: false };
       },
     },
+    command,
   );
-  const partial = events.findLast((e) => e.type === "result");
-  assert.ok(partial?.type === "result");
   const saved = partial.draft.materials[0];
   assert.equal(saved.state, "partial");
   assert.equal(saved.chunks[0].complete, true);
@@ -554,22 +472,18 @@ test("reading resumes saved chunks from the captured version and only retries un
   assert.equal(saved.diagnostic?.stage, "translation");
   assert.ok(saved.diagnostic?.actions.includes("resume_processing"));
   assert.equal(partial.failure?.readingDiagnostic?.stage, "translation");
-  events.length = 0;
-  await runReadingJob(
-    { ...command, resume: { materials: [saved] } },
-    (event) => events.push(event),
-    new AbortController().signal,
+  const completed = await resumeReading(
+    saved,
     {
-      ...deps,
+      summarize,
       translate: async (_material, text, index) => {
         attempts.push(index);
         assert.equal(text, saved.chunks[1].original);
         return { text: "第二部分。", truncated: false };
       },
     },
+    command,
   );
-  const completed = events.findLast((e) => e.type === "result");
-  assert.ok(completed?.type === "result");
   assert.deepEqual(attempts, [0, 1, 1]);
   assert.equal(completed.draft.materials[0].state, "completed");
   assert.equal(completed.draft.materials[0].diagnostic, undefined);

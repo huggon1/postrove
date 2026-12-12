@@ -1,17 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import {
-  mkdtemp,
-  mkdir,
-  writeFile,
-  readFile,
-  readdir,
-  rm,
-  stat,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { test, type TestContext } from "node:test";
+import { videoRuntime } from "./video-fixtures";
+import { scratch } from "./fixtures";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { youtubeRuntimeVersion } from "../../src/main/services/youtube-transcript";
 import {
   XiaohongshuMediaReader,
   XhsMediaError,
@@ -52,28 +44,20 @@ const cookie: XhsCookie = {
   expires: -1,
   secure: true,
 };
-async function fixture(run: XhsProcessRunner) {
-  const root = await mkdtemp(join(tmpdir(), "postrove-xhs-media-"));
-  await mkdir(join(root, "youtube"));
-  await writeFile(
-    join(root, "youtube", "runtime.json"),
-    JSON.stringify(youtubeRuntimeVersion),
-  );
-  await writeFile(
-    join(
-      root,
-      "youtube",
-      `yt-dlp${process.platform === "win32" ? ".exe" : ""}`,
-    ),
-    "fixture",
-    { mode: 0o700 },
-  );
-  return {
-    root,
-    reader: new XiaohongshuMediaReader(root, run),
-    directory: join(root, "evidence"),
-    cleanup: () => rm(root, { recursive: true, force: true }),
-  };
+async function fixture(t: TestContext, run: XhsProcessRunner) {
+  const { runtimeRoot, evidenceRoot: directory } = await videoRuntime(t);
+  const reader = new XiaohongshuMediaReader(runtimeRoot, run);
+  type Input = Parameters<typeof reader.read>[0];
+  const read = (
+    options: Partial<Pick<Input, "cookies" | "fallback" | "signal">> = {},
+  ) =>
+    reader.read({
+      url: full,
+      directory,
+      signal: new AbortController().signal,
+      ...options,
+    });
+  return { reader, directory, read };
 }
 test("XHS request identity retains full share parameters across supported note routes", () => {
   for (const path of ["explore", "discovery/item", "search_result"]) {
@@ -267,8 +251,8 @@ test("XHS failure classification requires an observed access challenge", () => {
   );
   assert.equal(classifyXhsFailure("300031"), "source_unavailable");
 });
-test("XHS extractor uses the pinned runtime, full URL and ephemeral profile cookies", async () => {
-  const f = await fixture(async (_executable, args, directory) => {
+test("XHS extractor uses the pinned runtime, full URL and ephemeral profile cookies", async (t) => {
+  const f = await fixture(t, async (_executable, args, directory) => {
     assert.equal(args.at(-1), full);
     assert.equal(args.at(-2), "--");
     const file = args[args.indexOf("--cookies") + 1];
@@ -282,137 +266,89 @@ test("XHS extractor uses the pinned runtime, full URL and ephemeral profile cook
       nested: { cookies: "secret" },
     });
   });
-  try {
-    assert.equal(await f.reader.available(), true);
-    const result = await f.reader.read({
-      url: full,
-      directory: f.directory,
-      signal: new AbortController().signal,
-      cookies: [cookie],
-    });
-    assert.equal(result.cookies, "guest");
-    assert.equal(result.issue, undefined);
-    assert.ok(result.media);
-    assert.deepEqual(await readdir(f.directory), ["metadata.json"]);
-    assert.doesNotMatch(
-      await readFile(join(f.directory, "metadata.json"), "utf8"),
-      /secret/,
-    );
-  } finally {
-    await f.cleanup();
-  }
+
+  assert.equal(await f.reader.available(), true);
+  const result = await f.read({ cookies: [cookie] });
+  assert.equal(result.cookies, "guest");
+  assert.equal(result.issue, undefined);
+  assert.ok(result.media);
+  assert.deepEqual(await readdir(f.directory), ["metadata.json"]);
+  assert.doesNotMatch(
+    await readFile(join(f.directory, "metadata.json"), "utf8"),
+    /secret/,
+  );
 });
-test("XHS failed media extraction retains same-note page metadata without inferring sign-in", async () => {
-  const f = await fixture(async () => {
+test("XHS failed media extraction retains same-note page metadata without inferring sign-in", async (t) => {
+  const f = await fixture(t, async () => {
     throw new XhsMediaError("extraction_failed");
   });
-  try {
-    const fallback = normalizeXhsVideoMetadata(metadata, note).metadata;
-    const result = await f.reader.read({
-      url: full,
-      directory: f.directory,
-      signal: new AbortController().signal,
-      fallback,
-      cookies: [{ ...cookie, name: "web_session" }],
-    });
-    assert.equal(result.metadata?.description, metadata.description);
-    assert.equal(result.issue, "extraction_failed");
-    assert.equal(result.cookies, "account_session_present");
-    assert.deepEqual(await readdir(f.directory), []);
-  } finally {
-    await f.cleanup();
-  }
+
+  const fallback = normalizeXhsVideoMetadata(metadata, note).metadata;
+  const result = await f.read({
+    fallback,
+    cookies: [{ ...cookie, name: "web_session" }],
+  });
+  assert.equal(result.metadata?.description, metadata.description);
+  assert.equal(result.issue, "extraction_failed");
+  assert.equal(result.cookies, "account_session_present");
+  assert.deepEqual(await readdir(f.directory), []);
 });
-test("XHS output budgets and identity mismatches preserve only the verified fallback", async () => {
+test("XHS output budgets and identity mismatches preserve only the verified fallback", async (t) => {
   for (const [raw, expected] of [
     ["x".repeat(8 * 1024 * 1024 + 1), "output_budget"],
     [JSON.stringify({ ...metadata, id: "b".repeat(24) }), "identity_changed"],
   ]) {
-    const f = await fixture(async () => raw);
-    try {
-      const result = await f.reader.read({
-        url: full,
-        directory: f.directory,
-        signal: new AbortController().signal,
-      });
-      assert.equal(result.issue, expected);
-      assert.equal(result.metadata, undefined);
-      assert.equal(result.media, undefined);
-      assert.deepEqual(await readdir(f.directory), []);
-    } finally {
-      await f.cleanup();
-    }
-  }
-});
-test("XHS sparse extractor metadata retains the verified page text and cover", async () => {
-  const f = await fixture(async () =>
-    JSON.stringify({ id, formats: metadata.formats }),
-  );
-  try {
-    const fallback = normalizeXhsVideoMetadata(metadata, note).metadata;
-    const result = await f.reader.read({
-      url: full,
-      directory: f.directory,
-      signal: new AbortController().signal,
-      fallback,
-    });
-    assert.equal(result.metadata?.title, metadata.title);
-    assert.equal(result.metadata?.description, metadata.description);
-    assert.equal(result.metadata?.images.length, 1);
-    assert.ok(result.media);
-  } finally {
-    await f.cleanup();
-  }
-});
+    const f = await fixture(t, async () => raw);
 
-test("XHS blank or abbreviated extractor fields keep fuller matching page metadata", async () => {
-  const f = await fixture(async () =>
-    JSON.stringify({
+    const result = await f.read();
+    assert.equal(result.issue, expected);
+    assert.equal(result.metadata, undefined);
+    assert.equal(result.media, undefined);
+    assert.deepEqual(await readdir(f.directory), []);
+  }
+});
+for (const sample of [
+  {
+    name: "sparse extractor metadata retains the verified page text and cover",
+    raw: { id, formats: metadata.formats },
+    images: 1,
+  },
+  {
+    name: "blank or abbreviated extractor fields keep fuller matching page metadata",
+    raw: {
       ...metadata,
       title: "  ",
       description: "The written",
       uploader: "\n",
       uploader_id: "",
       thumbnails: [{ url: "https://example.test/alternate.jpg" }],
-    }),
-  );
-  try {
+    },
+    images: 2,
+  },
+])
+  test(`XHS ${sample.name}`, async (t) => {
+    const f = await fixture(t, async () => JSON.stringify(sample.raw));
     const fallback = normalizeXhsVideoMetadata(metadata, note).metadata;
-    const result = await f.reader.read({
-      url: full,
-      directory: f.directory,
-      signal: new AbortController().signal,
-      fallback,
-    });
+    const result = await f.read({ fallback });
     assert.equal(result.metadata?.title, metadata.title);
     assert.equal(result.metadata?.description, metadata.description);
     assert.equal(result.metadata?.uploader, metadata.uploader_id);
-    assert.equal(result.metadata?.images.length, 2);
-  } finally {
-    await f.cleanup();
-  }
-});
-test("XHS cancellation drains the injected extractor and removes temporary cookies", async () => {
+    assert.equal(result.metadata?.images.length, sample.images);
+    assert.ok(result.media);
+  });
+test("XHS cancellation drains the injected extractor and removes temporary cookies", async (t) => {
   const controller = new AbortController();
-  const f = await fixture(async (_executable, _args, _directory, signal) => {
+  const f = await fixture(t, async (_executable, _args, _directory, signal) => {
     controller.abort();
     assert.equal(signal.aborted, true);
     throw new Error("Cancelled");
   });
-  try {
-    await assert.rejects(
-      f.reader.read({
-        url: full,
-        directory: f.directory,
-        signal: controller.signal,
-        cookies: [cookie],
-      }),
-      /Cancelled/,
-    );
-    assert.deepEqual(await readdir(f.directory), []);
-  } finally {
-    await f.cleanup();
-  }
+
+  await assert.rejects(
+    f.read({ signal: controller.signal, cookies: [cookie] }),
+    /Cancelled/,
+  );
+  assert.deepEqual(await readdir(f.directory), []);
 });
 test("XHS image/text normalization retains the existing body and image order", () => {
   const source = normalizeXhsDetail(
@@ -441,8 +377,8 @@ test("XHS image/text normalization retains the existing body and image order", (
   );
 });
 
-test("XHS native cancellation drains the extractor process tree before settling", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-xhs-process-"));
+test("XHS native cancellation drains the extractor process tree before settling", async (t) => {
+  const root = await scratch(t);
   const controller = new AbortController();
   const pidFile = join(root, "child.pid");
   const script =
@@ -479,6 +415,5 @@ test("XHS native cancellation drains the extractor process tree before settling"
   } finally {
     controller.abort();
     await operation;
-    await rm(root, { recursive: true, force: true });
   }
 });
