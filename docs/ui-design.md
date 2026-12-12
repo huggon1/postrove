@@ -17,12 +17,13 @@ Follow a question through its sources. Keep the question, reply author and origi
 | Trigger | English and Chinese | Source |
 | --- | --- | --- |
 | First launch with no topics | Start your first topic / 发起第一个话题, Background models / 后台模型, Add a member / 添加成员, Start a topic / 发起话题 | Existing topic, member and model setup actions. Show only the missing setup steps. |
+| First launch and sample viewer | Open sample topic / 打开示例话题, Sample topic / 示例话题, Search the sample topic and sources / 搜索示例话题和来源 | Required action, separate viewer title and scope when search is limited to fictional records. The viewer has no file, collection or account actions. |
 | First topic artwork | Watch demo / 观看演示, 0:32, English / 简体中文 | Playback control, duration and caption selectors for the bundled film. The dialog opens on click and Escape restores focus. |
 | Desktop sidebar toggle | Collapse sidebar / 收起侧栏, Expand sidebar / 展开侧栏 | Required action, title and accessible name follow the current width state |
 | First opening of Background models | Loading… / 载入中… and Retry / 重试 | Existing loading feedback while the local catalog initializes and the existing retry action after failure. |
 | Search opens | Search / 搜索, Search topics, reading and schedules / 搜索话题、阅读和定时消息 | Required input label and scope. Category and empty-result text reuse existing translations. |
 | A recipient is selected | Remove / 移除 plus the member name, EN or ZH on compact chips | Existing remove action and member language, spelled out in the accessible name |
-| Keyboard actions | ⌘ K or Ctrl K, ⌘ ↵ or Ctrl ↵ | Shortcuts for opening search and sending. The send title uses the current action. |
+| Keyboard actions | ⌘ K or Ctrl K, ⌘ ↵ or Ctrl ↵ | Shortcuts for opening search and sending. Search works inside a thread or reader. Escape returns to the same view. Keep editing, confirmation and active collection dialogs undisturbed. The send title uses the current action. |
 | Demo source titles | Reading / 阅读 | Existing reading action opens the bundled article. A deleted local record disables its source. |
 | Multiple replies | Compare / 并排比较 | Required toggle between continuous reading and columns |
 | Source counts | 1 source, 1 source selected, Could not collect 1 source | Grammatical forms of existing count messages |

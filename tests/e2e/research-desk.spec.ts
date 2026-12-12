@@ -105,6 +105,37 @@ for (const language of ["zh-CN", "en"] as const) {
           await page.keyboard.press("Escape");
           await expect(source).toBeFocused();
         }
+        // Esc cancels a nested search in place. Enter jumps directly to
+        // a passage, even when a different source is already open.
+        const lookup = page.getByRole("combobox");
+        await page.keyboard.press(shortcut + "+k");
+        await expect(lookup).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".compare-mode")).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await page.locator(".source-title").last().click();
+        for (const query of [
+          "horizontal speed",
+          en ? "after landing. Finally" : "最后加入",
+        ]) {
+          await page.keyboard.press(shortcut + "+k");
+          await lookup.fill(query);
+          await expect(page.getByRole("option").first()).toBeVisible();
+          await lookup.press("Enter");
+          await expect(page.locator(".reader-modal .markdown")).toContainText(
+            query,
+          );
+          await expect
+            .poll(() => page.evaluate(() => CSS.highlights.has("found")))
+            .toBe(true);
+        }
+        await page.keyboard.press("Escape");
+        await expect(page.locator(".compare-mode")).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
         await page.keyboard.press("Escape");
         await expect(preview).toBeFocused();
         await expect(page.locator("#message")).toHaveValue("My draft");

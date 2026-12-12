@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { IconButton, Modal } from "./ui";
 import type { Workspace } from "./use-workspace";
 
+type SearchScope = Pick<Workspace, "reports" | "library" | "follows">;
 export type Destination = "topics" | "reading" | "schedules";
 
 export interface SearchTarget {
@@ -74,7 +75,7 @@ function topicMatch(topic: Workspace["reports"][number], needle: string) {
   }
 }
 
-function matches(workspace: Workspace, query: string) {
+function matches(workspace: SearchScope, query: string) {
   const results: {
     page: Destination;
     id: string;
@@ -164,11 +165,13 @@ export function useSearchJump(
 }
 
 export function Find({
+  sample,
   workspace,
   onClose,
   onOpen,
 }: {
-  workspace: Workspace;
+  workspace: SearchScope;
+  sample: boolean;
   onClose(): void;
   onOpen(page: Destination, id: string, target: SearchTarget): void;
 }) {
@@ -195,7 +198,9 @@ export function Find({
           aria-controls="results"
           aria-autocomplete="list"
           aria-activedescendant={current < 0 ? undefined : `result-${current}`}
-          placeholder={t("搜索话题、阅读和定时消息")}
+          placeholder={
+            sample ? t("搜索示例话题和来源") : t("搜索话题、阅读和定时消息")
+          }
           value={value}
           onChange={(e) => {
             setValue(e.target.value);

@@ -57,13 +57,20 @@ import "./workspace/settings.css";
 import "./workspace/details.css";
 import { Find, type Destination, type SearchTarget } from "./workspace/Find";
 
+type DocumentView = { id: string; key?: string; target?: SearchTarget };
+type Sample = {
+  reports: FocusSearchReport[];
+  library: UiForwardingReport[];
+  follows: [];
+};
 type Page = Destination | "settings";
 export function App() {
   const language = useLanguage();
-  const [sample, setSample] = useState<{
-    topic: FocusSearchReport;
-    library: UiForwardingReport[];
-  }>();
+  const [thread, setThread] = useState<
+    DocumentView & { sample?: Sample; receipts?: boolean }
+  >();
+  const [reading, setReading] = useState<DocumentView>();
+  const sample = thread?.sample;
   function previewTopic() {
     const { topic, tasks } = exampleData(
       language,
@@ -85,12 +92,14 @@ export function App() {
         outputLanguage: language,
       }),
     );
-    setSample({ topic, library });
+    setThread({
+      id: topic.reportId,
+      sample: { reports: [topic], library, follows: [] },
+    });
   }
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
   const [collapsed, setCollapsed] = useState(false);
-  const [target, setTarget] = useState<SearchTarget>();
   const [finding, setFinding] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -98,11 +107,20 @@ export function App() {
         !(event.metaKey || event.ctrlKey) ||
         event.shiftKey ||
         event.altKey ||
-        event.isComposing ||
-        document.querySelector("dialog[open]")
+        event.isComposing
       )
         return;
       const key = event.key.toLowerCase();
+      // Allow a nested search from a reader or thread. Editing and confirmation
+      // dialogs retain all shortcuts and any pending collection selection.
+      if (
+        document.querySelector("dialog[open]") &&
+        (key !== "k" ||
+          document.querySelector(
+            "dialog[open]:not(.thread-modal, .reader-modal), .thread-modal .selection-bar",
+          ))
+      )
+        return;
       if (key === "k") setFinding(true);
       else if (key === "\\" && matchMedia("(min-width: 936px)").matches)
         setCollapsed((previous) => !previous);
@@ -129,9 +147,6 @@ export function App() {
     [memberConnection, setMemberConnection] = useState<string>();
   const [recipients, setRecipients] = useState<AdvisorId[]>(),
     [filter, setFilter] = useState("all");
-  const [topicId, setTopicId] = useState(""),
-    [receipts, setReceipts] = useState(false),
-    [readerId, setReaderId] = useState("");
   const [link, setLink] = useState<{ url?: string }>(),
     [schedule, setSchedule] = useState<{ value?: Follow }>();
   const [undo, setUndo] = useState<RecordDeletion[]>([]);
@@ -144,19 +159,18 @@ export function App() {
       return {};
     }
   });
+  const scope = sample ?? workspace;
   const active =
-    sample?.topic ??
-    workspace.reports.find(
-      (report) => report.reportId === topicId || report.taskId === topicId,
+    thread &&
+    scope.reports.find(
+      (report) => report.reportId === thread.id || report.taskId === thread.id,
     );
-  const reader = (sample?.library ?? workspace.library).find(
-    (report) => report.taskId === readerId,
-  );
+  const reader =
+    reading && scope.library.find((report) => report.taskId === reading.id);
   const enabled = workspace.members?.enabled;
   useEffect(() => {
     workspace.setError("");
-    if (!topicId && !readerId) setTarget(undefined);
-  }, [topicId, readerId, !!link, !!schedule, memberOpen, workspace.setError]);
+  }, [thread, reading, !!link, !!schedule, memberOpen, workspace.setError]);
   useEffect(() => {
     if (enabled)
       setRecipients((old) =>
@@ -204,9 +218,10 @@ export function App() {
     [seen],
   );
   const openTopic = useCallback((id: string, receipt = false) => {
-    setTopicId(id);
-    setReceipts(receipt);
+    setThread({ id, receipts: receipt });
   }, []);
+  const openReading = (id: string, target?: SearchTarget) =>
+    setReading({ id, target });
   const cards = useMemo(
     () =>
       page !== "topics"
@@ -233,7 +248,7 @@ export function App() {
     setMemberOpen(true);
   };
   const openModelRecovery = (id: string) => {
-    setTopicId("");
+    setThread(undefined);
     setModelRecovery(id);
     setSettingsSection("models");
     setPage("settings");
@@ -244,7 +259,7 @@ export function App() {
     setRecipients(
       report.sections.map(sectionAdvisor).filter((id) => enabled?.includes(id)),
     );
-    setTopicId("");
+    setThread(undefined);
     setPage("topics");
     setPendingQuestion(undefined);
     requestAnimationFrame(() => {
@@ -282,8 +297,8 @@ export function App() {
         const deletion = reply.value;
         setUndo((old) => [...old, deletion]);
         setPendingDelete(undefined);
-        if (ref.kind === "search") setTopicId("");
-        if (ref.kind === "parsed") setReaderId("");
+        if (ref.kind === "search") setThread(undefined);
+        if (ref.kind === "parsed") setReading(undefined);
       }
       return reply;
     });
@@ -495,10 +510,7 @@ export function App() {
               query={readingQuery}
               onQuery={setReadingQuery}
               workspace={workspace}
-              onOpen={(id, match) => {
-                setTarget(match);
-                setReaderId(id);
-              }}
+              onOpen={openReading}
               onDelete={(id) => void remove({ kind: "parsed", id })}
             />
           )}
@@ -523,7 +535,7 @@ export function App() {
                   onTasks={() => {
                     const job = updates.view?.jobs[0];
                     if (job?.kind === "search") openTopic(job.id, true);
-                    else if (job) setReaderId(job.id);
+                    else if (job) openReading(job.id);
                   }}
                   onLater={() => setPage("topics")}
                 />
@@ -607,18 +619,28 @@ export function App() {
       </main>
       {finding && (
         <Find
-          workspace={workspace}
+          workspace={scope}
+          sample={!!sample}
           onClose={() => setFinding(false)}
           onOpen={(destination, id, match) => {
-            if (destination !== "schedules") setTarget(match);
             setFinding(false);
+            // A second match in the same document needs fresh scroll and language state.
+            const jump = { id, target: match, key: crypto.randomUUID() };
+            if (destination === "reading") {
+              if (!active) setPage("reading");
+              setReading(jump);
+              return;
+            }
+            setReading(undefined);
             setPage(destination);
-            if (destination === "topics") openTopic(id);
-            else if (destination === "reading") setReaderId(id);
-            else
+            if (destination === "topics") {
+              setThread({ ...jump, sample });
+            } else {
+              setThread(undefined);
               setSchedule({
                 value: workspace.follows.find((f) => f.followId === id),
               });
+            }
           }}
         />
       )}
@@ -626,11 +648,12 @@ export function App() {
         <TopicThread
           workspace={workspace}
           report={active}
-          target={target}
+          key={thread.key ?? active.taskId}
+          target={thread.target}
           sample={sample?.library}
-          initialReceipts={!sample && receipts}
-          onClose={() => (sample ? setSample(undefined) : setTopicId(""))}
-          onRead={setReaderId}
+          initialReceipts={thread.receipts}
+          onClose={() => setThread(undefined)}
+          onRead={openReading}
           onDelete={() => void remove({ kind: "search", id: active.reportId })}
           onModelRecovery={openModelRecovery}
           onAskAgain={() => {
@@ -656,8 +679,9 @@ export function App() {
           workspace={workspace}
           sample={!!sample}
           report={reader}
-          target={active ? undefined : target}
-          onClose={() => setReaderId("")}
+          key={reading.key ?? reader.taskId}
+          target={reading.target}
+          onClose={() => setReading(undefined)}
         />
       )}
       {memberOpen && (
