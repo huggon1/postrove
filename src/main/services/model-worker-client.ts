@@ -1,80 +1,88 @@
-import { utilityProcess } from "electron";
+import * as electron from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import type { ModelExecutionConfig } from "../../shared/model-contracts";
 import { ExecutionFailure, failureCodeSchema } from "../../shared/task-failure";
 import { createWorkerEnvironment } from "./worker-environment";
-const replySchema = z.discriminatedUnion("type", [
-  z
-    .object({
-      type: z.literal("checked"),
-      success: z.boolean(),
-      failureCode: failureCodeSchema.optional(),
-    })
-    .strict(),
-]);
-function request(
-  message: unknown,
-  signal?: AbortSignal,
+import type { RuntimeLayout } from "./runtime-layout";
+
+// Browser, reading, content and connection checks honor the same opt-in for
+// ambient credentials. No child may block on unconsumed output pipes.
+export function forkWorker(
+  path: string,
   config?: ModelExecutionConfig,
+  layout?: RuntimeLayout,
 ) {
-  return new Promise<z.infer<typeof replySchema>>((resolve, reject) => {
-    // Ambient model credentials follow the saved connection's explicit policy.
-    const env = createWorkerEnvironment(
-      process.env,
-      undefined,
-      undefined,
-      config?.method === "pi" && config.useEnvironment,
-    );
-    const worker = utilityProcess.fork(
-      join(__dirname, "../worker/model-worker.mjs"),
-      [],
-      { stdio: "pipe", env },
-    );
-    worker.stdout?.resume();
-    worker.stderr?.resume();
-    let settled = false;
-    let draining: ReturnType<typeof setTimeout> | undefined;
-    const finish = (result?: z.infer<typeof replySchema>) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      clearTimeout(draining);
-      signal?.removeEventListener("abort", cancel);
-      worker.kill();
-      if (result) resolve(result);
-      else reject(new Error("模型工作进程未完成"));
-    };
-    const cancel = () => {
-      worker.postMessage({ type: "cancel" });
-      draining ??= setTimeout(() => finish(), 35_000);
-    };
-    const timeout = setTimeout(cancel, 45_000);
-    worker.on("message", (value) => {
-      const parsed = replySchema.safeParse(value);
-      if (parsed.success) finish(parsed.data);
-      else finish();
-    });
-    worker.on("exit", () => finish());
-    signal?.addEventListener("abort", cancel, { once: true });
-    if (signal?.aborted) cancel();
-    else worker.postMessage(message);
-  });
+  const ambient = config?.method === "pi" && config.useEnvironment;
+  const env = createWorkerEnvironment(process.env, layout, undefined, ambient);
+  const worker = electron.utilityProcess.fork(path, [], { stdio: "pipe", env });
+  worker.stdout?.resume();
+  worker.stderr?.resume();
+  return worker;
 }
+
+// Only for workers with a single terminal reply. Let cancellation drain logs,
+// but a late success must never replace a cancellation or timeout.
+export async function workerReply<T>(
+  worker: Pick<Electron.UtilityProcess, "once" | "postMessage" | "kill">,
+  command: unknown,
+  signal: AbortSignal,
+  timeoutMs: number,
+  schema: z.ZodType<T>,
+  failed: string,
+): Promise<T> {
+  const reply = Promise.withResolvers<unknown>();
+  let drain: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    if (drain) return;
+    drain = setTimeout(() => reply.resolve(undefined), 35_000);
+    try {
+      worker.postMessage({ type: "cancel" });
+    } catch {
+      reply.resolve(undefined);
+    }
+  };
+  const timeout = setTimeout(cancel, timeoutMs);
+  try {
+    signal.throwIfAborted();
+    signal.addEventListener("abort", cancel, { once: true });
+    worker.once("message", reply.resolve);
+    worker.once("exit", () => reply.resolve(undefined));
+    worker.postMessage(command);
+    const value = await reply.promise;
+    if (signal.aborted) throw new Error("cancelled");
+    const parsed = schema.safeParse(value);
+    if (drain || !parsed.success) throw new Error(failed);
+    return parsed.data;
+  } finally {
+    clearTimeout(timeout);
+    clearTimeout(drain);
+    signal.removeEventListener("abort", cancel);
+    worker.kill();
+  }
+}
+
+const checked = z
+  .object({
+    type: z.literal("checked"),
+    success: z.boolean(),
+    failureCode: failureCodeSchema.optional(),
+  })
+  .strict();
 export async function checkModel(
   config: ModelExecutionConfig,
   signal: AbortSignal,
 ) {
-  const result = await request(
+  signal.throwIfAborted();
+  const result = await workerReply(
+    forkWorker(join(__dirname, "../worker/model-worker.mjs"), config),
     { type: "check", sessionId: randomUUID(), config },
     signal,
-    config,
+    45_000,
+    checked,
+    "模型工作进程未完成",
   );
-  if (result.type !== "checked" || !result.success)
-    throw new ExecutionFailure(
-      result.type === "checked"
-        ? (result.failureCode ?? "model_rejected")
-        : "model_rejected",
-    );
+  if (!result.success)
+    throw new ExecutionFailure(result.failureCode ?? "model_rejected");
 }

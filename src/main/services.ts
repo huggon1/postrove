@@ -46,7 +46,7 @@ import { searchChannels } from "../shared/ipc-contracts";
 import { z } from "zod";
 import { handle, requests, isMainFrame } from "./ipc";
 import type { Language } from "../shared/language";
-import { app, clipboard, safeStorage, shell, utilityProcess } from "electron";
+import { app, clipboard, safeStorage, shell } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { modelChannels } from "../shared/ipc-contracts";
@@ -61,10 +61,7 @@ import { registerTelegramIpc } from "./integrations/telegram/ipc";
 import { TaskService } from "./services/tasks/task-service";
 import { registerTaskIpc } from "./services/tasks/task-ipc";
 import { UnifiedTaskService } from "./services/tasks/unified-task-service";
-import {
-  createWorkerEnvironment,
-  configureMainModelNetwork,
-} from "./services/worker-environment";
+import { configureMainModelNetwork } from "./services/worker-environment";
 import { ModelService, ModelSettingsError } from "./services/model-service";
 import { legacySecretReader } from "./storage/legacy-secret";
 import { ModelStore } from "./storage/model-store";
@@ -73,7 +70,7 @@ import {
   migrateQueuedIntegrationSecrets,
   readLocalIntegrationSecret,
 } from "./storage/local-integration-secret";
-import { checkModel } from "./services/model-worker-client";
+import { checkModel, forkWorker } from "./services/model-worker-client";
 
 import { XhsAuth } from "./services/xhs-auth";
 import { resolveRuntimeLayout } from "./services/runtime-layout";
@@ -258,26 +255,14 @@ export async function initializeServices(
     publish: (detail) => results.publishReading(detail),
     store: forwardingStore,
     acquire: () => models.acquire(),
-    spawn: (config) => {
-      const worker = utilityProcess.fork(
+    spawn: (config) =>
+      forkWorker(
         testWorkerRoot
           ? join(testWorkerRoot, "forwarding.mjs")
           : join(__dirname, "../worker/jobs/forwarding/worker-entry.mjs"),
-        [],
-        {
-          stdio: "pipe",
-          env: createWorkerEnvironment(
-            process.env,
-            runtimeLayout,
-            undefined,
-            config?.method === "pi" && config.useEnvironment,
-          ),
-        },
-      );
-      worker.stdout?.resume();
-      worker.stderr?.resume();
-      return worker;
-    },
+        config,
+        runtimeLayout,
+      ),
     changed,
     protectSensitive: async (value) => encodeLocalIntegrationSecret(value),
     revealSensitive: async (value) => readLocalIntegrationSecret(value),
