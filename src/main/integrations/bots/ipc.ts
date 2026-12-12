@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { handle } from "../../ipc";
+import { requests } from "../../ipc";
 import {
   botChannels,
   botChannelSchema,
@@ -21,42 +21,28 @@ export function registerBotIpc(
   registry: ReadonlyMap<BotChannel, BotManagement>,
   expected: string,
 ) {
-  for (const channel of Object.values(botChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected
-      )
-        return { ok: false, message: "无效的机器人请求" };
-      try {
-        const count = [
-          botChannels.save,
-          botChannels.authorize,
-          botChannels.revoke,
-        ].some((name) => name === channel)
-          ? 2
-          : 1;
-        if (args.length !== count) throw new Error();
-        const service = registry.get(botChannelSchema.parse(args[0]));
-        if (!service) throw new Error();
-        let value: unknown;
-        if (channel === botChannels.status) value = service.status();
-        else if (channel === botChannels.save) await service.save(args[1]);
-        else if (channel === botChannels.clear) await service.clear();
-        else if (channel === botChannels.verify) await service.verify();
-        else if (channel === botChannels.authorize)
-          await service.authorize(z.string().min(1).max(220).parse(args[1]));
-        else if (channel === botChannels.revoke)
-          await service.revoke(z.string().min(1).max(220).parse(args[1]));
-        else if (channel === botChannels.register) await service.register();
-        else service.cancelRegistration();
-        return { ok: true, value };
-      } catch {
-        return {
-          ok: false,
-          message: "机器人操作未完成，请检查应用配置、发布状态和网络后重试",
-        };
-      }
-    });
+  const service = (channel: unknown) => {
+    const bot = registry.get(botChannelSchema.parse(channel));
+    if (!bot) throw new Error("Unavailable channel");
+    return bot;
+  };
+  const chat = z.string().min(1).max(220);
+  requests(
+    expected,
+    botChannels,
+    {
+      status: (channel) => service(channel).status(),
+      save: (channel, value) => service(channel).save(value),
+      clear: (channel) => service(channel).clear(),
+      verify: (channel) => service(channel).verify(),
+      authorize: (channel, id) => service(channel).authorize(chat.parse(id)),
+      revoke: (channel, id) => service(channel).revoke(chat.parse(id)),
+      register: (channel) => service(channel).register(),
+      cancelRegistration: (channel) => service(channel).cancelRegistration(),
+    },
+    {
+      invalid: "无效的机器人请求",
+      failed: "机器人操作未完成，请检查应用配置、发布状态和网络后重试",
+    },
+  );
 }

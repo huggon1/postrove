@@ -1,4 +1,6 @@
 import test from "node:test";
+import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -436,7 +438,7 @@ test("cancelling ASR retains committed source segments and removes downloaded me
   }
 });
 
-test("ASR checkpoints survive failed atomic replacement and ignore interrupted staging", async () => {
+test("ASR checkpoints survive failed atomic replacement and ignore interrupted staging", async (t) => {
   const f = await fixture();
   try {
     const attempt = randomUUID(),
@@ -454,9 +456,20 @@ test("ASR checkpoints survive failed atomic replacement and ignore interrupted s
     const previous = await readFile(join(directory, "source.json"), "utf8");
     await writeFile(join(directory, "source.json.tmp"), '{"truncated":');
     assert.ok(await readVideoCheckpoint(directory, options.video, artifactKey));
-    await rm(join(directory, "source.json.tmp"));
-    await mkdir(join(directory, "source.json.tmp"));
-    await assert.rejects(f.fallback.read(options));
+    const failure = t.mock.method(fs, "rename", async () => {
+      throw new Error("replacement failed");
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(f.fallback.read(options), /replacement failed/);
+      assert.equal(
+        await readFile(join(directory, "source.json.tmp"), "utf8"),
+        '{"truncated":',
+      );
+    } finally {
+      failure.mock.restore();
+      syncBuiltinESMExports();
+    }
     assert.equal(
       await readFile(join(directory, "source.json"), "utf8"),
       previous,

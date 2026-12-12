@@ -1,15 +1,10 @@
-import { spawn } from "node:child_process";
-import { constants } from "node:fs";
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { youtubeRuntimeVersion } from "./youtube-transcript";
+import {
+  VideoDownloader,
+  videoProcess,
+  type TranscriptRun,
+} from "./video-runtime";
 
 export type XhsMediaIssue =
   | "runtime_unavailable"
@@ -89,12 +84,7 @@ export function mergeXhsVideoMetadata(
     duration: primary.duration ?? fallback.duration,
   };
 }
-export type XhsProcessRunner = (
-  executable: string,
-  args: string[],
-  directory: string,
-  signal: AbortSignal,
-) => Promise<string>;
+export type XhsProcessRunner = TranscriptRun;
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -219,108 +209,13 @@ export function classifyXhsFailure(text: string): XhsMediaIssue {
     return "source_unavailable";
   return "extraction_failed";
 }
-export const runXhsProcess: XhsProcessRunner = (
-  executable,
-  args,
-  directory,
-  signal,
-) =>
-  new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(new Error("Cancelled"));
-    const env: NodeJS.ProcessEnv = {};
-    for (const name of [
-      "PATH",
-      "HOME",
-      "TMPDIR",
-      "TEMP",
-      "TMP",
-      "SYSTEMROOT",
-      "WINDIR",
-      "HTTP_PROXY",
-      "HTTPS_PROXY",
-      "ALL_PROXY",
-      "NO_PROXY",
-      "http_proxy",
-      "https_proxy",
-      "all_proxy",
-      "no_proxy",
-    ])
-      if (process.env[name]) env[name] = process.env[name];
-    const child = spawn(executable, args, {
-      cwd: directory,
-      env,
-      shell: false,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
-    });
-    const output: Buffer[] = [];
-    let bytes = 0,
-      diagnostics = "",
-      failure: Error | undefined;
-    let treeStop: Promise<void> | undefined;
-    const stop = (error: Error) => {
-      if (failure) return;
-      failure = error;
-      if (process.platform === "win32" && child.pid) {
-        treeStop = new Promise((resolve) => {
-          const killer = spawn(
-            join(
-              process.env.SystemRoot ?? "C:\\Windows",
-              "System32",
-              "taskkill.exe",
-            ),
-            ["/pid", String(child.pid), "/T", "/F"],
-            {
-              windowsHide: true,
-              stdio: "ignore",
-              timeout: 5_000,
-              env: { SystemRoot: process.env.SystemRoot },
-            },
-          );
-          killer.once("error", () => {
-            child.kill("SIGKILL");
-            resolve();
-          });
-          killer.once("close", () => {
-            child.kill("SIGKILL");
-            resolve();
-          });
-        });
-      } else {
-        try {
-          if (child.pid) process.kill(-child.pid, "SIGKILL");
-          else child.kill("SIGKILL");
-        } catch {
-          child.kill("SIGKILL");
-        }
-      }
-    };
-    const abort = () => stop(new Error("Cancelled"));
-    const timer = setTimeout(() => stop(new XhsMediaError("timeout")), 75_000);
-    signal.addEventListener("abort", abort, { once: true });
-    child.stdout.on("data", (part: Buffer) => {
-      bytes += part.length;
-      if (bytes > 8 * 1024 * 1024) stop(new XhsMediaError("output_budget"));
-      else output.push(part);
-    });
-    // Diagnostics are classified in memory; signed addresses and cookies stay out of logs.
-    child.stderr.on("data", (part: Buffer) => {
-      diagnostics = (diagnostics + part.toString("utf8")).slice(-32_768);
-    });
-    child.on("error", () => {
-      failure ??= new XhsMediaError("runtime_unavailable");
-    });
-    child.on("close", async (code) => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", abort);
-      await treeStop;
-      if (failure) reject(failure);
-      else if (code !== 0)
-        reject(new XhsMediaError(classifyXhsFailure(diagnostics)));
-      else resolve(Buffer.concat(output).toString("utf8"));
-    });
-  });
+export const runXhsProcess = videoProcess(
+  8,
+  (code, diagnostics) =>
+    new XhsMediaError(
+      code === "extraction_failed" ? classifyXhsFailure(diagnostics) : code,
+    ),
+);
 export function normalizeXhsVideoMetadata(raw: unknown, note: XhsNoteIdentity) {
   const input = object(raw);
   if (input.id !== note.id) throw new XhsMediaError("identity_changed");
@@ -411,26 +306,12 @@ export function xhsMetadataEvidence(raw: unknown): unknown {
   return raw;
 }
 export class XiaohongshuMediaReader {
-  constructor(
-    private runtimeRoot: string,
-    private run: XhsProcessRunner = runXhsProcess,
-  ) {}
-  async available() {
-    try {
-      const root = join(this.runtimeRoot, "youtube");
-      const manifest = JSON.parse(
-        await readFile(join(root, "runtime.json"), "utf8"),
-      );
-      if (manifest.downloader !== youtubeRuntimeVersion.downloader)
-        return false;
-      await access(
-        join(root, `yt-dlp${process.platform === "win32" ? ".exe" : ""}`),
-        constants.X_OK,
-      );
-      return true;
-    } catch {
-      return false;
-    }
+  private downloader: VideoDownloader;
+  constructor(runtimeRoot: string, run: XhsProcessRunner = runXhsProcess) {
+    this.downloader = new VideoDownloader(runtimeRoot, run);
+  }
+  available() {
+    return this.downloader.available();
   }
   async read(options: {
     url: string;
@@ -462,33 +343,15 @@ export class XiaohongshuMediaReader {
       const cookiePath = join(temporary, "cookies.txt");
       if (cookies.length)
         await writeFile(cookiePath, xhsCookieFile(cookies), { mode: 0o600 });
-      const raw = await this.run(
-        join(
-          this.runtimeRoot,
-          "youtube",
-          `yt-dlp${process.platform === "win32" ? ".exe" : ""}`,
-        ),
-        [
-          "--ignore-config",
-          "--no-plugin-dirs",
-          "--no-remote-components",
-          "--no-cache-dir",
-          "--no-playlist",
-          "--skip-download",
-          "--ignore-no-formats-error",
-          "--no-progress",
-          "--no-warnings",
-          "--socket-timeout",
-          "20",
-          "--retries",
-          "1",
-          ...(cookies.length ? ["--cookies", cookiePath] : []),
-          "--dump-single-json",
-          "--",
-          note.requestUrl,
-        ],
+      const raw = await this.downloader.execute(
+        note.requestUrl,
         temporary,
         options.signal,
+        [
+          "--ignore-no-formats-error",
+          ...(cookies.length ? ["--cookies", cookiePath] : []),
+          "--dump-single-json",
+        ],
       );
       if (Buffer.byteLength(raw) > 8 * 1024 * 1024)
         throw new XhsMediaError("output_budget");

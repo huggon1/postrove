@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { chmod, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { sourceSchema } from "../../shared/source-contracts";
+import { writePrivateJson } from "../storage/json-store";
 import {
   videoTimestampUrl,
   type VideoIdentity,
@@ -14,9 +13,10 @@ import type {
   VideoTranscriptResult,
 } from "./video-transcript";
 import { xiaohongshuVideoDiagnostic } from "./video-diagnostics";
-import { runTranscriptProcess, type TranscriptRun } from "./youtube-transcript";
+import { VideoDownloader, type TranscriptRun } from "./video-runtime";
 import {
-  videoMetadataMarkdown,
+  videoSource,
+  speechTrack,
   videoDescriptionReferences,
   type VideoMetadata,
 } from "./video-metadata";
@@ -24,14 +24,17 @@ import {
 export type VideoSpeechMetadata = VideoMetadata;
 /** Uses page identity for media retrieval and publishes only bounded ASR evidence. */
 export class VideoSpeechFallback {
+  private downloader: VideoDownloader;
   constructor(
-    private runtimeRoot: string,
+    runtimeRoot: string,
     private speech: Pick<
       SpeechService,
       "check" | "transcribe" | "acquireMedia"
     >,
-    private run: TranscriptRun = runTranscriptProcess,
-  ) {}
+    run?: TranscriptRun,
+  ) {
+    this.downloader = new VideoDownloader(runtimeRoot, run, true);
+  }
   async ready() {
     const status = await this.speech.check();
     return status.runtime === "ready" && status.model === "ready";
@@ -49,11 +52,8 @@ export class VideoSpeechFallback {
     let speech: SpeechResult | undefined;
     let issue: string | undefined;
     let limitedMedia = false;
-    const save = async (name: string, value: unknown) => {
-      const target = join(directory, name);
-      await writeFile(`${target}.tmp`, JSON.stringify(value), { mode: 0o600 });
-      await rename(`${target}.tmp`, target);
-    };
+    const save = (name: string, value: unknown) =>
+      writePrivateJson(join(directory, name), value);
     const publish = async () => {
       const segments = (speech?.segments ?? []).map((segment, index) => ({
         id: `segment-${index + 1}`,
@@ -62,74 +62,14 @@ export class VideoSpeechFallback {
         text: segment.text,
         url: videoTimestampUrl(video, segment.start),
       }));
-      const markdown = [
-        videoMetadataMarkdown(metadata),
-        ...segments.map(
-          (segment) =>
-            `[${Math.floor(segment.start / 60)}:${String(Math.floor(segment.start % 60)).padStart(2, "0")}](${segment.url}) ${segment.text}`,
-        ),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      const languages = [
-        ...new Set(
-          speech?.chunks.map((chunk) => chunk.detectedLanguage).filter(Boolean),
-        ),
-      ];
-      const source = sourceSchema.parse({
-        platform: video.platform,
-        sourceUrl: video.url,
-        sourceKey: video.sourceKey,
-        sourceIdentity: (
-          metadata.uploader ||
-          metadata.title ||
-          video.url
-        ).slice(0, 300),
-        title: metadata.title.slice(0, 500),
-        fetchedAt: new Date().toISOString(),
-        markdown,
-        contentBlocks: Array.from(
-          { length: Math.ceil(markdown.length / 300000) },
-          (_, index) => ({
-            type: "text",
-            text: markdown.slice(index * 300000, (index + 1) * 300000),
-          }),
-        ),
-        images: metadata.images ?? [],
-        completeness: "partial",
-        completenessNote: `Metadata captured. Speech: ${speech?.status ?? "unavailable"}${issue ? ` (${issue})` : ""}. Visual coverage: unknown.`,
-        ...(segments.length
-          ? {
-              evidence: {
-                kind: "transcript",
-                captureId: randomUUID(),
-                videoId: video.id,
-                video,
-                language:
-                  speech?.language === "auto"
-                    ? languages.length === 1
-                      ? languages[0]
-                      : "und"
-                    : speech?.language || "und",
-                trackKind: "automatic",
-                provenance: {
-                  source: "application_asr",
-                  kind: "automatic",
-                  engine: speech!.backend,
-                  model: speech!.model,
-                },
-                duration: speech?.duration ?? metadata.duration,
-                transcriptCoverage:
-                  speech?.status === "completed" && !issue
-                    ? "complete"
-                    : "partial",
-                visualCoverage: "unknown",
-                artifactKey,
-                segments,
-              },
-            }
-          : {}),
-      });
+      const source = videoSource(
+        video,
+        metadata,
+        speechTrack(artifactKey, segments, speech, issue),
+        {
+          note: `Metadata captured. Speech: ${speech?.status ?? "unavailable"}${issue ? ` (${issue})` : ""}. Visual coverage: unknown.`,
+        },
+      );
       await save("source.json", source);
       await save("segments.json", segments);
       return source;
@@ -224,43 +164,19 @@ export class VideoSpeechFallback {
         }
         if (!mediaPath) throw mediaFailure ?? new Error("media_unavailable");
       } else {
-        const executable = join(
-          this.runtimeRoot,
-          "youtube",
-          process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp",
-        );
-        const deno = join(
-          this.runtimeRoot,
-          "youtube",
-          process.platform === "win32" ? "deno.exe" : "deno",
-        );
-        await this.run(
-          executable,
+        await this.downloader.execute(
+          video.url,
+          directory,
+          signal,
           [
-            "--ignore-config",
-            "--no-plugin-dirs",
-            "--no-remote-components",
-            "--no-cache-dir",
-            "--no-playlist",
-            "--no-progress",
-            "--no-warnings",
-            "--socket-timeout",
-            "20",
-            "--retries",
-            "1",
             "--max-filesize",
             "256M",
             "--format",
             "bestaudio/best",
-            "--js-runtimes",
-            `deno:${deno}`,
             "--output",
             "speech-media.%(ext)s",
-            "--",
-            video.url,
           ],
-          directory,
-          signal,
+          "media",
         );
         const names = (await readdir(directory)).filter(
           (name) =>

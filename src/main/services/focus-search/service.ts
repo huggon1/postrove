@@ -209,6 +209,11 @@ export class FocusSearchService {
   follows() {
     return this.store.snapshot(({ follows }) => follows);
   }
+  findReport(reportId: string) {
+    return this.store.snapshot(({ reports }) =>
+      reports.find((r) => r.reportId === reportId),
+    );
+  }
   readTask(taskId: string) {
     const report = this.store.snapshot(({ reports }) =>
       reports.find((r) => r.taskId === taskId),
@@ -650,12 +655,12 @@ export class FocusSearchService {
   private async run(taskId: string, controller: AbortController) {
     let execution: SearchExecution | undefined;
     let release: (() => void) | undefined;
-    const language = this.readTask(taskId).outputLanguage;
+    const { outputLanguage: language, question } = this.readTask(taskId);
     try {
       if (controller.signal.aborted) return;
       if (this.options.executionGate) {
         release = await this.options.executionGate.enter(
-          { id: taskId, kind: "search", label: this.readTask(taskId).question },
+          { id: taskId, kind: "search", label: question },
           controller.signal,
         );
         if (!release || controller.signal.aborted) return;
@@ -687,19 +692,15 @@ export class FocusSearchService {
             ? bound.content(
                 {
                   operation: "translate_question",
-                  text: this.readTask(taskId).question,
+                  text: question,
                   targetLanguage: target,
                 },
                 signal,
                 taskId,
               )
             : this.options.prepareQuestion
-              ? this.options.prepareQuestion(
-                  this.readTask(taskId).question,
-                  target,
-                  signal,
-                )
-              : Promise.resolve(this.readTask(taskId).question),
+              ? this.options.prepareQuestion(question, target, signal)
+              : Promise.resolve(question),
       );
       this.preparations.set(taskId, preparations);
       const connections = new Map<string, Promise<void>>();
@@ -826,8 +827,8 @@ export class FocusSearchService {
     preparations: QuestionPreparationPool,
     onBridgeFinished: () => void,
   ) {
-    const language = this.readTask(taskId).outputLanguage;
-    const initial = this.readTask(taskId).sections.find(
+    const { outputLanguage: language, sections } = this.readTask(taskId);
+    const initial = sections.find(
       (section) => section.sectionId === sectionId,
     )!;
     if (
@@ -1150,7 +1151,7 @@ export class FocusSearchService {
         const reply: SearchAddition[] = [];
         for (const candidateId of new Set(candidateIds)) {
           try {
-            const report = this.reports().find((r) => r.reportId === reportId);
+            const report = this.findReport(reportId);
             if (!report) throw new Error("Report unavailable");
             const candidate = report.sections
               .flatMap((s) => s.candidates)

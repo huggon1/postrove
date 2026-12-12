@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { writePrivateJson as save } from "../storage/json-store";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   sourceSchema,
@@ -12,7 +12,11 @@ import {
   type ReadingStage,
 } from "../../shared/reading-diagnostics";
 import { xiaohongshuVideoDiagnostic } from "./video-diagnostics";
-import { videoDescriptionReferences } from "./video-metadata";
+import {
+  videoDescriptionReferences,
+  videoSource,
+  speechTrack,
+} from "./video-metadata";
 import type {
   SpeechReadiness,
   SpeechResult,
@@ -63,13 +67,6 @@ export interface XhsVideoDependencies {
     signal: AbortSignal,
     session?: VideoReadSession,
   ): Promise<XhsVideoContext>;
-}
-function time(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-}
-async function save(path: string, value: unknown) {
-  await writeFile(`${path}.tmp`, JSON.stringify(value), { mode: 0o600 });
-  await rename(`${path}.tmp`, path);
 }
 /** Captures page metadata first, then retains every completed speech segment. */
 export class XiaohongshuVideoReader implements VideoTranscriptReader {
@@ -290,19 +287,14 @@ export class XiaohongshuVideoReader implements VideoTranscriptReader {
           : speech.status === "completed"
             ? "zero_segments"
             : speech.status;
-      const markdown = [
-        metadata.title ? `# ${metadata.title}` : "",
-        metadata.uploader,
-        metadata.description,
-        ...metadata.images.map((image) => `![${image.alt}](<${image.url}>)`),
-        ...segments.map(
-          (segment) =>
-            `[${time(segment.start)}](<${segment.url}>) ${segment.text}`,
-        ),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      if (!markdown) return undefined;
+      if (
+        !metadata.title &&
+        !metadata.uploader &&
+        !metadata.description &&
+        !metadata.images.length &&
+        !segments.length
+      )
+        return undefined;
       const captured = [
         metadata.title ? "title" : "",
         metadata.description ? "written description" : "",
@@ -310,68 +302,26 @@ export class XiaohongshuVideoReader implements VideoTranscriptReader {
       ]
         .filter(Boolean)
         .join(", ");
-      const detectedLanguages = [
-        ...new Set(
-          speech?.chunks
-            .map((chunk) => chunk.detectedLanguage)
-            .filter((language): language is string => !!language) ?? [],
-        ),
-      ];
-      const language =
-        speech?.language === "auto"
-          ? detectedLanguages.length === 1
-            ? detectedLanguages[0]
-            : "und"
-          : speech?.language || "und";
-      const source = sourceSchema.parse({
-        sourceUrl: note.requestUrl,
-        platform: "xiaohongshu",
-        ...(segments.length ? { sourceKey: video.sourceKey } : {}),
-        title:
-          metadata.title ||
-          metadata.description.split("\n")[0].slice(0, 160) ||
-          note.url,
-        sourceIdentity: metadata.uploader || "Xiaohongshu note",
-        fetchedAt: new Date().toISOString(),
-        markdown,
-        contentBlocks: Array.from(
-          { length: Math.ceil(markdown.length / 300_000) },
-          (_, index) => ({
-            type: "text",
-            text: markdown.slice(index * 300_000, (index + 1) * 300_000),
-          }),
-        ),
-        images: metadata.images.map((image, index) => ({
-          ...image,
-          imageId: `xhs-cover-${index + 1}`,
-        })),
-        completeness: "partial",
-        completenessNote: `Captured ${captured}. Speech: ${speechState}${issue ? ` (${issue})` : ""}. Visual coverage: unknown.`,
-        ...(segments.length
-          ? {
-              evidence: {
-                kind: "transcript",
-                captureId: randomUUID(),
-                videoId: video.id,
-                video,
-                language,
-                trackKind: "automatic",
-                provenance: {
-                  source: "application_asr",
-                  kind: "automatic",
-                  engine: speech!.backend,
-                  model: speech!.model,
-                },
-                duration: speech?.duration ?? metadata.duration,
-                transcriptCoverage:
-                  speechState === "complete" ? "complete" : "partial",
-                visualCoverage: "unknown",
-                artifactKey: key,
-                segments,
-              },
-            }
-          : {}),
-      });
+      const source = videoSource(
+        video,
+        {
+          ...metadata,
+          images: metadata.images.map((image, index) => ({
+            ...image,
+            imageId: `xhs-cover-${index + 1}`,
+          })),
+        },
+        speechTrack(key, segments, speech, issue),
+        {
+          url: note.requestUrl,
+          title:
+            metadata.title ||
+            metadata.description.split("\n")[0].slice(0, 160) ||
+            note.url,
+          identity: metadata.uploader || "Xiaohongshu note",
+          note: `Captured ${captured}. Speech: ${speechState}${issue ? ` (${issue})` : ""}. Visual coverage: unknown.`,
+        },
+      );
       await save(join(directory, "source.json"), source);
       await save(join(directory, "segments.json"), segments);
       await save(join(directory, "source-metadata.json"), metadata);
