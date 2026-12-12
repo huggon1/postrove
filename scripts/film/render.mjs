@@ -70,6 +70,10 @@ try {
         "-v",
         "warning",
         "-y",
+        "-threads",
+        "1",
+        "-filter_threads",
+        "1",
         "-f",
         "image2pipe",
         "-framerate",
@@ -91,7 +95,7 @@ try {
         "-x264-params",
         "colorprim=bt709:transfer=bt709:colormatrix=bt709",
         "-threads",
-        "4",
+        "2",
         "-c:a",
         "aac",
         "-b:a",
@@ -110,7 +114,7 @@ try {
     encoder.stdin.end();
     if ((await result)[0]) throw new Error("Could not encode film");
     if (!draft) {
-      execFileSync(ffmpeg, ["-v", "error", "-xerror", "-i", video, "-f", "null", "-"]);
+      execFileSync(ffmpeg, ["-v", "error", "-xerror", "-threads", "2", "-i", video, "-f", "null", "-"]);
       writeFileSync(out + "/poster.jpg", await frame(0, 0.9));
       renameSync(video, out + "/postrove.mp4");
     }
