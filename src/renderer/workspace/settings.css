@@ -27,6 +27,21 @@
 @media (max-height: 540px) and (min-width: 936px) {
   .topbar:not(.collapsed) + .page .settings-nav { top: 225px }
 }
+/* The same card surface across settings pages. */
+.inbox-card,
+.settings-member-card,
+.settings-empty,
+.model-connection-card,
+.preference-group,
+.application-updates,
+.update-toast,
+.capability-table-wrap,
+.speech-install-card {
+  border: var(--hairline);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
 .inbox-connections {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -42,28 +57,18 @@
 .connection-pill > i {
   height: 5px;
   width: 5px;
-  background: var(--muted);
+  background: currentColor;
   border-radius: 50%;
 }
 .connection-pill.connected {
   color: var(--positive);
 }
-.connection-pill.connected > i {
-  background: var(--positive);
-}
 .connection-modal {
   width: 820px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 28px 100px #1c335f24;
 }
 .connection-modal .modal-top {
   padding: 13px 24px;
   min-height: 62px;
-}
-.member-catalog {
-  padding: 25px 32px 34px;
-  overflow: auto;
 }
 .member-detail {
   display: grid;
@@ -73,18 +78,17 @@
 }
 .connection-identity {
   padding: 37px 28px;
-  background: linear-gradient(155deg, var(--accent-light), var(--accent-light) 65%, var(--line));
+  background: var(--sidebar);
   display: flex;
   align-items: flex-start;
   flex-direction: column;
-  border-right: 1px solid var(--line);
+  border-right: var(--hairline);
 }
 .connection-identity > .avatar {
   height: 64px;
   width: 64px;
   font-size: 28px;
   border-radius: 12px;
-  box-shadow: 0 5px 18px #29355008;
   margin-bottom: 22px;
 }
 .connection-identity h3 {
@@ -92,7 +96,7 @@
   font-weight: 600;
   margin-bottom: 8px;
 }
-.connection-identity > span:not(.avatar) {
+.connection-identity > span:where(:not(.avatar)) {
   font-size: 12px;
   color: var(--muted);
 }
@@ -106,9 +110,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px !important;
+  font-size: 10px;
   line-height: 1.7;
 }
+.shared-adapter-card > header > button svg,
 .identity-status svg {
   width: 14px;
   height: 14px;
@@ -117,14 +122,6 @@
   padding: 32px 36px;
   min-width: 0;
 }
-.member-workspace > h3,
-.model-workspace > h3 {
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  line-height: 1.5;
-  margin: 4px 0 15px;
-}
 
 .member-catalog-feedback {
   padding: 0 30px 30px;
@@ -132,6 +129,7 @@
 
 /* One platform-AI configuration supplies its language experts. */
 .shared-member-catalog {
+  overflow: auto;
   padding: 5px 28px 18px;
   display: grid;
   background: var(--surface);
@@ -143,7 +141,6 @@
   grid-template-columns: 43px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 13px;
-  padding: 0;
   margin: 0 0 12px;
 }
 .shared-adapter-card > header .avatar {
@@ -155,7 +152,6 @@
 .adapter-heading h3 {
   font-size: 17px;
   font-weight: 620;
-  margin: 0;
 }
 .adapter-heading p {
   font-size: 12px;
@@ -168,12 +164,8 @@
   padding: 8px 12px;
   white-space: nowrap;
 }
-.shared-adapter-card > header > button.primary { background: var(--accent-light); border-color: transparent; color: var(--accent); box-shadow: none }
+.shared-adapter-card > header > button.primary { background: var(--accent-light); color: var(--accent) }
 .shared-adapter-card > header > button.primary:hover { background: var(--accent); color: var(--on-accent) }
-.shared-adapter-card > header > button svg {
-  height: 14px;
-  width: 14px;
-}
 .shared-adapter-card .connection-pill {
   margin-right: 6px;
   white-space: nowrap;
@@ -193,7 +185,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   background: var(--surface);
   border-radius: 8px;
   padding: 9px 11px;
@@ -240,7 +232,6 @@
 }
 .expert-option[aria-checked="true"] .expert-language-symbol {
   background: var(--line);
-  color: var(--muted);
 }
 .expert-option-check {
   display: grid;
@@ -250,7 +241,7 @@
   width: 21px;
   height: 21px;
   border-radius: 50%;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   color: var(--muted);
   background: var(--surface);
 }
@@ -265,9 +256,11 @@
 }
 .expert-option:disabled {
   opacity: 0.48;
-  cursor: default;
 }
-.member-workspace > .expert-picker,
+.expert-route-list {
+  display: grid;
+  gap: 18px;
+}
 .member-workspace > .expert-route-list {
   margin: 25px 0 18px;
 }
@@ -277,7 +270,7 @@
   gap: 10px;
   align-items: center;
   margin: 24px 0;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   background: var(--accent-light);
   padding: 18px 14px;
@@ -304,9 +297,6 @@
   height: 15px;
   color: var(--strong-line);
 }
-.connection-identity .avatar-language {
-  border-color: var(--line);
-}
 .settings-members > button strong,
 .aside-person strong {
   line-height: 1.6;
@@ -329,7 +319,6 @@
   .shared-adapter-card > header .avatar {
     height: 36px;
     width: 36px;
-    border-radius: 8px;
     font-size: 16px;
   }
   .adapter-heading h3 {
@@ -353,10 +342,6 @@
   .expert-option {
     padding: 13px 10px;
     gap: 8px;
-    border-radius: 8px;
-  }
-  .expert-option b {
-    font-size: 12px;
   }
   .expert-option small {
     font-size: 9px;
@@ -364,7 +349,6 @@
   .expert-language-symbol {
     width: 26px;
     height: 30px;
-    font-size: 12px;
     border-radius: 8px;
   }
   .expert-option-check {
@@ -375,9 +359,6 @@
     width: 10px;
     height: 10px;
   }
-  .expert-picker-label {
-    font-size: 11px;
-  }
   .role-language-route {
     gap: 5px;
     padding: 16px 10px;
@@ -385,9 +366,6 @@
   }
   .role-language-route small {
     font-size: 11px;
-  }
-  .role-language-route b {
-    font-size: 12px;
   }
 }
 
@@ -401,15 +379,10 @@
   font-size: 12px;
   border-radius: 22px;
 }
-.small-primary svg {
-  width: 16px;
-  height: 16px;
-}
 .modal-title {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 0;
   flex: 1;
 }
 .modal-title h2 {
@@ -428,18 +401,14 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  border: 1px solid var(--line);
   padding: 27px 26px 0;
-  border-radius: 12px;
   text-align: left;
-  background: var(--surface);
-  box-shadow: 0 8px 30px #263f6c03;
   transition:
     box-shadow 0.2s,
     transform 0.2s;
 }
 .inbox-card:hover {
-  box-shadow: 0 14px 32px #263f6c0c;
+  box-shadow: 0 14px 32px #0000000c;
   transform: translateY(-2px);
 }
 .channel-symbol {
@@ -458,7 +427,6 @@
 }
 .channel-symbol.feishu {
   background: var(--accent-light);
-  color: var(--muted);
 }
 .inbox-card h3 {
   font-size: 23px;
@@ -481,30 +449,39 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  border-top: 1px solid var(--line);
+  border-top: var(--hairline);
   color: var(--accent);
   font-size: 12px;
   padding: 19px 0;
   margin-top: auto;
   gap: 18px;
 }
+.secret-input svg,
 .inbox-card-bottom svg {
   width: 17px;
   height: 17px;
 }
+/* The row owns the surface. The two account actions sit beside its main button. */
 .settings-members {
   display: grid;
   gap: 14px;
+}
+.settings-member-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 16px;
+}
+.settings-member-card > button:first-child {
+  flex: 1;
+  gap: 16px;
 }
 .settings-members > button,
 .settings-member-card > button:first-child {
   display: flex;
   align-items: center;
-  gap: 16px;
-  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 23px;
-  background: var(--surface);
   text-align: left;
   min-width: 0;
 }
@@ -512,7 +489,6 @@
 .settings-member-card:hover {
   border-color: var(--strong-line);
 }
-.settings-members > button > span:nth-child(2),
 .settings-member-card > button:first-child > span:nth-child(2) {
   display: grid;
   gap: 5px;
@@ -553,7 +529,7 @@
 }
 .settings-members > .add-member-card {
   color: var(--muted);
-  border-style: dashed;
+  border: 1px dashed var(--line);
   background: var(--soft);
   gap: 14px;
 }
@@ -572,9 +548,6 @@
   justify-content: center;
   gap: 16px;
   padding: 45px 24px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
 }
 .settings-empty > svg {
   width: 32px;
@@ -608,7 +581,7 @@
 .setup-steps li > span {
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   background: var(--soft);
   border-radius: 50%;
   height: 23px;
@@ -672,19 +645,22 @@
   width: 24px;
   height: 24px;
 }
+.setup-feedback,
+.verified-bot {
+  display: flex;
+  background: var(--accent-light);
+  border-radius: 8px;
+  color: var(--positive);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .setup-feedback {
   padding: 12px 14px;
-  display: flex;
   align-items: flex-start;
   gap: 9px;
-  background: var(--accent-light);
   border: 1px solid var(--positive);
-  border-radius: 8px;
-  font-size: 12px;
   line-height: 1.75;
-  color: var(--positive);
   margin-top: 20px;
-  overflow-wrap: anywhere;
 }
 .setup-feedback svg {
   width: 17px;
@@ -696,6 +672,7 @@
   border-color: var(--line);
   background: var(--soft);
 }
+.application-updates .row-actions,
 .config-actions {
   display: flex;
   align-items: center;
@@ -720,13 +697,9 @@
   overflow-wrap: anywhere;
 }
 .platform-account-notice svg {
-  flex: none;
   width: 16px;
   height: 16px;
   margin-top: 3px;
-}
-.config-actions.vertical button {
-  justify-content: center;
 }
 .config-actions > button {
   font-size: 12px;
@@ -747,8 +720,7 @@
   margin-top: 20px;
   min-width: 0;
 }
-.config-field > span,
-.config-field > label {
+.config-field > :is(span, label) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -757,11 +729,9 @@
   font-weight: 550;
   color: var(--muted);
 }
-.config-field input,
-.config-field select,
-.config-field textarea {
+.config-field :is(input, select, textarea) {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   padding: 12px 14px;
   width: 100%;
@@ -769,16 +739,10 @@
   line-height: 1.6;
   color: var(--ink);
 }
-.config-field input,
-.config-field select {
+.config-field :is(input, select) {
   min-height: 44px;
 }
-.config-field textarea {
-  resize: vertical;
-}
-.config-field input:focus,
-.config-field select:focus,
-.config-field textarea:focus {
+.config-field :is(input, select, textarea):focus {
   outline: none;
   border-color: var(--muted);
   box-shadow: 0 0 0 3px var(--hover);
@@ -787,9 +751,8 @@
   background: var(--accent-light);
   color: var(--muted);
 }
-.compact-body > .config-field:first-child,
+.model-options-form > .config-field:first-child,
 .setup-form > .config-field:first-child,
-.model-workspace > .setup-steps + .config-field,
 .model-connection-mode + .config-field {
   margin-top: 0;
 }
@@ -809,14 +772,8 @@
   right: 7px;
   width: 30px;
   height: 30px;
-  color: var(--muted);
-}
-.secret-input svg {
-  width: 17px;
-  height: 17px;
 }
 .connection-modal .full-width {
-  justify-content: center;
   font-size: 12px;
   min-height: 44px;
 }
@@ -825,23 +782,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-top: 1px solid var(--line);
+  border-top: var(--hairline);
   margin-top: 28px;
   padding-top: 17px;
-}
-.setup-footer > .text-button {
-  font-size: 12px;
-  color: var(--muted);
 }
 .setup-footer > .text-button:last-child {
   margin-left: auto;
 }
-.setup-footer svg {
-  width: 14px;
-  height: 14px;
-}
 .config-details {
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   margin: 20px 0 0;
   background: var(--soft);
@@ -893,9 +842,12 @@
 .parameter-grid input {
   font-size: 12px;
 }
+
+/* Forwarding connections. */
 .bot-modal {
   width: 720px;
 }
+.model-workspace,
 .bot-workspace {
   padding: 30px 44px;
   overflow: auto;
@@ -907,10 +859,6 @@
   height: 30px;
   border-radius: 10px;
   margin: 0;
-}
-.bot-modal .modal-title .channel-symbol svg {
-  width: 18px;
-  height: 18px;
 }
 .setup-stage h3 {
   font-size: 22px;
@@ -925,17 +873,14 @@
   flex-direction: column;
   padding: 17px 18px;
   margin: 20px 0 24px;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   background: var(--accent-light);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.9;
 }
-.instruction-note .text-button {
-  font-size: 12px;
-  color: var(--muted);
-}
+.setup-footer svg,
 .instruction-note svg {
   width: 14px;
   height: 14px;
@@ -946,7 +891,7 @@
   width: 100%;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   background: var(--accent-light);
 }
@@ -960,7 +905,7 @@
 .setup-mode button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--surface);
-  box-shadow: 0 2px 7px #29436c0b;
+  box-shadow: 0 2px 7px #0000000b;
 }
 .scan-connection {
   display: flex;
@@ -976,6 +921,7 @@
   font-size: 12px;
   line-height: 1.9;
 }
+.setup-complete .primary,
 .scan-connection .primary {
   font-size: 12px;
 }
@@ -983,22 +929,15 @@
   font-size: 12px;
   color: var(--muted);
 }
-.scan-connection .text-button {
-  font-size: 12px;
-}
 .verified-bot {
-  display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--accent-light);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: var(--hairline);
   padding: 14px 16px;
-  font-size: 12px;
   margin-bottom: 24px;
-  color: var(--positive);
-  overflow-wrap: anywhere;
 }
+.bot-modal .modal-title .channel-symbol svg,
+.chat-avatar svg,
 .verified-bot > svg {
   width: 18px;
   height: 18px;
@@ -1026,14 +965,10 @@
   align-items: center;
   gap: 12px;
   padding: 17px;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   background: var(--soft);
   border-radius: 8px;
   min-width: 0;
-}
-.chat-option.authorized {
-  border-color: var(--line);
-  background: var(--soft);
 }
 .chat-avatar {
   display: grid;
@@ -1044,10 +979,6 @@
   background: var(--accent-light);
   color: var(--muted);
   flex: none;
-}
-.chat-avatar svg {
-  width: 18px;
-  height: 18px;
 }
 .chat-identity {
   display: grid;
@@ -1064,9 +995,6 @@
 .chat-identity small {
   font-size: 11px;
   color: var(--muted);
-}
-.chat-option .text-button {
-  font-size: 12px;
 }
 .discover-chat {
   display: flex;
@@ -1085,7 +1013,7 @@
   padding: 22px;
   margin: 22px 0;
   list-style: none;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   background: var(--soft);
 }
@@ -1136,9 +1064,6 @@
 .setup-complete h3 {
   font-size: 23px;
 }
-.setup-complete .primary {
-  font-size: 12px;
-}
 .bot-management-head {
   display: flex;
   align-items: center;
@@ -1156,9 +1081,6 @@
   justify-content: space-between;
   gap: 16px;
 }
-.maintenance-actions .text-button {
-  font-size: 12px;
-}
 .bot-queue-status {
   display: flex;
   flex-wrap: wrap;
@@ -1167,18 +1089,13 @@
   font-size: 12px;
 }
 .bot-queue-status b {
-  color: var(--muted);
   font-weight: 500;
   margin-left: 7px;
 }
+
+/* Model connections. */
 .model-modal {
   width: 740px;
-}
-.model-workspace {
-  padding: 30px 44px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  min-height: 0;
 }
 .model-connection-mode {
   margin: 0 0 24px;
@@ -1192,9 +1109,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 20px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
 }
 .model-connection-card.current {
   border-color: var(--strong-line);
@@ -1226,9 +1140,6 @@
   color: var(--accent);
   white-space: nowrap;
 }
-.model-current-pill > i {
-  background: var(--accent);
-}
 .model-connection-menu {
   position: relative;
   flex: none;
@@ -1241,10 +1152,10 @@
   display: grid;
   min-width: 148px;
   padding: 5px;
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 8px 24px #26385a1a;
+  box-shadow: 0 8px 24px #0000001a;
 }
 .model-connection-menu-items button {
   padding: 10px 12px;
@@ -1253,13 +1164,11 @@
   font-size: 13px;
   white-space: nowrap;
 }
-.model-connection-menu-items button:hover,
-.model-connection-menu-items button:focus-visible {
+.model-connection-menu-items button:is(:hover, :focus-visible) {
   background: var(--accent-light);
 }
 .model-connection-heading > .connection-pill {
   flex: none;
-  font-size: 12px;
 }
 .model-connection-card h3 {
   font-size: 14px;
@@ -1283,16 +1192,12 @@
   margin: 0;
 }
 .model-current-model select {
-  min-width: 0;
   max-width: 100%;
 }
 .model-catalog-controls {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.model-catalog-controls select {
-  min-width: 0;
 }
 .model-catalog-controls button {
   flex: none;
@@ -1328,7 +1233,7 @@
   line-height: 1.8;
   padding: 18px;
   background: var(--accent-light);
-  border: 1px solid var(--line);
+  border: var(--hairline);
   border-radius: 8px;
   margin: 20px 0;
   overflow-wrap: anywhere;
@@ -1353,10 +1258,9 @@
   margin-top: 20px;
   font-size: 12px;
 }
+
+/* Preferences and updates. */
 .preference-group {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
   padding: 0 25px;
 }
 .preference-row {
@@ -1365,7 +1269,7 @@
   justify-content: space-between;
   gap: 24px;
   padding: 23px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--hairline);
   font-size: 13px;
 }
 .preference-row:last-child {
@@ -1382,8 +1286,7 @@
   height: 18px;
 }
 .preference-row select {
-  border: 1px solid var(--line);
-  padding: 10px 12px;
+  border: var(--hairline);
   border-radius: 10px;
   min-width: 165px;
   max-width: 55%;
@@ -1392,9 +1295,6 @@
 }
 .application-updates {
   padding: 26px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
 }
 .application-updates .update-heading {
   display: flex;
@@ -1416,13 +1316,6 @@
   line-height: 1.8;
   margin-top: 12px;
 }
-.application-updates .row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 24px;
-}
 .update-notes {
   margin: 20px 0;
 }
@@ -1435,6 +1328,7 @@
 .update-progress {
   margin-top: 20px;
 }
+.speech-install-progress progress,
 .update-progress progress {
   width: 100%;
   accent-color: var(--accent);
@@ -1478,12 +1372,9 @@
   align-items: flex-start;
   gap: 12px;
   padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
   box-shadow:
-    0 8px 32px #29323d14,
-    0 2px 6px #29323d06;
+    0 8px 32px #00000014,
+    0 2px 6px #00000006;
   pointer-events: auto;
 }
 .update-toast-icon {
@@ -1525,14 +1416,12 @@
   padding: 7px 12px;
   border-radius: 9px;
   font-size: 12px;
-  gap: 7px;
 }
 .update-toast-actions .primary svg {
   width: 14px;
   height: 14px;
 }
 .update-toast-actions .text-button {
-  min-height: 34px;
   padding: 7px 10px;
   border-radius: 9px;
 }
@@ -1563,11 +1452,6 @@
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .update-installation .spin {
-    animation: none;
-  }
-}
 @media (max-width: 600px) {
   .settings-nav {
     margin-left: -5px;
@@ -1585,13 +1469,11 @@
   }
   .settings-section-head {
     padding: 12px 0 22px;
-    gap: 16px;
   }
   .settings-section-head h2 {
     font-size: 23px;
   }
   .settings-section-head .small-primary {
-    font-size: 12px;
     padding: 9px 12px;
   }
   .inbox-connections {
@@ -1607,7 +1489,6 @@
   .inbox-card .channel-symbol {
     width: 48px;
     height: 48px;
-    border-radius: 12px;
     grid-row: 1/4;
     margin: 0 0 20px;
   }
@@ -1630,10 +1511,11 @@
   .inbox-identity {
     grid-column: 2;
   }
+  .settings-members > button {
+    padding: 20px 17px;
+  }
   .settings-members > button,
   .settings-member-card > button:first-child {
-    padding: 20px 17px;
-    gap: 12px;
     flex-wrap: wrap;
   }
   .settings-members .connection-pill {
@@ -1645,10 +1527,6 @@
   .connection-modal {
     height: 100dvh;
     width: 100vw;
-    max-width: 100vw;
-    max-height: 100dvh;
-    border-radius: 0;
-    border: 0;
   }
   .connection-modal .dialog-frame {
     height: 100dvh;
@@ -1659,9 +1537,7 @@
     min-height: 64px;
   }
   .member-detail {
-    grid-template-columns: 1fr;
     display: block;
-    overflow: auto;
   }
   .connection-identity {
     padding: 20px 23px;
@@ -1670,12 +1546,11 @@
     gap: 5px 14px;
     align-items: center;
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: var(--hairline);
   }
   .connection-identity > .avatar {
     width: 44px;
     height: 44px;
-    border-radius: 12px;
     font-size: 20px;
     margin: 0;
     grid-row: 1/3;
@@ -1684,7 +1559,7 @@
     font-size: 18px;
     margin: 0;
   }
-  .connection-identity > span:not(.avatar) {
+  .connection-identity > span:where(:not(.avatar)) {
     font-size: 11px;
     grid-column: 2;
   }
@@ -1692,9 +1567,6 @@
     display: none;
   }
   .connection-identity .identity-status {
-    grid-column: 3;
-    grid-row: 1/3;
-    font-size: 11px;
     white-space: nowrap;
   }
   .member-workspace {
@@ -1713,7 +1585,6 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    font-size: 12px;
   }
   .setup-steps li > span {
     height: 22px;
@@ -1731,23 +1602,15 @@
   .setup-stage h3 {
     font-size: 21px;
   }
-  .config-field input,
-  .config-field select {
+  .config-field :is(input, select) {
     font-size: 13px;
   }
   .reasoning-fields,
   .parameter-grid {
     column-gap: 12px;
   }
-  .reasoning-fields .config-field > span,
-  .config-field > label {
-    font-size: 12px;
-  }
   .config-actions {
     gap: 10px;
-  }
-  .config-actions > button {
-    font-size: 12px;
   }
   .bot-management-head {
     flex-wrap: wrap;
@@ -1765,10 +1628,6 @@
   }
   .permission-list {
     padding: 19px 16px;
-  }
-  .model-connection-card {
-    padding: 20px;
-    gap: 16px;
   }
   .model-connection-heading {
     display: grid;
@@ -1807,28 +1666,15 @@
   .preference-row select {
     min-width: 125px;
     max-width: 51%;
-    font-size: 12px;
   }
   .application-updates {
     padding: 23px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
 
-.expert-route-list {
-  display: grid;
-  gap: 18px;
-}
-
+/* Capability and speech settings. */
 .capability-table-wrap {
-  border: 1px solid var(--line);
-  border-radius: 12px;
   overflow: hidden;
-  background: var(--surface);
 }
 .capability-table {
   width: 100%;
@@ -1850,7 +1696,7 @@
 }
 .capability-table tbody tr {
   cursor: pointer;
-  border-top: 1px solid var(--line);
+  border-top: var(--hairline);
 }
 .capability-table tbody tr:hover {
   background: var(--soft);
@@ -1892,10 +1738,6 @@
   background: #fff3ec;
   color: #dc7645;
 }
-.capability-mark.bilibili {
-  background: var(--accent-light);
-  color: var(--muted);
-}
 .capability-points {
   display: flex;
   flex-wrap: wrap;
@@ -1916,14 +1758,15 @@
 }
 .capability-group {
   padding: 23px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--hairline);
 }
+.speech-install-head,
+.capability-requirement,
 .capability-group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  margin-bottom: 0;
 }
 .capability-setup-modal .capability-group-head {
   margin-bottom: 15px;
@@ -1951,17 +1794,12 @@
   gap: 10px;
 }
 .capability-requirement {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
   color: var(--muted);
   font-size: 12px;
   min-height: 25px;
 }
 .capability-requirement > .text-button {
   color: var(--accent);
-  font-size: 12px;
   padding: 3px 0;
 }
 .capability-detail .is-ready,
@@ -1971,20 +1809,12 @@
 .capability-requirement > svg {
   width: 16px;
   height: 16px;
-  flex: none;
 }
 .speech-install-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
   padding: 25px;
   max-width: 640px;
 }
 .speech-install-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
   font-size: 14px;
 }
 .speech-install-head strong {
@@ -2002,7 +1832,7 @@
   align-items: center;
   gap: 18px;
   padding: 20px 0;
-  border-top: 1px solid var(--line);
+  border-top: var(--hairline);
 }
 .speech-install-resources dt {
   font-size: 13px;
@@ -2012,7 +1842,6 @@
 .speech-install-resources dt small {
   display: block;
   font-size: 12px;
-  color: var(--muted);
   margin-top: 7px;
 }
 .speech-install-resources dd {
@@ -2027,9 +1856,7 @@
 }
 .speech-install-progress progress {
   display: block;
-  width: 100%;
   height: 7px;
-  accent-color: var(--accent);
 }
 .speech-install-actions {
   display: flex;
@@ -2059,7 +1886,6 @@
     font-size: 13px;
   }
   .capability-points {
-    font-size: 12px;
     gap: 5px 10px;
   }
   .capability-detail {
@@ -2073,23 +1899,6 @@
   }
 }
 
-.settings-member-card {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  min-width: 0;
-  padding-right: 16px;
-}
-.settings-member-card > button:first-child {
-  flex: 1;
-  border: 0;
-  background: transparent;
-}
-.settings-member-card > .icon-button {
-  flex-shrink: 0;
-}
 .platform-account-name {
   overflow-wrap: anywhere;
 }
@@ -2144,11 +1953,6 @@
 .connection-identity > .platform-account-actions {
   margin-top: 8px;
 }
-.recipient-menu,
-.model-connection-menu-items {
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
 
 .config-field > .field-error,
 .model-options-form .field-error {
@@ -2167,10 +1971,6 @@
 
 .config-field [aria-invalid="true"]:focus {
   box-shadow: 0 0 0 3px #a33f5012;
-}
-
-.model-options-form > .config-field:first-child {
-  margin-top: 0;
 }
 
 .schedule-editor fieldset.schedule-editor-columns {
