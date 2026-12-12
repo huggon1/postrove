@@ -1,3 +1,4 @@
+import type { Versioned } from "./visible-list";
 import type { ReadingDiagnostic } from "./reading-diagnostics";
 import type { BotOrigin } from "./bot-contracts";
 import type { Language } from "./language";
@@ -80,13 +81,11 @@ export type ReadingTaskView = Pick<
   | "finishedAt"
 > & {
   sourceUrl: string;
-  version?: string;
-  content?: {
+} & Versioned<{
     hasReport: boolean;
     outputLanguage?: Language;
     materials?: ReadingMaterial[];
     title?: string;
     platform?: SourceContent["platform"];
     sourceIdentity?: string;
-  };
-};
+  }>;

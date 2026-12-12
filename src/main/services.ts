@@ -37,6 +37,7 @@ import {
   type SearchSection,
 } from "../shared/focus-search-contracts";
 import { FocusSearchStore } from "./storage/focus-search-store";
+import { topicListing } from "./services/focus-search/listing";
 import { FocusSearchService } from "./services/focus-search/service";
 import { registerPlatformIpc } from "./services/platform-ipc";
 import { PlatformBrowser } from "./services/platform-browser";
@@ -823,25 +824,7 @@ export async function initializeServices(
     expected,
     searchChannels,
     {
-      reports: () => {
-        const hiddenTasks = forwardingStore.snapshot(
-          ({ tasks }) =>
-            new Set(
-              tasks
-                .filter((task) => deletions.hidden("parsed", task.materialId))
-                .map((task) => task.taskId),
-            ),
-        );
-        return search
-          .reports()
-          .filter((report) => !deletions.hidden("search", report.reportId))
-          .map((report) => ({
-            ...report,
-            submissions: report.submissions.filter(
-              (r) => !hiddenTasks.has(r.taskId),
-            ),
-          }));
-      },
+      ...topicListing(searchStore, forwardingStore, deletions),
       follows: () => search.follows(),
       saveFollow: (input) => search.saveFollow(input),
       updateFollow: (input) => search.updateFollow(input),

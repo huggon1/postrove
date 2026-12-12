@@ -52,7 +52,7 @@ export function useWorkspace() {
   const refresh = useCallback(async () => {
     const version = ++generation.current;
     const results = await Promise.allSettled([
-      bridge.focusSearchReports(),
+      ui.uiTopics(),
       bridge.follows(),
       bridge.advisorSettings(),
       ui.uiContent(),

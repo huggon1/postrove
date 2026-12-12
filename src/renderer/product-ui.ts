@@ -1,4 +1,5 @@
-import type { ReadingTaskView } from "../shared/forwarding-view-contracts";
+import { visibleList } from "../shared/visible-list";
+import type { FocusSearchReport } from "../shared/focus-search-contracts";
 import { sourcePlatform } from "../shared/source-profiles";
 import type { ReadingMaterial } from "../shared/reading-contracts";
 import type { ModelReply } from "../shared/model-contracts";
@@ -47,6 +48,7 @@ export interface UiSettings {
 }
 
 export interface ProductUiBridge {
+  uiTopics(): Promise<ModelReply<FocusSearchReport[]>>;
   uiContent(): Promise<ModelReply<UiContentWorkspace>>;
   uiSettings(): Promise<ModelReply<UiSettings>>;
   uiSaveTelegramToken(token: string): Promise<ModelReply<void>>;
@@ -58,29 +60,32 @@ export interface ProductUiBridge {
 const failed = <T>(message: string): ModelReply<T> => ({ ok: false, message });
 
 export function productUiBridge(): ProductUiBridge {
-  type CachedContent = NonNullable<ReadingTaskView["content"]>;
-  let cache = new Map<string, CachedContent>();
-  let generation = 0;
+  const missing = () => t("状态读取失败");
+  const reading = visibleList(
+    bridge.readingTasks,
+    (summary, content) => ({ ...summary, content }),
+    missing,
+  );
   const replyOperation = async <T>(
     operation: (() => Promise<ModelReply<T>>) | undefined,
     name: string,
   ) => (operation ? operation() : failed<T>(tf("{0} 服务尚未连接。", name)));
   return {
+    uiTopics: bridge.topicReports
+      ? visibleList(
+          bridge.topicReports,
+          ({ submissions }, body) => ({ ...body, submissions }),
+          missing,
+        )
+      : bridge.focusSearchReports,
     uiContent: async () => {
-      // Keep the exact cache offered to Main alive for this request. A newer
-      // response may drop hidden entries while this one is still in flight.
-      const version = ++generation;
-      const previous = cache;
-      const forwardingReply = await bridge.readingTasks([...previous.keys()]);
+      const forwardingReply = await reading();
       if (!forwardingReply.ok) return forwardingReply;
       const summaries = forwardingReply.value;
-      const next = new Map<string, CachedContent>();
       const reports: UiForwardingReport[] = [];
       const partialReports: UiForwardingReport[] = [];
       for (const summary of summaries) {
-        const content = summary.content ?? previous.get(summary.version!);
-        if (!content) return failed(t("状态读取失败"));
-        if (summary.version) next.set(summary.version, content);
+        const { content } = summary;
         const { materials, outputLanguage } = content;
         const report: UiForwardingReport = {
           materials,
@@ -107,7 +112,6 @@ export function productUiBridge(): ProductUiBridge {
         if (content.hasReport) reports.push(report);
         else partialReports.push(report);
       }
-      if (generation === version) cache = next;
       const tasks: UiTask[] = summaries.map((summary) => ({
         taskId: summary.taskId,
         status: summary.state,
