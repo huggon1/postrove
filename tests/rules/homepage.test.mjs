@@ -76,6 +76,8 @@ for (const [language, name] of Object.entries(pages)) {
     const [setup, providers, storage] = answers.map(text);
     assert.ok(setup.includes("Google Chrome"));
     assert.ok(setup.includes(en ? "Background models" : "后台模型"));
+    const demo = en ? "README.md#try-it-before-signing-in" : "README.zh-CN.md#先试用免登录";
+    assert.equal(attr(tags(answers[0], "a")[0], "href"), repo + "/blob/main/" + demo);
     for (const provider of ["Grok", "Gemini", "YouTube", "Reddit"]) assert.ok(providers.includes(provider));
     const facts = en ? ["stored on your computer", "questions and materials", "configured model"] : ["保存在本机", "问题和材料", "配置的模型"];
     for (const fact of facts) assert.ok(storage.includes(fact), fact);
@@ -110,6 +112,18 @@ for (const [language, name] of Object.entries(pages)) {
     const video = tags(doc, "video")[0];
     assert.equal(attr(video, "preload"), "none");
     assert.equal(attr(video, "autoplay"), undefined);
+    assert.equal(attr(video, "poster"), undefined);
+    assert.ok(tags(video, "track").every((track) => attr(track, "default") === undefined));
+    const eager = tags(doc, "img").filter((img) => attr(img, "loading") !== "lazy");
+    assert.deepEqual(new Set(eager.map((img) => new URL(attr(img, "src"), url).href)),
+      new Set([root + "assets/postrove-mark.svg", root + "assets/folio.webp"]));
+    const layers = tags(tags(find(doc, "class", "folio"), "template")[0].content, "img");
+    assert.equal(layers.length, 6);
+    for (const layer of layers) {
+      const asset = new URL(attr(layer, "src"), url).pathname;
+      assert.match(asset, /^\/postrove\/media\/.*\.webp$/);
+      assert.ok((await file(asset.slice("/postrove/".length))).length);
+    }
     assert.deepEqual(tags(video, "track").map((el) => attr(el, "srclang")), ["en", "zh-CN"]);
     const film = attr(tags(video, "source")[0], "src");
     assert.equal(new URL(film, url).href, root + "assets/film/postrove.mp4");
@@ -190,6 +204,8 @@ test("language routing keeps query context and anchors on legacy requests", () =
     assert.equal(languageFromPath(new URL(`${base}zh-CN/index.html`).pathname), "zh-CN");
     assert.equal(legacyLanguageURL(`${base}zh-CN/?lang=en#download`), `${base}#download`);
     assert.equal(legacyLanguageURL(`${base}?lang=unknown`), null);
+    const state = "?view=reading&reply=reddit&version=original#tour";
+    assert.equal(languageURL(base + state, "zh-CN"), base + "zh-CN/" + state);
   }
 });
 

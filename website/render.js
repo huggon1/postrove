@@ -23,8 +23,8 @@ function tour(c, language) {
           `<a data-scene="${id}" href="${src(id)}" aria-current="${id === "compare"}">${e(label)}</a>`).join("")}
       </div>
     </div>
-    <a class="screen" href="${src("compare")}" target="_blank" rel="noopener">
-      <img id="app-preview" src="${src("compare")}" width="2200" height="1520" loading="lazy" alt="${e(c.tabCompare)}">${icon("zoom")}
+    <a class="screen" href="${src("compare")}" target="_blank" rel="noopener" aria-label="${e(c.tabCompare)}">
+      <noscript><img src="${src("compare")}" width="2200" height="1520" loading="lazy" alt="${e(c.tabCompare)}"></noscript>${icon("zoom")}
     </a>
     <p class="caption"><a href="${repo}/releases/latest">${e(c.appCaption)}${icon("arrow")}</a></p>
   </section>`;
@@ -36,7 +36,7 @@ function movie(c, language, file) {
     <video id="intro-video" controls playsinline preload="none" data-poster="./assets/film/poster.jpg" aria-label="${e(c.watch)}">
       <source src="${file}" type="video/mp4">
       <track kind="captions" src="./assets/film/captions-en.vtt" srclang="en" label="English">
-      <track kind="captions" src="./assets/film/captions-zh-CN.vtt" srclang="zh-CN" label="中文" ${language === "zh-CN" ? "default" : ""}>
+      <track kind="captions" src="./assets/film/captions-zh-CN.vtt" srclang="zh-CN" label="中文">
     </video>
     <a hidden class="video-fallback" href="${file}" download>${icon("download")}${language === "en" ? "Download film" : "下载短片"} · MP4</a>
   </dialog>`;
@@ -75,7 +75,7 @@ export function renderHomepage(language, { assetPrefix = "./" } = {}) {
           </div>
           <small class="availability">${e(c.availability)}</small>
         </div>
-        ${folio()}
+        ${folio(true)}
       </section>
       <section class="chapter section-width split">
         <div>${feature(c,"ask",true)}${feature(c,"languages")}</div>

@@ -1,5 +1,6 @@
 import { copy, escapeHTML as e } from "./content.js";
 import { brand, folio, icon, manuscript, reading, topic } from "./art.js";
+import { loadNearby } from "./images.js";
 
 const query = new URLSearchParams(location.search);
 const lang = query.get("lang") === "en" ? "en" : "zh-CN";
@@ -37,7 +38,8 @@ function illustration(id) {
 const index = (i) => String(i + 1).padStart(2, "0");
 const selected = c.scenes.find((s) => s.id === query.get("id"));
 const root = document.querySelector("#cards");
-if (selected) {
+if (selected) document.title = selected.title.replace("\n", " ") + " · Postrove";
+if (selected && query.has("print")) {
   const s = selected;
   const title = s.id === "cover" ? `${e(c.hero[0])}<br><em>${e(c.hero[1])}</em>` : e(s.title).replace("\n", "<br>");
   const i = c.scenes.indexOf(s);
@@ -50,20 +52,31 @@ if (selected) {
     <footer>github.com/huggon1/postrove<span>${index(i)} / ${index(c.scenes.length - 1)}</span></footer>
   </article>`;
 } else {
-  root.innerHTML = `<header class="site-header section-width">
+  const src = (s) => `./exports/${lang}/${index(c.scenes.indexOf(s))}-${s.id}.png`;
+  const other = en ? "zh-CN" : "en";
+  const toggle = new URL(location.href);
+  toggle.searchParams.set("lang", other);
+  const header = `<header class="site-header section-width">
     <a href="${en ? "./" : "./zh-CN/"}">${brand}</a>
-    <a href="?lang=${en ? "zh-CN" : "en"}">${en ? "中文" : "English"}</a>
-  </header>
-  <main class="section-width">
-    <div class="gallery-head"><h1>${e(c.gallery)}</h1>
-      <a class="button" href="./exports/postrove-cards-${lang}.zip" download>${icon("download")}${en ? "Download all" : "下载整组图片"}</a>
-    </div>
-    <div class="gallery-grid">${c.scenes.map((s, i) => {
-      const src = `./exports/${lang}/${index(i)}-${s.id}.png`;
-      return `<section>
-        <a href="?id=${s.id}&lang=${lang}"><img src="${src}" width="1080" height="1440" alt="${e(s.title)}"></a>
-        <h2>${e(s.label)}<a href="${src}" download aria-label="${e(s.label)} PNG">PNG ${icon("download")}</a></h2>
-      </section>`;
-    }).join("")}</div>
-  </main>`;
+    <a href="${e(toggle.href)}" lang="${other}">${en ? "中文" : "English"}</a>
+  </header>`;
+  const download = (scene) =>
+    `<a href="${src(scene)}" download aria-label="${e(scene.title)} PNG">PNG ${icon("download")}</a>`;
+  root.innerHTML = header + (selected ? `
+    <main class="section-width poster-view">
+      <nav><a href="?lang=${lang}#${selected.id}">← ${e(c.gallery)}</a>${download(selected)}</nav>
+      <h1><a href="${src(selected)}"><img src="${src(selected)}" width="1080" height="1440" alt="${e(selected.title)}"></a></h1>
+    </main>` : `
+    <main class="section-width">
+      <div class="gallery-head"><h1>${e(c.gallery)}</h1>
+        <a class="button" href="./exports/postrove-cards-${lang}.zip" download>${icon("download")}${en ? "Download all" : "下载整组图片"}</a>
+      </div>
+      <div class="gallery-grid">${c.scenes.map((scene) => `
+        <section id="${scene.id}">
+          <a href="?id=${scene.id}&amp;lang=${lang}"><img data-src="${src(scene)}" width="1080" height="1440" alt="${e(scene.title)}"></a>
+          <h2>${e(scene.label)}${download(scene)}</h2>
+        </section>`).join("")}
+      </div>
+    </main>`);
+  loadNearby(root.querySelectorAll("img[data-src]"));
 }

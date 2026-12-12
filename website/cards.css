@@ -1,5 +1,5 @@
 /* The gallery uses the actual exports. Only a single poster renders the print layout. */
-.gallery-head, .gallery-grid h2, .poster :is(header, footer) {
+.gallery-head, .gallery-grid h2, .poster-view nav, .poster :is(header, footer) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7,9 +7,15 @@
 .gallery-head { margin-block: 56px; flex-wrap: wrap; gap: 20px }
 .gallery-head h1 { font-size: clamp(50px, 7vw, 86px) }
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 40px; padding-bottom: 80px }
-.gallery-grid img { width: 100%; box-shadow: 0 3px 17px #12172c13, 0 0 0 1px var(--line) }
-.gallery-grid h2 { font: 550 17px/1.3 "Helvetica Neue", sans-serif; letter-spacing: 0; margin-top: 20px }
-.gallery-grid h2 a { display: inline-flex; align-items: center; color: var(--blue); gap: 6px }
+.poster-view { max-width: min(100%, 58vh); padding-bottom: 32px }
+.poster-view nav { font: 550 18px/1.4 var(--sans); letter-spacing: -.02em; margin-block: 14px }
+.poster-view nav a, .gallery-grid h2 a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px }
+.poster-view nav a:hover, .poster-view nav a[download], .gallery-grid h2 a { color: var(--blue) }
+.poster-view h1 a, .gallery-grid section > a { display: block; aspect-ratio: 3 / 4; background: var(--mist) }
+.poster-view h1 a { cursor: zoom-in }
+.gallery-grid img:not([src]) { opacity: 0 }
+.gallery-grid img, .poster-view img { width: 100%; aspect-ratio: 3 / 4; box-shadow: 0 3px 17px #12172c13, 0 0 0 1px var(--line) }
+.gallery-grid h2 { font: 550 17px/1.3 "Helvetica Neue", sans-serif; letter-spacing: 0; margin-top: 8px }
 
 .poster {
   width: 1080px;

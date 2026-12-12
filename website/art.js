@@ -18,10 +18,12 @@ export function icon(id) {
 export const brand = '<span class="brand"><img src="./assets/postrove-mark.svg" alt="" width="35" height="35">Postrove</span>';
 
 // Registered layers share a camera, so the printed slips can move independently.
-export function folio() {
-  return `<div class="folio" aria-hidden="true">${["folder", "rednote", "reddit", "x", "youtube", "cover"]
+export function folio(interactive = false) {
+  const layers = ["folder", "rednote", "reddit", "x", "youtube", "cover"]
     .map((part) => `<img class="${part}" src="./media/${part}.webp" width="1336" height="1215" alt="">`)
-    .join("")}</div>`;
+    .join("");
+  const cover = `<img class="still" src="./assets/folio.webp" width="840" height="840" fetchpriority="high" alt="">`;
+  return `<div class="folio" aria-hidden="true">${interactive ? cover + `<template>${layers}</template>` : layers}</div>`;
 }
 
 export function topic(c) {
@@ -30,7 +32,7 @@ export function topic(c) {
       <summary><b>${e(member)}</b><span>${e(platform)}</span></summary>
       <div><p>${e(answer)}</p><small>${icon("source")}${e(source)}</small></div>
     </details>`);
-  return `<article class="topic paper">
+  return `<article id="example-topic" class="topic paper">
     <span class="label">${e(c.sample)}</span><h3>${e(c.question)}</h3>
     ${rows.join("")}
   </article>`;
@@ -41,11 +43,11 @@ export function reading(c) {
   const source = copy[langs[1]];
   const labels = [c.translated, c.original].map((label, i) => `
     <label><input type="radio" name="version" value="${i ? "original" : "translated"}" ${i ? "" : "checked"}><span>${e(label)}</span></label>`);
-  return `<article class="reader paper">
+  return `<article id="example-reader" class="reader paper">
     <header><span class="label">${e(c.example)}</span>
       <div class="versions" role="group" aria-label="${e(c.tabRead)}">${labels.join("")}</div>
     </header>
-    <img src="./media/first-jump.png" width="896" height="512" alt="">
+    <img src="./media/first-jump.png" width="896" height="512" loading="lazy" decoding="async" alt="">
     <div class="translation">
       <h3>${e(c.replies.youtube[3])}</h3>
       <p class="summary"><strong>${e(c.summary)}</strong> ${e(c.recap)}</p>
@@ -64,7 +66,7 @@ export function manuscript(c) {
       <p>## ${e(c.summary)}</p>
       <p>${e(c.recap)}</p>
       <p>![${e(c.tabRead)}](<span>first-jump.png</span>)</p>
-      <img src="./media/first-jump.png" width="896" height="512" alt="">
+      <img src="./media/first-jump.png" width="896" height="512" loading="lazy" decoding="async" alt="">
     </div>
     <small>${e(c.example)} · Markdown</small>
   </figure>`;

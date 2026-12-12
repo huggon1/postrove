@@ -17,7 +17,7 @@ try {
   for (const [lang, { scenes }] of Object.entries(copy)) {
     for (const [i, { id }] of scenes.entries()) {
       const name = `${lang}/${String(i + 1).padStart(2, "0")}-${id}.png`;
-      await page.goto(`http://127.0.0.1:${server.address().port}/cards.html?id=${id}&lang=${lang}`);
+      await page.goto(`http://127.0.0.1:${server.address().port}/cards.html?print&id=${id}&lang=${lang}`);
       const fits = await page.evaluate(async () => {
         await Promise.all([...document.images].map((image) => image.decode()));
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
