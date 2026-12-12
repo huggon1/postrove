@@ -5,6 +5,7 @@ import {
   ChatCircle,
   Check,
   MagnifyingGlass,
+  SidebarSimple,
   Clock,
   GearSix,
   LinkSimple,
@@ -57,6 +58,7 @@ export function App() {
   useLanguage();
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
+  const [collapsed, setCollapsed] = useState(false);
   const [finding, setFinding] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -70,6 +72,8 @@ export function App() {
         return;
       const key = event.key.toLowerCase();
       if (key === "k") setFinding(true);
+      else if (key === "\\" && matchMedia("(min-width: 936px)").matches)
+        setCollapsed((previous) => !previous);
       else if (key === "n") {
         setPage("topics");
         requestAnimationFrame(() =>
@@ -252,18 +256,28 @@ export function App() {
   );
   return (
     <>
-      <header className="topbar">
+      <header className={collapsed ? "topbar collapsed" : "topbar"}>
         <div className="topbar-inner">
-          <button
-            className="brand"
-            aria-label={t("Postrove 话题首页")}
-            onClick={() => setPage("topics")}
-          >
-            <span className="brand-symbol" aria-hidden="true">
-              <img src="../assets/postrove-mark.svg" alt="" />
-            </span>
-            <span>postrove</span>
-          </button>
+          <div className="rail-head">
+            <button
+              className="brand"
+              aria-label={t("Postrove 话题首页")}
+              onClick={() => setPage("topics")}
+            >
+              <span className="brand-symbol" aria-hidden="true">
+                <img src="../assets/postrove-mark.svg" alt="" />
+              </span>
+              <span>Postrove</span>
+            </button>
+            <IconButton
+              label={t(collapsed ? "展开侧栏" : "收起侧栏")}
+              aria-expanded={!collapsed}
+              className="sidebar-toggle"
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              <SidebarSimple />
+            </IconButton>
+          </div>
           <button
             className="find-trigger"
             aria-label={t("搜索")}
@@ -285,10 +299,12 @@ export function App() {
               <button
                 key={id}
                 className={page === id ? "active" : ""}
+                aria-label={t(label)}
+                title={collapsed ? t(label) : undefined}
                 aria-current={page === id ? "page" : undefined}
                 onClick={() => setPage(id)}
               >
-                <Icon weight={page === id ? "fill" : "regular"} />
+                <Icon />
                 <span>{t(label)}</span>
                 {id === "topics" && workspace.reports.some(unread) && (
                   <i className="unread-dot" aria-hidden="true" />

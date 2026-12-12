@@ -46,6 +46,9 @@ for (const lang of ["en", "zh-CN"]) {
           requestAnimationFrame(() => requestAnimationFrame(resolve)),
         );
       });
+      const rail = await page.locator(".topbar").boundingBox();
+      const heading = await page.locator("main h1").first().boundingBox();
+      expect(heading.x).toBeGreaterThanOrEqual(rail.width);
       expect(errors).toEqual([]);
       const { data } = await display.send("Page.captureScreenshot", {
         format: "png",

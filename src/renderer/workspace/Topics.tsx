@@ -19,6 +19,7 @@ import {
   StopCircle,
   Trash,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import type {
   FocusSearchReport,
@@ -238,14 +239,13 @@ export function Composer({
       onSent(taskId);
     } else refreshReadiness.current();
   }
+  const sendLabel = linkOnly
+    ? "添加链接"
+    : !modelAuthorization && signInRequired.length && available.length
+      ? "仅发送给可用成员"
+      : "发送";
   return (
     <section className="composer" aria-label={t("发起话题")}>
-      <div className="composer-head">
-        <label htmlFor="message">{t("发起话题")}</label>
-        <kbd aria-hidden="true">
-          {/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} ↵
-        </kbd>
-      </div>
       <textarea
         id="message"
         aria-label={t("话题内容")}
@@ -280,18 +280,26 @@ export function Composer({
                 advisorById(id).connectionId,
               );
               return (
-                <span
+                <button
                   key={id}
+                  disabled={busy}
+                  aria-label={`${t("移除")} ${advisorName(id)}`}
+                  title={`${t("移除")} ${advisorName(id)}`}
+                  onClick={() => {
+                    onSelected(selected.filter((other) => other !== id));
+                    document.getElementById("message")?.focus();
+                  }}
                   className={`member-chip selected${blocked ? " sign-in-required" : ""}`}
                 >
                   <Avatar id={id} small languageBadge={false} />
+                  <X aria-hidden="true" className="remove-recipient" />
                   <span className="chip-name">{advisorName(id)}</span>
                   <span aria-hidden="true" className="chip-short">
                     {t(advisorById(id).name)} ·{" "}
                     {advisorById(id).language === "en" ? "EN" : "ZH"}
                   </span>
                   {blocked && <WarningCircle aria-hidden="true" />}
-                </span>
+                </button>
               );
             })}
           {!enabled.length && (
@@ -371,20 +379,15 @@ export function Composer({
             )}
           </div>
           <button
-            className="primary send-button"
+            className={`primary send-button${sendLabel === "发送" ? " icon-only" : ""}`}
+            aria-label={t(sendLabel)}
+            title={`${t(sendLabel)} (${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} ↵)`}
+            aria-keyshortcuts="Meta+Enter Control+Enter"
             aria-busy={busy}
             disabled={!canSend || busy || workspace.loading}
             onClick={() => void send()}
           >
-            {t(
-              linkOnly
-                ? "添加链接"
-                : !modelAuthorization &&
-                    signInRequired.length &&
-                    available.length
-                  ? "仅发送给可用成员"
-                  : "发送",
-            )}
+            {sendLabel !== "发送" && t(sendLabel)}
             {busy ? (
               <CircleNotch className="spin" />
             ) : (

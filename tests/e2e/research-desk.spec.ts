@@ -7,7 +7,7 @@ import { seedDemo } from "../support/demo";
 for (const language of ["zh-CN", "en"] as const) {
   const en = language === "en";
   for (const seeded of [false, true])
-    test(`research desk ${seeded ? "lookup and comparison" : "first launch"} in ${language}`, async ({}, info) => {
+    test(`research desk ${seeded ? "lookup and comparison" : "first launch"} in ${language}${en && seeded ? " @smoke" : ""}`, async ({}, info) => {
       const profile = await mkdtemp(join(tmpdir(), "postrove-desk-"));
       const demo = seeded ? await seedDemo(profile, language) : undefined;
       if (!seeded)
@@ -36,11 +36,9 @@ for (const language of ["zh-CN", "en"] as const) {
           });
         const widths = [1100, 640, 390];
         if (!demo) {
-          const models = page
-            .locator(".first-topic")
-            .getByRole("button", {
-              name: en ? "Background models" : "后台模型",
-            });
+          const models = page.locator(".first-topic").getByRole("button", {
+            name: en ? "Background models" : "后台模型",
+          });
           await expect(models).toBeVisible();
           await page
             .locator(".first-topic img")
@@ -63,6 +61,19 @@ for (const language of ["zh-CN", "en"] as const) {
           await expect(page.locator("#message")).toBeFocused();
         } else {
           await expect(page.locator(".topic-card")).toHaveCount(1);
+          await page.setViewportSize({ width: 1100, height: 760 });
+          const toggle = page.locator(".sidebar-toggle");
+          await toggle.click();
+          const rail = page.locator(".topbar");
+          await expect(rail).toHaveCSS("width", "68px");
+          await shot("collapsed");
+          await page.keyboard.press(shortcut + "+Backslash");
+          await expect(rail).toHaveCSS("width", "220px");
+          const chips = page.locator(".member-chip");
+          await expect(chips).toHaveCount(4);
+          await chips.first().click();
+          await expect(chips).toHaveCount(3);
+          await expect(page.locator("#message")).toBeFocused();
           await page.locator("#message").fill("a private draft");
           await page.keyboard.press(shortcut + "+k");
           const input = page.getByRole("combobox");
