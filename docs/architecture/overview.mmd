@@ -1,0 +1,17 @@
+flowchart LR
+  question["Topic"] --> main-topic["Topic queue"] --> bridge["Bridge agent"] --> platform-ai["Platform AI"] --> replies["Replies"]
+  links["Link intake"] --> main-reading["Reading queue"] --> capture["Capture agent"] --> sources["Source pages"] --> originals["Materials"]
+  replies -->|Collect these sources| main-reading
+  originals --> content["Text operations"] --> storage["Local results"]
+  originals --> storage
+  replies --> storage
+  subgraph shared["Shared services"]
+    config["Connections"]
+    source-policy["Source profiles"]
+    skill["Skill catalog"]
+    browser["Shared Chrome"]
+    reading-tools["Reader tools"]
+  end
+  config & source-policy -.-> main-topic
+  skill & browser -.-> bridge & capture
+  reading-tools -.-> capture
