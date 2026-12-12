@@ -1,7 +1,7 @@
 import { handle, isMainFrame } from "../../ipc";
 import { shell } from "electron";
 import { z } from "zod";
-import { knownVersions } from "../../../shared/visible-list";
+import { knownVersions } from "../list-body";
 import { forwardingChannels } from "../../../shared/ipc-contracts";
 import { webUrlSchema } from "../../../shared/source-contracts";
 import type { ForwardingPipelineService } from "./service";

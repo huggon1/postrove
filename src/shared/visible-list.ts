@@ -1,24 +1,42 @@
-import { z } from "zod";
 import type { ModelReply } from "./model-contracts";
 
 export interface Versioned<T> {
   version?: string;
   content?: T;
+  deferred?: boolean;
 }
 
-export function knownVersions(input: unknown) {
-  return new Set(z.array(z.string().max(256)).parse(input));
-}
-
-export function projectContent<T>(
-  known: Set<string>,
-  version: string | undefined,
-  content: T,
-): Versioned<T> {
-  return {
-    version,
-    content: version && known.has(version) ? undefined : content,
-  };
+// A preload request owns these bodies only until its last page. The final
+// snapshot determines visibility, order, submissions and current live replies.
+export async function readBatches<Row extends Versioned<object>>(
+  versions: string[],
+  load: (request: {
+    versions: string[];
+    pending?: string[];
+  }) => Promise<ModelReply<Row[]>>,
+): Promise<ModelReply<Row[]>> {
+  const received = new Map<string, object>();
+  let reply = await load({ versions });
+  let remaining = Infinity;
+  while (reply.ok && reply.value.some((row) => row.deferred)) {
+    const pending: string[] = [];
+    for (const row of reply.value) {
+      if (!row.version) continue;
+      if (row.deferred) pending.push(row.version);
+      else if (row.content) received.set(row.version, row.content);
+    }
+    if (!pending.length || pending.length >= remaining)
+      throw new Error("Invalid list continuation");
+    remaining = pending.length;
+    reply = await load({
+      versions: versions.concat([...received.keys()]),
+      pending,
+    });
+  }
+  if (reply.ok && received.size)
+    for (const row of reply.value)
+      if (row.version && !row.content) row.content = received.get(row.version);
+  return reply;
 }
 
 // Each refresh lists every visible row. Only terminal bodies can be reused.
@@ -30,7 +48,8 @@ export function visibleList<Row extends Versioned<object>, Value>(
   missing: () => string,
 ) {
   let cache = new Map<string, NonNullable<Row["content"]>>();
-  let generation = 0;
+  let generation = 0,
+    applied = 0;
   return async (): Promise<ModelReply<Value[]>> => {
     const current = ++generation;
     const offered = cache;
@@ -45,7 +64,10 @@ export function visibleList<Row extends Versioned<object>, Value>(
       if (row.version) next.set(row.version, content);
       value.push(merge(row, content));
     }
-    if (generation === current) cache = next;
+    if (current > applied) {
+      applied = current;
+      cache = next;
+    }
     return { ok: true, value };
   };
 }
