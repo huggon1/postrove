@@ -6,6 +6,17 @@ export const nativeChromeAllowed = (env: NodeJS.ProcessEnv = process.env) =>
   env.POSTROVE_USE_NATIVE_CHROME === "1" &&
   env.POSTROVE_EVAL_DENY_KEYCHAIN !== "1";
 
+/** Old native Chrome writes its endpoint and migration backup before its final marker. */
+export function nativeChromeProfile(directory: string) {
+  const has = (file: string) => existsSync(join(directory, file));
+  return (
+    has("native-chrome-profile.json") ||
+    (!has("local-chrome-profile.json") &&
+      (has("postrove-cdp-endpoint.json") ||
+        has("previous-browser-session.json")))
+  );
+}
+
 /** Select both stores before reading identity, migration metadata or a CDP endpoint. */
 export async function platformProfile(
   profile: string,
@@ -20,8 +31,7 @@ export async function platformProfile(
   };
   if (platform !== "darwin") return previous;
   const local = join(root, "local");
-  const native = (site: string) =>
-    existsSync(join(root, site, "native-chrome-profile.json"));
+  const native = (site: string) => nativeChromeProfile(join(root, site));
   const oldSite = ["github", "x", "xiaohongshu"].some(
     (site) =>
       native(site) &&
