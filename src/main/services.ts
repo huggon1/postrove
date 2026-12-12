@@ -97,6 +97,7 @@ import {
   searchCitationInstruction,
 } from "../platforms/browser/prompts";
 import { Preferences } from "./runtime/preferences";
+import { platformProfile } from "./runtime/platform-profile";
 export async function initializeServices(
   changed: () => void,
   stage: (name: string) => void,
@@ -134,18 +135,17 @@ export async function initializeServices(
   stage("model_connection");
   await models.open();
 
+  const session = await platformProfile(root);
   const xhsAuth = new XhsAuth(
-    join(root, "xiaohongshu"),
+    session.reader,
     runtimeLayout.runtimeRoot,
     changed,
   );
 
-  const browser = new PlatformBrowser(
-    join(root, "platform-browser"),
-    changed,
-    xhsAuth,
-    { headless: () => !preferences.taskBrowserVisible },
-  );
+  const browser = new PlatformBrowser(session.browser, changed, xhsAuth, {
+    headless: () => !preferences.taskBrowserVisible,
+    isolated: session.isolated,
+  });
   const imageRoot = join(root, "material-images");
   registerMaterialImages(imageRoot);
   const contentService = new ContentService(

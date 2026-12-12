@@ -332,3 +332,60 @@ test("speech runtime and model integrity failures offer component recovery", () 
     assert.equal(diagnostic.evidence?.failureCode, reason);
   }
 });
+
+test("concurrent bot deliveries keep the first account, reject conflicts and accept one late access token", async t => {
+  const fx = await fixture(async () => [material()]);
+  t.after(fx.close);
+  const identity = {
+    taskId: randomUUID(), resultId: randomUUID(),
+    sourceUrl: "https://www.xiaohongshu.com/explore/0123456789abcdef01234567",
+    origin: { channel: "feishu" as const, accountId: "one", messageKey: "delivery" },
+  };
+  const { service, store } = fx;
+  const [first, second] = await Promise.all([
+    service.submitBot(identity),
+    service.submitBot({ ...identity, xhsAccessToken: "fictional" }),
+    assert.rejects(service.submitBot({ ...identity, origin: { ...identity.origin, accountId: "two" } }), /冲突/),
+  ]);
+  assert.equal(first, second);
+  const saved = store.snapshot().tasks;
+  assert.equal(saved.length, 1);
+  assert.deepEqual(saved[0].target.origin, identity.origin);
+  assert.equal(saved[0].xhsAccessTokenCiphertext, "fictional");
+  await assert.rejects(service.submitTelegram({ ...identity, entry: "telegram", telegramMessageKey: "delivery" }), /冲突/);
+});
+
+test("late worker events cannot stop the retry and overlapping shutdown releases each lease once", {timeout:5000}, async t => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-worker-"));
+  const store = new ForwardingStore(join(root, "forwarding.json"));
+  await store.open();
+  let started!: (worker:Controlled) => void;
+  const next = () => new Promise<Controlled>(resolve => { started = resolve; });
+  class Controlled extends EventEmitter implements ForwardingWorkerHandle {
+    postMessage() { started(this); }
+    kill() {}
+  }
+  let releases = 0;
+  const service = new ForwardingPipelineService({
+    store, acquire: async () => ({config:{...config},release:async () => { releases++; }}),
+    spawn: () => new Controlled(), changed: () => {},
+    protectSensitive: async value => value, revealSensitive: async value => value,
+  });
+  t.after(async () => { await service.shutdown(); await rm(root,{recursive:true,force:true}); });
+  const first = next();
+  const taskId = await service.submit(url);
+  const previous = await first;
+  await service.cancel(taskId);
+  const second = next();
+  await service.retry(taskId);
+  const current = await second;
+  previous.emit("message",{type:"failed",taskId,stage:"summary",message:"Previous attempt"});
+  previous.emit("exit",1);
+  current.emit("message",{type:"phase",taskId,phase:"生成摘要"});
+  for (let i=0;i<100 && service.read(taskId).task.phase!=="生成摘要";i++)
+    await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(service.read(taskId).task.phase,"生成摘要");
+  await Promise.all([service.cancel(taskId),service.shutdown()]);
+  assert.equal(service.read(taskId).task.state,"cancelled");
+  assert.equal(releases,2);
+});

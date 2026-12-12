@@ -112,8 +112,8 @@ export class PlatformBrowser {
     const cookies =
       this.lastSessionCookies ??
       (await this.savedSessionCookies(site).catch(() => undefined));
-    if (!cookies || signedIn(site, cookies, !this.lastSessionCookies))
-      return false;
+    if (!cookies) return !!this.options.isolated;
+    if (signedIn(site, cookies, !this.lastSessionCookies)) return false;
     if (!this.lastSessionCookies && (site === "x" || site === "xiaohongshu")) {
       // A previous profile may still be waiting to import into shared Chrome.
       const migrated = await access(
@@ -143,7 +143,10 @@ export class PlatformBrowser {
     private root: string,
     private changed: () => void,
     private xhs?: XhsAuth,
-    private options: { headless?: boolean | (() => boolean) } = {},
+    private options: {
+      headless?: boolean | (() => boolean);
+      isolated?: boolean;
+    } = {},
   ) {}
   private taskHeadless() {
     return typeof this.options.headless === "function"
