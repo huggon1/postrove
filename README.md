@@ -8,6 +8,8 @@
   <a href="#installation-and-use">Get started</a>
 </p>
 
+> **Development preview** · [Try this source tree](#try-it-before-signing-in) to use Compare and full-text search. The [0.2.5 installer](docs/releases/0.2.5.md) predates both features.
+
 [![A question becomes four replies, a saved tutorial and a tiny playable idea. Watch the 32-second film.](assets/film/teaser.webp)](assets/film/postrove.mp4)
 
 [Watch the film · 32 seconds](assets/film/postrove.mp4) · [English captions](assets/film/captions-en.vtt) · [中文](assets/film/captions-zh-CN.vtt)
@@ -28,15 +30,15 @@ Collect one tutorial, a selection or every source. Paste a link directly, or for
 
 ![A saved tutorial, with a version switch and an illustrated first scene](assets/screenshots/reading-en.png)
 
-- **Find it again.** Press ⌘ K or Ctrl K to search questions, replies, links, saved text and schedules. Arrow keys and Enter open a result.
+- **Find it again.** Press ⌘ K or Ctrl K to search questions, replies, links, saved text and schedules. Use the arrow keys and Enter to jump to the passage in the matching language.
 - **Ask again on a schedule.** Choose a time zone and a one-time, calendar or interval rule. Preview the next sends. Each run creates a topic while the app is running.
 - **Take it with you.** Copy the local path to `result.md` from the reader and hand it to a coding agent. [See the saved files](docs/data-contracts.md#result-packages).
 
-The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. Published installers follow their [release notes](docs/releases/0.2.5.md).
+The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. On first launch, select **Watch demo** to play the captioned film offline.
 
 ## Try it before signing in
 
-With Node.js 24+ and a checkout of this repository, run the desktop app with the same example.
+Use Node.js 24+ in the checkout containing this README and the `demo` script. From its root, run
 
 ```sh
 npm ci
@@ -89,4 +91,4 @@ Substitute `codex` or `cursor` for `claude-code`. Invoke the skill explicitly. F
 
 [Postrove Browser](skills/postrove-browser/SKILL.md) uses the visible Postrove Chrome session on the same computer with Node.js 24+. Install the whole folder under `~/.agents/skills/` for Codex. Open the site from Members, then invoke `$postrove-browser`.
 
-[Development](docs/development.md) · [Add a source](docs/platform-expansion-design.md) · [Interactive architecture](docs/architecture/index.html) · [Agent tools](docs/agent-prompt-flow.md) · [Contributing](docs/contributing.md) · [MIT](LICENSE)
+[Development](docs/development.md) · [Add a source](docs/platform-expansion-design.md) · [Interactive architecture](https://huggon1.github.io/postrove/architecture/) · [Offline copy](docs/architecture/index.html) · [Agent tools](docs/agent-prompt-flow.md) · [Contributing](docs/contributing.md) · [MIT](LICENSE)

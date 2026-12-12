@@ -8,6 +8,8 @@
   <a href="#安装与使用">快速上手</a>
 </p>
 
+> **开发版预览** · [用当前源码试用](#先试用免登录)并排比较和全文搜索。[0.2.5 安装包](docs/releases/0.2.5.md)尚未包含这两项功能。
+
 [![从一句提问到四份独立回答，再走进收藏的像素游戏教程。点击观看 32 秒短片。](assets/film/teaser.webp)](assets/film/postrove.mp4)
 
 [观看短片 · 32 秒](assets/film/postrove.mp4) · [中文字幕](assets/film/captions-zh-CN.vtt) · [English](assets/film/captions-en.vtt)
@@ -28,15 +30,15 @@ X 上有人记录了角色第一次跳起来的过程。小红书上有人晒出
 
 ![阅读收藏的教程，查看导读、插图和原文](assets/screenshots/reading-zh-CN.png)
 
-- **想起片言只语就能找回。** 用 ⌘ K 或 Ctrl K 搜索话题、回答、链接、已保存的正文和定时消息。用方向键选择，回车打开。
+- **想起片言只语就能找回。** 用 ⌘ K 或 Ctrl K 搜索话题、回答、链接、已保存的正文和定时消息。用方向键选择，按回车跳到命中的原文或译文。
 - **持续追踪同一个问题。** 选择时区，按单次、日历或固定间隔定时发送，保存前预览下次发送时间。应用运行时，每次发送都会生成独立话题。
 - **把资料交给编程助手。** 在阅读器里复制本地 `result.md` 的路径，交给 Agent 继续使用。[查看结果文件](docs/data-contracts.md#result-packages)
 
-[话题列表](assets/screenshots/topics-zh-CN.png)、[完整回复](assets/screenshots/topic-zh-CN.png)、截图和短片都使用当前源码和虚构示例。已发布安装包的功能见[版本说明](docs/releases/0.2.5.md)。
+[话题列表](assets/screenshots/topics-zh-CN.png)、[完整回复](assets/screenshots/topic-zh-CN.png)、截图和短片都使用当前源码和虚构示例。首次启动时，点**观看演示**就能离线播放带字幕的短片。
 
 ## 先试用，免登录
 
-拉取仓库并安装 Node.js 24 或更高版本，在项目目录执行以下命令。
+安装 Node.js 24 或更高版本，在包含这份 README 和 `demo` 脚本的源码目录执行以下命令。
 
 ```sh
 npm ci
@@ -89,4 +91,4 @@ npx skills add huggon1/postrove --skill postrove-reading --agent claude-code --c
 
 [Postrove Browser](skills/postrove-browser/SKILL.md) 使用同一台电脑上可见的 Postrove Chrome 会话，需要 Node.js 24 或更高版本。Codex 用户可将完整目录放到 `~/.agents/skills/`。从「管理成员」打开对应平台后，调用 `$postrove-browser`。
 
-[开发指南](docs/development.md) · [接入新来源](docs/platform-expansion-design.md) · [交互架构图](docs/architecture/zh-CN/index.html) · [Agent 工具](docs/agent-prompt-flow.md) · [参与开发](docs/contributing.md) · [MIT 许可](LICENSE)
+[开发指南](docs/development.md) · [接入新来源](docs/platform-expansion-design.md) · [交互架构图](https://huggon1.github.io/postrove/architecture/zh-CN/) · [离线版](docs/architecture/zh-CN/index.html) · [Agent 工具](docs/agent-prompt-flow.md) · [参与开发](docs/contributing.md) · [MIT 许可](LICENSE)

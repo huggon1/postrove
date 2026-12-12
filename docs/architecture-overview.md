@@ -63,4 +63,6 @@ Worker environments inherit explicit proxy policy. On macOS and Windows, GUI sta
 
 Main persists the submitted checkpoint and observed conversation URL before continuing. Recovery of submitted work inspects the existing conversation; it retains captured answers when later stages fail. Queued work keeps its admitted input. Terminal runs publish an atomic, immutable result directory; latest follows the newest admitted terminal run. [Result packages](data-contracts.md#result-packages) define files and retry identities.
 
+The build reads registered Skill headers with the Pi SDK once. The desktop, tests and offline diagram share that catalog. An unconfigured workspace loads the model runtime when the user opens Background models. Existing connections still restore before use.
+
 Profiles isolate business records, connections, platform sessions, cached media, results, and traces. The topic upgrade preserves those stores and maps legacy platform sections to language experts. Profile copying validates regular local files and includes credentials only through its explicit option. The current startup keeps historical business-generation markers as inert migration evidence.
