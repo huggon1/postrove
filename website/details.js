@@ -14,7 +14,7 @@ export const detailsCopy = {
       {
         question: "Which platform AI can I ask?",
         answer:
-          "Ask Grok for X, Diandian for Xiaohongshu, Gemini for YouTube, or Reddit AI search (Ask). Grok and Gemini offer Chinese and English experts; Diandian offers Chinese, and Reddit offers English.",
+          "Ask Grok for X, Diandian for Xiaohongshu, Gemini for YouTube, or Reddit AI search (Ask). Grok and Gemini offer Chinese and English experts; Diandian offers Chinese, and Reddit offers English. Automated searches can trigger account checks or restrictions. We recommend using a secondary account.",
       },
       {
         question: "Where is my data stored?",
@@ -34,7 +34,7 @@ export const detailsCopy = {
       {
         question: "可以向哪些平台 AI 提问？",
         answer:
-          "可以向 X 的 Grok、小红书的点点、YouTube 的 Gemini 和 Reddit AI 搜索（Ask）提问。Grok 和 Gemini 提供中文与英文专家，点点提供中文专家，Reddit 提供英文专家。",
+          "可以向 X 的 Grok、小红书的点点、YouTube 的 Gemini 和 Reddit AI 搜索（Ask）提问。Grok 和 Gemini 提供中文与英文专家，点点提供中文专家，Reddit 提供英文专家。自动搜索可能触发平台验证或账号限制，建议使用备用账号。",
       },
       {
         question: "数据保存在哪里？",

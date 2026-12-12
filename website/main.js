@@ -1,78 +1,83 @@
-import { copy } from "./content.js";
 import { languageFromPath, languageURL, legacyLanguageURL } from "./routes.js";
 
-const legacyURL = legacyLanguageURL(location.href);
-if (legacyURL) {
-  location.replace(legacyURL);
-} else {
-  const language = languageFromPath(location.pathname);
-  const c = copy[language];
-  const languageToggle = document.querySelector("#language-toggle");
-  const updateLanguageLink = () => {
-    languageToggle.href = languageURL(
-      location.href,
-      language === "en" ? "zh-CN" : "en",
-    );
+function updateLanguageLink() {
+  const other = languageFromPath(location.pathname) === "en" ? "zh-CN" : "en";
+  document.querySelector("#language-toggle").href = languageURL(location.href, other);
+}
+
+function watchFilm() {
+  const dialog = document.querySelector("#film");
+  if (!dialog.showModal) return;
+  const video = dialog.querySelector("video");
+  const open = () => {
+    video.poster ||= video.dataset.poster;
+    dialog.showModal();
   };
+  const close = () => {
+    video.pause();
+    if (location.hash === "#film") {
+      const url = new URL(location.href);
+      url.hash = "";
+      history.replaceState(history.state, "", url);
+      updateLanguageLink();
+    }
+  };
+  const openFromURL = () => {
+    if (location.hash === "#film" && !dialog.open) open();
+    else if (location.hash !== "#film" && dialog.open) dialog.close();
+  };
+  openFromURL();
+  window.addEventListener("hashchange", openFromURL);
+  dialog.addEventListener("close", close);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  const fallback = () => { dialog.querySelector(".video-fallback").hidden = false; };
+  video.addEventListener("error", (event) => {
+    if (event.target.matches("video,source")) fallback();
+  }, true);
+  document.querySelector("#play-video").addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    open();
+    video.play().catch((error) => {
+      if (error.name === "NotSupportedError") fallback();
+    });
+  });
+}
+
+function appTour() {
+  const preview = document.querySelector("#app-preview");
+  const controls = document.querySelectorAll("[data-scene]");
+  controls.forEach((control) => control.addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    preview.src = preview.parentElement.href = control.href;
+    preview.alt = control.textContent;
+    controls.forEach((item) => item.setAttribute("aria-current", String(item === control)));
+  }));
+}
+
+function moveSlips() {
+  const folder = document.querySelector(".folio");
+  const motion = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
+  folder.addEventListener("pointermove", (event) => {
+    if (!motion.matches) return;
+    const rect = folder.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    folder.dataset.active = y > 0.6 ? "" :
+      x < 0.31 ? "x" : x > 0.69 ? "reddit" : y < 0.24 ? "rednote" : "youtube";
+  });
+  folder.addEventListener("pointerleave", () => delete folder.dataset.active);
+}
+
+const legacy = legacyLanguageURL(location.href);
+if (legacy) location.replace(legacy);
+else {
+  watchFilm();
   updateLanguageLink();
   window.addEventListener("hashchange", updateLanguageLink);
-  const video = document.querySelector("#intro-video"),
-    play = document.querySelector("#play-video");
-  const fallback = document.querySelector(".video-fallback");
-  video.controls = false;
-  play.hidden = false;
-  play.addEventListener("click", async () => {
-    play.disabled = true;
-    play.setAttribute("aria-busy", "true");
-    play.lastElementChild.textContent =
-      language === "en" ? "Loading…" : "加载中…";
-    video.controls = true;
-    try {
-      await video.play();
-      play.hidden = true;
-    } catch {
-      play.hidden = true;
-      fallback.hidden = false;
-    } finally {
-      play.removeAttribute("aria-busy");
-    }
-  });
-  video.addEventListener("error", () => {
-    fallback.hidden = false;
-    play.hidden = true;
-  });
-  document.querySelectorAll("[data-reading]").forEach((button) =>
-    button.addEventListener("click", () => {
-      const original = button.dataset.reading === "original";
-      document.querySelector("[data-reader-title]").textContent = original
-        ? c.originalTitle
-        : c.tutorial;
-      document.querySelector("[data-reader-text]").textContent = original
-        ? c.originalText
-        : c.translatedText;
-      document.querySelectorAll("[data-reading]").forEach((item) => {
-        const selected = item === button;
-        item.setAttribute("aria-pressed", String(selected));
-        item.classList.toggle("selected", selected);
-      });
-      document.querySelector(".translation-feature .summary-box").hidden =
-        original;
-    }),
-  );
-  document.querySelectorAll("[data-scene]").forEach((button) =>
-    button.addEventListener("click", () => {
-      const screenshot = button.dataset.scene;
-      document.querySelector("#app-preview").src = new URL(
-        `./assets/screenshots/${screenshot}-${language}.png`,
-        import.meta.url,
-      ).href;
-      document.querySelector("#app-preview").alt =
-        `${c.viewApp} — ${button.textContent}`;
-      document
-        .querySelectorAll("[data-scene]")
-        .forEach((item) =>
-          item.setAttribute("aria-pressed", String(item === button)),
-        );
-    }),
-  );
+  appTour();
+  moveSlips();
 }

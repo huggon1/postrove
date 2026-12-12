@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildPressKit } from "./press-kit.mjs";
 import { renderHomepage } from "../../website/render.js";
 import {
   renderHead,
@@ -18,24 +19,15 @@ import {
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const files = [
-  ["website/styles.css", "styles.css"],
-  ["website/main.js", "main.js"],
-  ["website/routes.js", "routes.js"],
-  ["website/content.js", "content.js"],
-  ["website/videos.js", "videos.js"],
-  ["website/cards.html", "cards.html"],
-  ["website/cards.css", "cards.css"],
-  ["website/cards.js", "cards.js"],
-  ...["postrove-mark.svg", "postrove-icon.svg"].map((name) => [
-    `assets/${name}`,
-    `assets/${name}`,
-  ]),
-  ...["topics", "topic", "reading"].flatMap((scene) =>
-    ["en", "zh-CN"].map((language) => {
-      const asset = `assets/screenshots/${scene}-${language}.png`;
-      return [asset, asset];
-    }),
-  ),
+  ...["styles.css", "main.js", "routes.js", "content.js", "art.js", "cards.html", "cards.css", "cards.js"]
+    .map((name) => [`website/${name}`, name]),
+  ...[
+    "postrove-mark.svg", "postrove-icon.svg", "film/postrove.mp4", "film/poster.jpg",
+    ...languages.flatMap((language) => [
+      `film/captions-${language}.vtt`,
+      ...["topics", "topic", "compare", "reading"].map((name) => `screenshots/${name}-${language}.png`),
+    ]),
+  ].map((name) => [`assets/${name}`, `assets/${name}`]),
 ];
 
 export async function buildHomepage({
@@ -69,6 +61,7 @@ export async function buildHomepage({
     "utf8",
   );
   for (const language of languages) {
+    await buildPressKit(outputDirectory, language);
     const assetPrefix = language === "en" ? "./" : "../";
     const directory =
       language === "en" ? outputDirectory : path.join(outputDirectory, "zh-CN");
