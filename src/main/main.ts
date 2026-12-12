@@ -75,7 +75,7 @@ if (!locked) {
   };
 
   const open = () => {
-    if (!servicesReady) return;
+    if (!servicesReady || shuttingDown) return;
     const existing =
       mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
     if (existing) {
@@ -98,8 +98,10 @@ if (!locked) {
     if (process.platform === "win32") app.quit();
   });
   app.on("before-quit", (event) => {
-    if (shuttingDown || !servicesReady) return;
+    if (!servicesReady) return;
     event.preventDefault();
+    // A second quit during native update handoff must also wait for the drain.
+    if (shuttingDown) return;
     shuttingDown = true;
     updates?.close();
     void services
@@ -114,6 +116,7 @@ if (!locked) {
         );
       })
       .finally(() => {
+        servicesReady = false;
         app.quit();
       });
   });
@@ -142,12 +145,6 @@ if (!locked) {
         changed: () => {
           for (const window of BrowserWindow.getAllWindows())
             window.webContents.send(updateChannels.changed);
-        },
-        install: async () => {
-          await services!.shutdown();
-          updates!.close();
-          shuttingDown = true;
-          driver!.quitAndInstall();
         },
       });
       await updates.open();

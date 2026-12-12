@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from "electron";
 import { join, resolve } from "node:path";
-import { writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import { initializeServices } from "../../src/main/services";
 import {
   ApplicationUpdates,
@@ -15,7 +15,7 @@ const endpoint = process.env.POSTROVE_TEST_ENDPOINT!;
 app.setPath("userData", root);
 app.setPath("sessionData", root);
 // Keep production preload/window paths while compiling this separate test entry.
-const driver: UpdateDriver = {
+const driver: Omit<UpdateDriver, "quitAndInstall"> = {
   check: async () => {
     const response = await fetch(`${endpoint}/update`);
     if (!response.ok) throw Error("Fixture update check failed");
@@ -39,7 +39,6 @@ const driver: UpdateDriver = {
     const response = await fetch(`${endpoint}/stage`);
     if (!response.ok) throw Error("Fixture native signature rejection");
   },
-  quitAndInstall: () => {},
 };
 app.whenReady().then(async () => {
   const changed = () =>
@@ -56,17 +55,19 @@ app.whenReady().then(async () => {
     version: "0.1.0",
     root,
     gate: services.executionGate,
-    driver,
+    driver: {
+      ...driver,
+      quitAndInstall() {
+        writeFileSync(
+          join(root, "install-request.json"),
+          JSON.stringify({ version: updates.view().release?.version }),
+        );
+      },
+    },
     changed: () =>
       BrowserWindow.getAllWindows().forEach((w) =>
         w.webContents.send(updateChannels.changed),
       ),
-    install: async () => {
-      await writeFile(
-        join(root, "install-request.json"),
-        JSON.stringify({ version: updates.view().release?.version }),
-      );
-    },
   });
   await updates.open();
   registerUpdateIpc(updates, resolve("dist/renderer/index.html"));
