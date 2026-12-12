@@ -191,7 +191,11 @@ export class ForwardingPipelineService {
   }
 
   async recover() {
-    await this.dependencies.store.update((state) => {
+    const needsCommit = this.dependencies.store.snapshot(({ tasks }) =>
+      !tasks.length || tasks.some(task => task.state === "running" ||
+        (task.state === "completed" && task.materials?.some(sourceReadingDiagnostic))),
+    );
+    if (needsCommit) await this.dependencies.store.update((state) => {
       for (const task of state.tasks) {
         interrupt(task, "应用关闭时任务中断，已保存内容可阅读");
         if (task.state === "completed") {

@@ -511,11 +511,9 @@ export class FocusSearchService {
         }
         const late =
           timestamp.getTime() - new Date(follow.nextRunAt).getTime() >= 60_000;
-        const outstanding = this.reports().some(
-          (r) =>
-            r.followId === follow.followId &&
-            (r.status === "queued" || r.status === "running"),
-        );
+        const outstanding = this.store.snapshot(({reports}) => reports.some(
+          r => r.followId === follow.followId && (r.status === "queued" || r.status === "running"),
+        ));
         // Advance before admitting work; replay after crash expires this occurrence.
         await this.store.update((state) => {
           const current = state.follows.find(
