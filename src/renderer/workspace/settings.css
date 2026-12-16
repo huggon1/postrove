@@ -1979,3 +1979,9 @@
   border: 0;
   min-width: 0;
 }
+
+.guest-login > summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 8px 0;
+}

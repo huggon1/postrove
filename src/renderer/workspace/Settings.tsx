@@ -223,6 +223,7 @@ export function Settings({
                       >
                         <i />
                         {platformStatusLabel(
+                          connection.connectionId,
                           platformStatus[connection.connectionId],
                         )}
                       </span>

@@ -1,4 +1,7 @@
-import { platformConnections } from "../../shared/advisor-contracts";
+import {
+  allowsGuest,
+  platformConnections,
+} from "../../shared/advisor-contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
@@ -8,9 +11,13 @@ export type PlatformStatus = Partial<PlatformAccountStatus> & {
   state: "loading" | "ready" | "error";
   error?: string;
 };
-export function platformStatusLabel(status?: PlatformStatus) {
+export function platformStatusLabel(
+  connectionId: string,
+  status?: PlatformStatus,
+) {
   if (status?.state === "error") return t("读取失败");
   if (status?.signedIn === undefined) return t("正在读取…");
+  if (!status.signedIn && allowsGuest(connectionId)) return t("访客模式");
   return t(status.signedIn ? "已连接" : "未连接");
 }
 export function usePlatformStatus(active = true) {

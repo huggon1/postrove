@@ -170,6 +170,49 @@ export function Members({
     </div>
   );
   const connected = !!current && status[current.connectionId]?.signedIn;
+  const guest = current && !connected && allowsGuest(current.connectionId);
+  const accountActions = current && (
+    <div className="config-actions vertical">
+      {!connected && (
+        <div className="platform-account-notice" role="note">
+          <Info aria-hidden="true" />
+          <span>{t("使用平台 AI 可能触发账号风控，建议使用小号登录。")}</span>
+        </div>
+      )}
+      {status[current.connectionId]?.state === "error" && (
+        <Feedback error>{status[current.connectionId].error}</Feedback>
+      )}
+      <button
+        className="primary"
+        disabled={
+          busy ||
+          (!connected && status[current.connectionId]?.state !== "ready")
+        }
+        onClick={() => void action(connected ? "home" : "login")}
+      >
+        {t(connected ? "打开平台" : "打开登录窗口")}
+        <ArrowUpRight />
+      </button>
+      <button
+        className="secondary"
+        disabled={busy}
+        onClick={() => void action("check")}
+      >
+        {busy ? <CircleNotch className="spin" /> : <ShieldCheck />}
+        {t("检查登录状态")}
+      </button>
+      {connected && (
+        <button
+          className="text-button danger-text"
+          disabled={busy}
+          onClick={() => setDisconnect(true)}
+        >
+          <SignOut />
+          {t("退出登录")}
+        </button>
+      )}
+    </div>
+  );
   const affected = disabling
     ? workspace.follows.filter((follow) =>
         (
@@ -238,7 +281,10 @@ export function Members({
                   className={`connection-pill ${status[connection.connectionId]?.state === "ready" && status[connection.connectionId]?.signedIn ? "connected" : ""}`}
                 >
                   <i />
-                  {platformStatusLabel(status[connection.connectionId])}
+                  {platformStatusLabel(
+                    connection.connectionId,
+                    status[connection.connectionId],
+                  )}
                 </span>
                 <button
                   className={
@@ -310,11 +356,14 @@ export function Members({
               ) : (
                 <Globe />
               )}
-              {platformStatusLabel(status[current.connectionId])}
+              {platformStatusLabel(
+                current.connectionId,
+                status[current.connectionId],
+              )}
             </span>
           </aside>
           <div className="member-workspace">
-            {connected || allowsGuest(current.connectionId) ? (
+            {connected || guest ? (
               <>
                 {choices(current)}
                 <div className="role-language-route">
@@ -370,49 +419,14 @@ export function Members({
                 </div>
               </>
             )}
-            <div className="config-actions vertical">
-              {!connected && (
-                <div className="platform-account-notice" role="note">
-                  <Info aria-hidden="true" />
-                  <span>
-                    {t("使用平台 AI 可能触发账号风控，建议使用小号登录。")}
-                  </span>
-                </div>
-              )}
-              {status[current.connectionId]?.state === "error" && (
-                <Feedback error>{status[current.connectionId].error}</Feedback>
-              )}
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  (!connected &&
-                    status[current.connectionId]?.state !== "ready")
-                }
-                onClick={() => void action(connected ? "home" : "login")}
-              >
-                {t(connected ? "打开平台" : "打开登录窗口")}
-                <ArrowUpRight />
-              </button>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => void action("check")}
-              >
-                {busy ? <CircleNotch className="spin" /> : <ShieldCheck />}
-                {t("检查登录状态")}
-              </button>
-              {connected && (
-                <button
-                  className="text-button danger-text"
-                  disabled={busy}
-                  onClick={() => setDisconnect(true)}
-                >
-                  <SignOut />
-                  {t("退出登录")}
-                </button>
-              )}
-            </div>
+            {guest ? (
+              <details className="guest-login">
+                <summary>{t("登录（可选）")}</summary>
+                {accountActions}
+              </details>
+            ) : (
+              accountActions
+            )}
             {error && !disconnect && !disabling && (
               <Feedback error>{error}</Feedback>
             )}

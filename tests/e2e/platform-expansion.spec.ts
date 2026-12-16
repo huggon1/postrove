@@ -31,7 +31,7 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   await button(page, "管理成员").click();
   const members = page.locator(".member-modal");
   await expect(members.locator(".shared-adapter-card")).toHaveCount(4);
-  await expect(members.getByText("未连接", { exact: true })).toHaveCount(3);
+  await expect(members.getByText("未连接", { exact: true })).toHaveCount(2);
   const gemini = members.locator(".shared-adapter-card").filter({
     has: page.getByRole("heading", { name: "Gemini", exact: true }),
   });
@@ -63,7 +63,13 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   const reddit = members.locator(".shared-adapter-card").filter({
     has: page.getByRole("heading", { name: "Reddit AI", exact: true }),
   });
-  await expect(reddit.getByText("未连接", { exact: true })).toBeVisible();
+  await expect(reddit.getByText("访客模式", { exact: true })).toBeVisible();
+  await expect(button(reddit, "连接平台")).toHaveCount(0);
+  await button(reddit, "管理配置").click();
+  await expect(button(members, "打开登录窗口")).not.toBeVisible();
+  await members.getByText("登录（可选）").click();
+  await expect(button(members, "打开登录窗口")).toBeVisible();
+  await button(members, "返回成员列表").click();
   await reddit
     .getByRole("switch", { name: "Reddit AI · 英文", exact: true })
     .click();
@@ -85,18 +91,19 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   await expect(summary).toContainText("Gemini · YouTube · 中文");
   await expect(summary).toContainText("Reddit AI · 英文");
   for (const member of [
-    { name: "Reddit AI · 英文 Reddit", heading: "Reddit AI · 配置" },
-    { name: "Gemini · YouTube · 中文 YouTube", heading: "Gemini · 配置" },
+    { card: reddit, heading: "Reddit AI · 配置" },
+    { card: gemini, heading: "Gemini · 配置" },
   ]) {
-    await button(page, member.name).click();
+    await button(page, "管理成员").click();
+    await button(member.card, "管理配置").click();
     await expect(
       members.getByRole("heading", { name: member.heading, exact: true }),
     ).toBeVisible();
     await expect(members.locator(".identity-status")).toHaveText(
-      member.heading.startsWith("Reddit") ? "未连接" : "已连接",
+      member.heading.startsWith("Reddit") ? "访客模式" : "已连接",
     );
     if (member.heading.startsWith("Reddit"))
-      await screenshot(page, "reddit-disconnected-detail-zh.png");
+      await screenshot(page, "reddit-guest-detail-zh.png");
     await button(members, "关闭").click();
   }
   await button(page, "设置").click();
@@ -107,7 +114,9 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   await expect(geminiConnection).toBeVisible();
   for (const label of ["中文专家", "英文专家", "已连接"])
     await expect(geminiConnection).toContainText(label);
-  await expect(button(page, "Reddit AI Reddit 英文专家 未连接")).toBeVisible();
+  await expect(
+    button(page, "Reddit AI Reddit 英文专家 访客模式"),
+  ).toBeVisible();
   await screenshot(page, "member-connection-status-zh.png");
   await button(page, "定时发送").click();
   await button(page, "新建定时消息").first().click();
@@ -142,28 +151,27 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   await field(page, "界面语言").selectOption("en");
   await button(page, "AI members").click();
   await screenshot(page, "member-connection-status-en.png");
-  await button(page, "Reddit AI Reddit English expert Disconnected").click();
-  await expect(members.locator(".identity-status")).toHaveText("Disconnected");
+  await button(page, "Reddit AI Reddit English expert Guest mode").click();
+  await expect(members.locator(".identity-status")).toHaveText("Guest mode");
   await expect(
     members.getByRole("switch", {
       name: "Reddit AI · English",
       exact: true,
     }),
   ).toBeEnabled();
-  await screenshot(page, "reddit-disconnected-detail-en.png");
+  await screenshot(page, "reddit-guest-detail-en.png");
   await button(members, "Back to members").click();
   await expect(members.getByText("Disconnected", { exact: true })).toHaveCount(
-    3,
+    2,
   );
   await expect(members.getByText("Connected", { exact: true })).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await screenshot(page, "member-connection-status-en-narrow.png");
   await info.attach("copy-admission", {
     body: JSON.stringify({
-      message: "未连接 / Disconnected",
-      source:
-        "Explicit user approval: replace the signed-out platform status label",
-      trigger: "The shared platform session has no detected sign-in",
+      message: "访客模式 / Guest mode, 登录（可选） / Sign in (optional)",
+      source: "Required status and optional login control for guest access",
+      trigger: "A guest-capable platform has no detected sign-in",
       surfaces: ["member catalog", "connection detail", "Settings AI members"],
     }),
     contentType: "application/json",
