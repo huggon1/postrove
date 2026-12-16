@@ -11,7 +11,7 @@ function isDocumentationOrHomepage(file) {
     file.startsWith("website/") ||
     file.startsWith("scripts/homepage/") ||
     /^(?:assets\/screenshots|scripts\/film)\//.test(file) ||
-    /^assets\/film\/(?:poster\.jpg|teaser(?:-zh-CN)?\.webp)$/.test(file)
+    file.startsWith("assets/film/")
   );
 }
 

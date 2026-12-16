@@ -34,7 +34,7 @@ Collect one tutorial, a selection or every source. Paste a link directly, or for
 - **Ask again on a schedule.** Choose a time zone and a one-time, calendar or interval rule. Preview the next sends. Each run creates a topic while the app is running.
 - **Take it with you.** Copy the local path to `result.md` from the reader and hand it to a coding agent. [See the saved files](docs/data-contracts.md#result-packages).
 
-The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. On first launch, choose **Open sample topic** to compare all four replies and read their sources without an account. The sample stays out of your library. **Watch demo** plays the captioned film offline.
+The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. On first launch, choose **Open sample topic** to compare all four replies and read their sources without an account. The sample stays out of your library. With saved topics, choose **History** to browse by month or press ⌘ K / Ctrl K to find a passage.
 
 ## Try it before signing in
 

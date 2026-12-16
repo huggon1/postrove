@@ -28,17 +28,12 @@ await sharp("assets/postrove-icon.svg", { density: 576 })
   .resize(1024, 1024)
   .png()
   .toFile("dist/assets/postrove.png");
-await mkdir("dist/assets/film");
 for (const asset of [
   "folio.webp",
   "pixel-lab.svg",
   "motion-lab.svg",
   "postrove-mark.svg",
   "postrove-icon.svg",
-  "film/postrove.mp4",
-  "film/postrove-zh-CN.mp4",
-  "film/captions-en.vtt",
-  "film/captions-zh-CN.vtt",
 ])
   await copyFile(`assets/${asset}`, `dist/assets/${asset}`);
 await build({

@@ -10,7 +10,7 @@ for (const language of ["zh-CN", "en"] as const) {
     }, info) => {
       const demo = seeded ? await seedDemo(profile, language, true) : undefined;
       if (!seeded) await saveJson(profile, "preferences.json", { language });
-      const { page, app } = await desktop({ demo: seeded });
+      const { page } = await desktop({ demo: seeded });
       await page.emulateMedia({ colorScheme: "light" });
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -42,44 +42,12 @@ for (const language of ["zh-CN", "en"] as const) {
           ).toBeLessThanOrEqual(0);
         }
         await page.setViewportSize({ width: 1100, height: 760 });
-        await app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true),
-        );
-        const watch = page.getByRole("button", {
-          name: en ? /Watch demo/ : /观看演示/,
-        });
         await expect(page.locator("video")).toHaveCount(0);
-        await watch.click();
-        const film = page.locator("video");
-        await expect(film).toBeFocused();
-        await expect(film).toHaveAttribute(
-          "src",
-          en ? "../assets/film/postrove.mp4" : "../assets/film/postrove-zh-CN.mp4",
-        );
-        await expect
-          .poll(() => film.evaluate((el: HTMLVideoElement) => el.currentTime))
-          .toBeGreaterThan(0);
-        await expect
-          .poll(() =>
-            film.evaluate(
-              (el: HTMLVideoElement) =>
-                Array.from(el.textTracks).find(
-                  (t) => t.mode === "showing" && t.cues?.length === 11,
-                )?.language,
-            ),
-          )
-          .toBe(language);
-        await film.evaluate((el: HTMLVideoElement) => {
-          el.pause();
-          el.currentTime = 9.5;
-        });
-        await expect
-          .poll(() => film.evaluate((el: HTMLVideoElement) => el.seeking))
-          .toBe(false);
-        await shot("watch");
+        const folio = page.locator(".sample-folio");
+        await folio.click();
+        await expect(page.locator(".thread-modal")).toBeVisible();
         await page.keyboard.press("Escape");
-        await expect(watch).toBeFocused();
-        await expect(film).toHaveCount(0);
+        await expect(folio).toBeFocused();
         const external: string[] = [];
         await page.route(/^https?:/, (route) => {
           external.push(new URL(route.request().url()).hostname);
@@ -164,6 +132,16 @@ for (const language of ["zh-CN", "en"] as const) {
       } else {
         await expect(page.locator(".topic-card")).toHaveCount(1);
         await page.setViewportSize({ width: 1100, height: 760 });
+        const history = button(page, en ? "History" : "历史");
+        await history.click();
+        await expect(page.locator(".history-month")).toHaveCount(1);
+        await expect(page.locator(".reply-peeks")).toHaveCount(0);
+        await page.locator(".topic-content").click();
+        await expect(page.locator(".thread-modal")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(history).toHaveAttribute("aria-pressed", "true");
+        await history.click();
+        await expect(page.locator(".reply-peeks")).toHaveCount(1);
         const toggle = page.locator(".sidebar-toggle");
         await page.emulateMedia({ colorScheme: "dark" });
         await shot("topic-dark");

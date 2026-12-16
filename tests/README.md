@@ -31,7 +31,7 @@ Keep deterministic state transitions, identity, schema, translation and filesyst
 
 | Change | Jobs |
 | --- | --- |
-| Docs, READMEs, homepage, screenshots, film source, teaser or poster alone | Static checks |
+| Docs, READMEs, homepage, screenshots, film assets or film scripts alone | Static checks |
 | Other changes on dev PRs or pushes to dev or main | Static checks and macOS smoke |
 | Other changes on main PRs or automatic manual runs | Static checks, three macOS shards, Windows E2E, Windows package and installation |
 

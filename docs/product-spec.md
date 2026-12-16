@@ -4,7 +4,7 @@ Postrove presents questions as topics. Selected AI members reply independently t
 
 ## Workspace
 
-The desktop sidebar opens Topics, Reading, Scheduled sends, Members and Settings. It collapses to an icon rail. Smaller windows use compact navigation. An empty workspace offers a direct path to each missing prerequisite. Watch demo plays the bundled film with captions in the interface language. The player loads on demand and works offline. A topic keeps the original question, each member's answer, its source links and its receipt together. The topic list supports all, unread and scheduled views.
+The desktop sidebar opens Topics, Reading, Scheduled sends, Members and Settings. It collapses to an icon rail. Smaller windows use compact navigation. An empty workspace offers a direct path to each missing prerequisite. The artwork opens the sample topic offline. History switches the filtered list to compact rows grouped by local calendar month. A topic keeps the original question, each member's answer, its source links and its receipt together. The topic list supports all, unread and scheduled views.
 
 Search opens with Command/Ctrl+K. It matches visible topic questions, replies, source names and links, reading text in either language, and schedules. Arrow keys select a match. Enter opens it and Escape returns to the draft. A matching reply or reading passage opens the corresponding member or material in the matching language. When the phrase is present in the rendered text, the view reveals and highlights it. A title match restores the previous reading position. Command/Ctrl+N focuses the composer. Command/Ctrl+1, 2 and 3 switch between Topics, Reading and Scheduled sends. Command/Ctrl+Backslash toggles the desktop sidebar.
 

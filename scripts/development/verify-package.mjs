@@ -150,38 +150,8 @@ try {
     assert.equal(identity.build.dirty, false);
   }
   if (!options.has("--profile")) {
-    phase = "first launch media";
-    // The bundled film needs working byte-range reads inside the packaged ASAR.
-    await application.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true),
-    );
-    await page.getByRole("button", { name: /观看演示/ }).click();
-    const film = page.locator("video");
-    await expect
-      .poll(
-        () => film.evaluate((v) => v.currentTime > 0 && v.videoWidth === 1920),
-        { timeout: 15000 },
-      )
-      .toBe(true);
-    await film.evaluate((v) => {
-      v.pause();
-      v.currentTime = 19;
-    });
-    await expect
-      .poll(
-        () =>
-          film.evaluate(
-            (v) =>
-              !v.seeking &&
-              v.currentTime >= 19 &&
-              Array.from(v.textTracks).some(
-                (track) => track.mode === "showing" && track.cues?.length,
-              ),
-          ),
-        { timeout: 15000 },
-      )
-      .toBe(true);
-    await page.keyboard.press("Escape");
+    phase = "sample topic";
+    await expect(page.locator("video")).toHaveCount(0);
     await page.getByRole("button", { name: "打开示例话题" }).click();
     await page.locator(".thread-modal .source-title").first().click();
     await page
@@ -290,7 +260,7 @@ try {
           "ASAR resources",
           ...(options.has("--profile")
             ? []
-            : ["offline film seek, captions and sample reader"]),
+            : ["offline sample reader"]),
           "bundled reader and license",
           "page navigation",
           "packaged updater",

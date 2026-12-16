@@ -30,4 +30,4 @@ node scripts/film/render.mjs 5.875 8.5 10.7 11.5 14 15.6 19.75 24.8 30.5
 DRAFT=1 EDITION=zh-CN node scripts/film/render.mjs
 ```
 
-Review the captioned versions in the desktop app and the homepage player. Check both languages at narrow and wide widths. Keep the two WebVTT timelines aligned with the music, leave the controls visible and regenerate both silent README loops after a recut.
+Review the captioned versions in the homepage player. Check both languages at narrow and wide widths. Keep the two WebVTT timelines aligned with the music, leave the controls visible and regenerate both silent README loops after a recut.

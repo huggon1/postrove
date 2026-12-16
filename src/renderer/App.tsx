@@ -9,7 +9,7 @@ import {
   Clock,
   GearSix,
   LinkSimple,
-  Play,
+  ClockCounterClockwise,
   Plus,
   Users,
   X,
@@ -35,7 +35,6 @@ import { useWorkspace } from "./workspace/use-workspace";
 import {
   Avatar,
   IconButton,
-  Modal,
   Time,
   advisorName,
   isRunning,
@@ -100,6 +99,7 @@ export function App() {
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
   const [collapsed, setCollapsed] = useState(false);
+  const [compact, setCompact] = useState(false);
   const [finding, setFinding] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -222,27 +222,39 @@ export function App() {
   }, []);
   const openReading = (id: string, target?: SearchTarget) =>
     setReading({ id, target });
-  const cards = useMemo(
-    () =>
-      page !== "topics"
-        ? []
-        : workspace.reports
-            .filter((report) =>
-              filter === "unread"
-                ? unread(report)
-                : filter !== "scheduled" || report.origin === "follow",
-            )
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-            .map((report) => (
+  const cards = useMemo(() => {
+    const month =
+      compact &&
+      new Intl.DateTimeFormat(language, {
+        year: "numeric",
+        month: "long",
+      });
+    let previous = "";
+    return page !== "topics"
+      ? []
+      : workspace.reports
+          .filter((report) =>
+            filter === "unread"
+              ? unread(report)
+              : filter !== "scheduled" || report.origin === "follow",
+          )
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((report) => {
+            const group = month ? month.format(new Date(report.createdAt)) : "";
+            const heading = group !== previous ? group : undefined;
+            previous = group;
+            return (
               <TopicCard
+                compact={compact}
+                month={heading}
                 key={report.reportId}
                 report={report}
                 unread={unread(report)}
                 onOpen={openTopic}
               />
-            )),
-    [page, workspace.reports, unread, filter, openTopic],
-  );
+            );
+          });
+  }, [page, workspace.reports, unread, filter, openTopic, compact, language]);
   const openMembers = (connectionId?: string) => {
     setMemberConnection(connectionId);
     setMemberOpen(true);
@@ -428,6 +440,14 @@ export function App() {
                     {t(item.label)}
                   </button>
                 ))}
+                <button
+                  className="history-toggle"
+                  aria-pressed={compact}
+                  onClick={() => setCompact(!compact)}
+                >
+                  <ClockCounterClockwise />
+                  {t("历史")}
+                </button>
               </div>
             ) : page === "reading" ? (
               <button className="primary" onClick={() => setLink({})}>
@@ -786,8 +806,6 @@ function FirstTopic({
   openMembers(): void;
   openModels(): void;
 }) {
-  const language = useLanguage();
-  const [playing, setPlaying] = useState(false);
   const [needsModel, setNeedsModel] = useState(false);
   useEffect(() => {
     let live = true;
@@ -828,49 +846,13 @@ function FirstTopic({
           <ArrowRight />
         </button>
       </div>
-      <button className="film-cover" onClick={() => setPlaying(true)}>
+      <button
+        className="sample-folio"
+        onClick={previewTopic}
+        aria-label={t("示例话题")}
+      >
         <img src="../assets/folio.webp" alt="" />
-        <span>
-          <Play weight="fill" />
-          {t("观看演示")}
-          <time dateTime="PT32S">0:32</time>
-        </span>
       </button>
-      {playing && (
-        <Modal
-          label={t("观看演示")}
-          className="film-view"
-          onClose={() => setPlaying(false)}
-        >
-          <video
-            data-initial-focus
-            tabIndex={0}
-            aria-label={t("观看演示")}
-            controls
-            autoPlay
-            playsInline
-            src={
-              language === "en"
-                ? "../assets/film/postrove.mp4"
-                : "../assets/film/postrove-zh-CN.mp4"
-            }
-          >
-            {(["zh-CN", "en"] as const).map((locale) => (
-              <track
-                key={locale}
-                kind="captions"
-                srcLang={locale}
-                label={locale === "en" ? "English" : "简体中文"}
-                src={`../assets/film/captions-${locale}.vtt`}
-                default={locale === language}
-              />
-            ))}
-          </video>
-          <IconButton label={t("关闭")} onClick={() => setPlaying(false)}>
-            <X />
-          </IconButton>
-        </Modal>
-      )}
     </div>
   );
 }

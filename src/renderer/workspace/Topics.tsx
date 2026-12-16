@@ -430,10 +430,14 @@ export const TopicCard = memo(
   function TopicCard({
     report,
     unread,
+    compact,
+    month,
     onOpen,
   }: {
     report: FocusSearchReport;
     unread: boolean;
+    compact: boolean;
+    month?: string;
     onOpen(id: string, receipts?: boolean): void;
   }) {
     useLanguage();
@@ -448,97 +452,107 @@ export const TopicCard = memo(
         ["failed", "empty"].includes(section.citationExtraction?.state ?? ""),
     );
     return (
-      <article className="topic-card" data-topic={report.reportId}>
-        <div className="topic-meta">
-          <Avatar small />
-          <strong>{t("我")}</strong>
-          <Time value={report.createdAt} />
-          {report.origin === "follow" && (
-            <span className="origin-label">
-              <Clock />
-              {report.followName || t("定时发送")}
-            </span>
-          )}
-          {unread && <span className="unread-dot" aria-label={t("未读")} />}
-        </div>
-        <button
-          className="topic-content"
-          onClick={() => onOpen(report.reportId)}
+      <>
+        {month && <h2 className="history-month">{month}</h2>}
+        <article
+          className={compact ? "topic-card compact" : "topic-card"}
+          data-topic={report.reportId}
         >
-          <h2>{report.question}</h2>
-          {modelAuthorization && (
-            <p className="inline-error">
-              {modelAuthorizationMessage(modelAuthorization)}
-            </p>
-          )}
-          {!modelAuthorization && (
-            <div className="reply-peeks">
-              {report.sections.slice(0, 2).map((section) => (
-                <div className="reply-peek" key={section.sectionId}>
-                  <Avatar
-                    id={sectionAdvisor(section)}
-                    small
-                    languageBadge={false}
-                  />
-                  <span>
-                    <b>{advisorName(sectionAdvisor(section))}</b>
-                    <span>
-                      {excerpt(section.readingReply || section.rawReply) ||
-                        (section.platformAccountAction
-                          ? platformRecoveryCopy(
-                              advisorById(sectionAdvisor(section)).connectionId,
-                              section.platformAccountAction,
-                            )[0]
-                          : section.error) ||
-                        stateLabel(section.state)}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </button>
-        <div className="topic-footer">
-          <button
-            className={`receipt-link ${issues ? "attention" : ""}`}
-            aria-label={tf("查看回执：{0}", report.question)}
-            onClick={() => onOpen(report.reportId, true)}
-          >
-            <span className="avatar-stack">
-              {report.sections.map((section) => (
-                <Avatar
-                  key={section.sectionId}
-                  id={sectionAdvisor(section)}
-                  small
-                />
-              ))}
-            </span>
-            <span>
-              {tf("{0}/{1} 已回复", answered, report.sections.length)}
-            </span>
-            {issues && <WarningCircle />}
-            {isRunning(report.status) && <span className="running-dot" />}
-          </button>
-          <button
-            className="open-topic"
-            onClick={() => onOpen(report.reportId)}
-          >
-            {sourceCount(report) > 0 && (
-              <span>
-                <LinkSimple />
-                {sourceCount(report)}
+          <div className="topic-meta">
+            <Avatar small />
+            <strong>{t("我")}</strong>
+            <Time value={report.createdAt} />
+            {report.origin === "follow" && (
+              <span className="origin-label">
+                <Clock />
+                {report.followName || t("定时发送")}
               </span>
             )}
-            {t("打开话题")}
-            <ArrowRight />
+            {unread && <span className="unread-dot" aria-label={t("未读")} />}
+          </div>
+          <button
+            className="topic-content"
+            onClick={() => onOpen(report.reportId)}
+          >
+            <h2>{report.question}</h2>
+            {modelAuthorization && (
+              <p className="inline-error">
+                {modelAuthorizationMessage(modelAuthorization)}
+              </p>
+            )}
+            {!compact && !modelAuthorization && (
+              <div className="reply-peeks">
+                {report.sections.slice(0, 2).map((section) => (
+                  <div className="reply-peek" key={section.sectionId}>
+                    <Avatar
+                      id={sectionAdvisor(section)}
+                      small
+                      languageBadge={false}
+                    />
+                    <span>
+                      <b>{advisorName(sectionAdvisor(section))}</b>
+                      <span>
+                        {excerpt(section.readingReply || section.rawReply) ||
+                          (section.platformAccountAction
+                            ? platformRecoveryCopy(
+                                advisorById(sectionAdvisor(section))
+                                  .connectionId,
+                                section.platformAccountAction,
+                              )[0]
+                            : section.error) ||
+                          stateLabel(section.state)}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </button>
-        </div>
-      </article>
+          <div className="topic-footer">
+            <button
+              className={`receipt-link ${issues ? "attention" : ""}`}
+              aria-label={tf("查看回执：{0}", report.question)}
+              onClick={() => onOpen(report.reportId, true)}
+            >
+              <span className="avatar-stack">
+                {report.sections.map((section) => (
+                  <Avatar
+                    key={section.sectionId}
+                    id={sectionAdvisor(section)}
+                    small
+                  />
+                ))}
+              </span>
+              <span>
+                {tf("{0}/{1} 已回复", answered, report.sections.length)}
+              </span>
+              {issues && <WarningCircle />}
+              {isRunning(report.status) && <span className="running-dot" />}
+            </button>
+            <button
+              className="open-topic"
+              onClick={() => onOpen(report.reportId)}
+            >
+              {sourceCount(report) > 0 && (
+                <span>
+                  <LinkSimple />
+                  {sourceCount(report)}
+                </span>
+              )}
+              {t("打开话题")}
+              <ArrowRight />
+            </button>
+          </div>
+        </article>
+      </>
     );
   },
   (a, b) =>
+    a.compact === b.compact &&
+    a.month === b.month &&
     a.unread === b.unread &&
     a.report.sections === b.report.sections &&
+    a.report.status === b.report.status &&
     a.onOpen === b.onOpen,
 );
 
@@ -849,6 +863,7 @@ export function TopicThread({
           {report.sections.map((section) => (
             <button
               key={section.sectionId}
+              aria-busy={isRunning(section.state)}
               onClick={() => {
                 const reply = scroll.current?.querySelector<HTMLElement>(
                   `[data-section="${section.sectionId}"]`,
@@ -872,6 +887,21 @@ export function TopicThread({
       )}
       <div className="thread-scroll" ref={scroll}>
         <div className="thread-question">
+          <svg className="postmark" aria-hidden="true" viewBox="0 0 200 116">
+            <circle cx="132" cy="67" r="49" fill="#ff6935" />
+            <path fill="#ffad79" d="M84 72h96l-3 8H87zm6 14h84l-5 7H95z" />
+            <path fill="#778eff" d="m1 116 73-47 19 16 28-30 79 61Z" />
+            <path fill="#4854bf" d="m35 116 86-61-15 34 50-16 44 43Z" />
+            <path fill="#20212a" d="M0 116 48 92l23 8 32-13 26 10 71-34v53Z" />
+            <g fill="none" stroke="#fff" strokeWidth="1.3">
+              <path
+                strokeDasharray="3 4"
+                d="M2 66q67 5 58-26C53 18 26 41 55 49q23 6 44-17"
+              />
+              <path fill="#fff" d="m94 25 34-13-14 27-5-10Z" />
+              <path stroke="#20212a" d="m109 29 15-14" />
+            </g>
+          </svg>
           <div className="topic-meta">
             <Avatar small />
             <strong>{t("我")}</strong>
@@ -1097,8 +1127,10 @@ export function TopicThread({
                     >
                       {section.state === "failed" ? (
                         <WarningCircle />
-                      ) : (
+                      ) : isRunning(section.state) ? (
                         <span className="running-dot" />
+                      ) : (
+                        <StopCircle />
                       )}
                       <span>{section.error || stateLabel(section.state)}</span>
                     </div>
