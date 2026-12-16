@@ -69,7 +69,7 @@ for (const lang of ["en", "zh-CN"]) {
       );
     }
     await expect(page.locator(".topic-card")).toHaveCount(1);
-    await expect(page.locator(".avatar-stack .avatar")).toHaveCount(4);
+    await expect(page.locator(".member-chip")).toHaveCount(4);
     await capture("topics", true);
     await page.locator(".topic-content").click();
     await expect(page.locator(".full-reply")).toHaveCount(4);

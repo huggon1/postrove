@@ -108,6 +108,13 @@ for (const language of ["zh-CN", "en"] as const) {
         .getByRole("button", { name: source.title, exact: true })
         .click();
       const reader = page.getByRole("dialog");
+      const more = reader.getByRole("button", {
+        name: english ? "More actions" : "更多操作",
+        exact: true,
+      });
+      const copied = reader
+        .getByRole("status")
+        .filter({ hasText: copiedLabel });
       const resultPath = join(
         profile,
         "results",
@@ -126,21 +133,19 @@ for (const language of ["zh-CN", "en"] as const) {
           name: copyLabel,
           exact: true,
         });
+        await expect(copy).toBeHidden();
+        await more.click();
         await expect(copy).toBeVisible();
-        await copy.hover();
-        await expect(copy.getByRole("tooltip")).toBeVisible();
-        await expect(copy.getByRole("tooltip")).toHaveText(copyLabel);
-        const tooltip = await copy.getByRole("tooltip").boundingBox();
-        expect(tooltip!.x).toBeGreaterThanOrEqual(0);
-        expect(tooltip!.x + tooltip!.width).toBeLessThanOrEqual(width);
+        const item = await copy.boundingBox();
+        expect(item!.x).toBeGreaterThanOrEqual(0);
+        expect(item!.x + item!.width).toBeLessThanOrEqual(width);
         await page.screenshot({
           path: info.outputPath(`${language}-${width}-copy.png`),
           animations: "disabled",
         });
         await copy.click();
-        await expect(
-          reader.getByRole("button", { name: copiedLabel, exact: true }),
-        ).toBeVisible();
+        await expect(copied).toBeVisible();
+        await expect(copy).toBeHidden();
         expect(
           await app.evaluate(() => (globalThis as any).copiedResultPath),
         ).toBe(resultPath);
@@ -155,7 +160,7 @@ for (const language of ["zh-CN", "en"] as const) {
           animations: "disabled",
         });
         const bounds = await reader.evaluate((element) => {
-          const header = element.querySelector(".modal-header-actions")!;
+          const header = element.querySelector(".reader-toolbar")!;
           return {
             overflow: element.scrollWidth - element.clientWidth,
             right: header.getBoundingClientRect().right,
@@ -164,20 +169,19 @@ for (const language of ["zh-CN", "en"] as const) {
         });
         expect(bounds.overflow).toBeLessThanOrEqual(1);
         expect(bounds.right).toBeLessThanOrEqual(bounds.viewport);
-        await expect(copy).toBeVisible();
+        await expect(more).toBeVisible();
       }
       await app.evaluate(() => {
         (globalThis as any).failClipboard = true;
       });
+      await more.click();
       await reader
         .getByRole("button", { name: copyLabel, exact: true })
         .click();
       await expect(reader.getByRole("alert")).toHaveText(
         english ? "Operation incomplete. Please retry" : "操作未完成，请重试",
       );
-      await expect(
-        reader.getByRole("button", { name: copiedLabel, exact: true }),
-      ).toHaveCount(0);
+      await expect(copied).toHaveCount(0);
       await page.screenshot({
         path: info.outputPath(`${language}-390-copy-failed.png`),
         animations: "disabled",
@@ -217,13 +221,13 @@ for (const language of ["zh-CN", "en"] as const) {
             {
               message: copyLabel,
               source: "Required operation",
-              placement: "Terminal reading header icon label and tooltip",
+              placement: "Reading toolbar, inside More actions",
               trigger: "Current reading attempt has ended",
             },
             {
               message: copiedLabel,
               source: "Required operation",
-              placement: "Copy icon label and tooltip with check icon",
+              placement: "Temporary confirmation below the reading toolbar with check icon",
               trigger:
                 "Main successfully writes the result path to clipboard; resets after two seconds",
             },

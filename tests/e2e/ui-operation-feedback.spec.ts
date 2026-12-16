@@ -346,6 +346,7 @@ test("delete and update errors remain in their active confirmation dialogs in bo
       .locator(".topic-content")
       .filter({ hasText: "UI feedback topic" })
       .click();
+    await page.locator(".thread-toolbar .more-menu > button").click();
     await button(page, english ? "Delete topic" : "删除话题").click();
     const deletion = page.getByRole("dialog", {
       name: english ? "Stop and delete" : "停止并删除",

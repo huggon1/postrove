@@ -8,14 +8,14 @@ import {
   SidebarSimple,
   Clock,
   GearSix,
-  LinkSimple,
+  NotePencil,
   ClockCounterClockwise,
   Plus,
   Users,
   X,
 } from "@phosphor-icons/react";
-import { advisorById, type AdvisorId } from "../shared/advisor-contracts";
-import { sourceProfiles } from "../shared/source-profiles";
+import type { AdvisorId } from "../shared/advisor-contracts";
+
 import type {
   Follow,
   FocusSearchReport,
@@ -32,13 +32,7 @@ import {
   UpdateSettings,
 } from "./components/ApplicationUpdates";
 import { useWorkspace } from "./workspace/use-workspace";
-import {
-  Avatar,
-  IconButton,
-  Time,
-  advisorName,
-  isRunning,
-} from "./workspace/ui";
+import { IconButton, Time, isRunning } from "./workspace/ui";
 import { Members } from "./workspace/Members";
 import {
   Composer,
@@ -54,6 +48,7 @@ import { Settings, type SettingsSection } from "./workspace/Settings";
 import "./workspace/workspace.css";
 import "./workspace/settings.css";
 import "./workspace/details.css";
+import "./workspace/desk.css";
 import { Find, type Destination, type SearchTarget } from "./workspace/Find";
 
 type DocumentView = { id: string; key?: string; target?: SearchTarget };
@@ -99,7 +94,23 @@ export function App() {
   const workspace = useWorkspace();
   const updates = useApplicationUpdates();
   const [collapsed, setCollapsed] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const [archive, setArchive] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [wide, setWide] = useState(
+    () => matchMedia("(min-width: 936px)").matches,
+  );
+  useEffect(() => {
+    const media = matchMedia("(min-width: 936px)");
+    const sync = () => setWide(media.matches);
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  function navigate(to: Page) {
+    setThread(undefined);
+    setReading(undefined);
+    setArchive(false);
+    setPage(to);
+  }
   const [finding, setFinding] = useState(false);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -111,26 +122,20 @@ export function App() {
       )
         return;
       const key = event.key.toLowerCase();
-      // Allow a nested search from a reader or thread. Editing and confirmation
-      // dialogs retain all shortcuts and any pending collection selection.
-      if (
-        document.querySelector("dialog[open]") &&
-        (key !== "k" ||
-          document.querySelector(
-            "dialog[open]:not(.thread-modal, .reader-modal), .thread-modal .selection-bar",
-          ))
-      )
+      if (document.querySelector("dialog[open], .thread-modal .selection-bar"))
         return;
       if (key === "k") setFinding(true);
       else if (key === "\\" && matchMedia("(min-width: 936px)").matches)
         setCollapsed((previous) => !previous);
       else if (key === "n") {
-        setPage("topics");
+        navigate("topics");
         requestAnimationFrame(() =>
           document.getElementById("message")?.focus(),
         );
       } else if (["1", "2", "3"].includes(key))
-        setPage((["topics", "reading", "schedules"] as const)[Number(key) - 1]);
+        navigate(
+          (["topics", "reading", "schedules"] as const)[Number(key) - 1],
+        );
       else return;
       event.preventDefault();
     };
@@ -167,6 +172,13 @@ export function App() {
     );
   const reader =
     reading && scope.library.find((report) => report.taskId === reading.id);
+  const inDocument = !!(active || reader);
+  const showArchive =
+    archive && wide && page === "topics" && !!workspace.reports.length;
+  const docked = wide && !collapsed && !showArchive;
+  useEffect(() => {
+    if (!reader) setExpanded(false);
+  }, [!!reader]);
   const enabled = workspace.members?.enabled;
   useEffect(() => {
     workspace.setError("");
@@ -218,52 +230,72 @@ export function App() {
     [seen],
   );
   const openTopic = useCallback((id: string, receipt = false) => {
+    setReading(undefined);
     setThread({ id, receipts: receipt });
   }, []);
   const openReading = (id: string, target?: SearchTarget) =>
     setReading({ id, target });
   const cards = useMemo(() => {
-    const month =
-      compact &&
-      new Intl.DateTimeFormat(language, {
-        year: "numeric",
-        month: "long",
-      });
+    const month = new Intl.DateTimeFormat(language, {
+      year: "numeric",
+      month: "long",
+    });
     let previous = "";
-    return page !== "topics"
-      ? []
-      : workspace.reports
-          .filter((report) =>
-            filter === "unread"
-              ? unread(report)
-              : filter !== "scheduled" || report.origin === "follow",
-          )
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .map((report) => {
-            const group = month ? month.format(new Date(report.createdAt)) : "";
-            const heading = group !== previous ? group : undefined;
-            previous = group;
-            return (
-              <TopicCard
-                compact={compact}
-                month={heading}
-                key={report.reportId}
-                report={report}
-                unread={unread(report)}
-                onOpen={openTopic}
-              />
-            );
-          });
-  }, [page, workspace.reports, unread, filter, openTopic, compact, language]);
+    return workspace.reports
+      .filter((report) =>
+        docked
+          ? true
+          : filter === "unread"
+            ? unread(report)
+            : filter !== "scheduled" || report.origin === "follow",
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((report) => {
+        const group = month.format(new Date(report.createdAt));
+        const heading = group !== previous ? group : undefined;
+        previous = group;
+        return (
+          <TopicCard
+            compact={docked}
+            current={active?.reportId === report.reportId}
+            month={heading}
+            key={report.reportId}
+            report={report}
+            unread={unread(report)}
+            onOpen={openTopic}
+          />
+        );
+      });
+  }, [
+    workspace.reports,
+    unread,
+    filter,
+    openTopic,
+    docked,
+    language,
+    active?.reportId,
+  ]);
+  const history = (
+    <div className="topic-feed" aria-label={t("话题列表")}>
+      {cards}
+      {!cards.length && !workspace.loading && !!workspace.reports.length && (
+        <div className="empty-state">
+          <ChatCircle />
+          <h2>
+            {t(filter === "unread" ? "未读话题都看完了" : "还没有定时话题")}
+          </h2>
+        </div>
+      )}
+    </div>
+  );
   const openMembers = (connectionId?: string) => {
     setMemberConnection(connectionId);
     setMemberOpen(true);
   };
   const openModelRecovery = (id: string) => {
-    setThread(undefined);
     setModelRecovery(id);
     setSettingsSection("models");
-    setPage("settings");
+    navigate("settings");
   };
   const populateQuestion = (report: FocusSearchReport) => {
     if (workspace.pending("composer")) return;
@@ -271,8 +303,7 @@ export function App() {
     setRecipients(
       report.sections.map(sectionAdvisor).filter((id) => enabled?.includes(id)),
     );
-    setThread(undefined);
-    setPage("topics");
+    navigate("topics");
     setPendingQuestion(undefined);
     requestAnimationFrame(() => {
       const input = document.getElementById("message");
@@ -309,7 +340,10 @@ export function App() {
         const deletion = reply.value;
         setUndo((old) => [...old, deletion]);
         setPendingDelete(undefined);
-        if (ref.kind === "search") setThread(undefined);
+        if (ref.kind === "search") {
+          setThread(undefined);
+          setReading(undefined);
+        }
         if (ref.kind === "parsed") setReading(undefined);
       }
       return reply;
@@ -326,7 +360,7 @@ export function App() {
     page === "topics" && !workspace.reports.length && !workspace.loading;
   const heading = t(
     {
-      topics: "话题",
+      topics: showArchive ? "历史" : "话题",
       reading: "阅读",
       schedules: "定时发送",
       settings: "设置",
@@ -340,7 +374,7 @@ export function App() {
             <button
               className="brand"
               aria-label={t("Postrove 话题首页")}
-              onClick={() => setPage("topics")}
+              onClick={() => navigate("topics")}
             >
               <span className="brand-symbol" aria-hidden="true">
                 <img src="../assets/postrove-mark.svg" alt="" />
@@ -369,27 +403,62 @@ export function App() {
           <nav className="main-nav" aria-label={t("主导航")}>
             {(
               [
-                { id: "topics", label: "话题", icon: ChatCircle },
+                { id: "topics", label: "话题", icon: NotePencil },
                 { id: "reading", label: "阅读", icon: BookmarkSimple },
                 { id: "schedules", label: "定时发送", icon: Clock },
               ] as const
             ).map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
-                className={page === id ? "active" : ""}
+                className={
+                  page === id && !inDocument && !showArchive ? "active" : ""
+                }
                 aria-label={t(label)}
                 title={collapsed ? t(label) : undefined}
-                aria-current={page === id ? "page" : undefined}
-                onClick={() => setPage(id)}
+                aria-current={
+                  page === id && !inDocument && !showArchive
+                    ? "page"
+                    : undefined
+                }
+                onClick={() => {
+                  navigate(id);
+                  if (id === "topics")
+                    requestAnimationFrame(() =>
+                      document.getElementById("message")?.focus(),
+                    );
+                }}
               >
                 <Icon />
-                <span>{t(label)}</span>
-                {id === "topics" && workspace.reports.some(unread) && (
-                  <i className="unread-dot" aria-hidden="true" />
-                )}
+                <span>{t(id === "topics" ? "发起话题" : label)}</span>
+                {id === "topics" &&
+                  !docked &&
+                  workspace.reports.some(unread) && (
+                    <i className="unread-dot" aria-hidden="true" />
+                  )}
               </button>
             ))}
           </nav>
+          {wide &&
+            !collapsed &&
+            !!workspace.reports.length &&
+            (page !== "settings" || inDocument) && (
+              <aside className="history-rail">
+                <button
+                  className="history-toggle"
+                  aria-pressed={!docked}
+                  onClick={() => {
+                    navigate("topics");
+                    setArchive(docked);
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <ClockCounterClockwise />
+                  {t("历史")}
+                  <ArrowRight />
+                </button>
+                {docked && history}
+              </aside>
+            )}
           <div className="top-actions">
             <IconButton label={t("管理成员")} onClick={() => openMembers()}>
               <Users />
@@ -398,7 +467,7 @@ export function App() {
             <IconButton
               label={t("设置")}
               className={page === "settings" ? "active" : ""}
-              onClick={() => setPage("settings")}
+              onClick={() => navigate("settings")}
             >
               <GearSix />
               <span>{t("设置")}</span>
@@ -410,7 +479,15 @@ export function App() {
         className={`page ${page !== "topics" ? "one-column" : ""}`}
         data-page={page}
       >
-        <section key={page} className="main-column">
+        <section
+          key={page}
+          className={
+            page === "topics" && docked && !fresh
+              ? "main-column launch"
+              : "main-column"
+          }
+          inert={inDocument}
+        >
           <div className="page-heading">
             <div>
               <h1>{heading}</h1>
@@ -424,7 +501,7 @@ export function App() {
                 </span>
               )}
             </div>
-            {page === "topics" && !fresh ? (
+            {page === "topics" && !fresh && !docked ? (
               <div className="filter-tabs">
                 {[
                   { id: "all", label: "全部" },
@@ -440,14 +517,6 @@ export function App() {
                     {t(item.label)}
                   </button>
                 ))}
-                <button
-                  className="history-toggle"
-                  aria-pressed={compact}
-                  onClick={() => setCompact(!compact)}
-                >
-                  <ClockCounterClockwise />
-                  {t("历史")}
-                </button>
               </div>
             ) : page === "reading" ? (
               <button className="primary" onClick={() => setLink({})}>
@@ -488,41 +557,47 @@ export function App() {
                   openMembers={() => openMembers()}
                   openModels={() => {
                     setSettingsSection("models");
-                    setPage("settings");
+                    navigate("settings");
                   }}
                 />
               )}
-              <Composer
-                question={question}
-                onQuestion={setQuestion}
-                workspace={workspace}
-                selected={recipients ?? []}
-                onSelected={setRecipients}
-                onMembers={() => openMembers()}
-                onModelRecovery={openModelRecovery}
-                onLink={(url) => setLink({ url })}
-                onSent={(id) => openTopic(id)}
-              />
-              <div className="topic-feed" aria-label={t("话题列表")}>
-                {cards}
-                {workspace.loading && (
-                  <div className="loading-state" role="status">
-                    {t("载入中…")}
-                  </div>
-                )}
-                {!fresh && !workspace.loading && !cards.length && (
-                  <div className="empty-state">
-                    <ChatCircle />
-                    <h2>
-                      {t(
-                        filter === "unread"
-                          ? "未读话题都看完了"
-                          : "还没有定时话题",
-                      )}
-                    </h2>
-                  </div>
-                )}
-              </div>
+              {docked && !fresh && !workspace.loading && (
+                <div className="launch-intro">
+                  <img src="../assets/postrove-mark.svg" alt="" />
+                  <h2>{t("有什么想问问大家的？")}</h2>
+                </div>
+              )}
+              {!showArchive && (
+                <Composer
+                  quiet={docked && !fresh}
+                  question={question}
+                  onQuestion={setQuestion}
+                  workspace={workspace}
+                  selected={recipients ?? []}
+                  onSelected={setRecipients}
+                  onMembers={() => openMembers()}
+                  onModelRecovery={openModelRecovery}
+                  onLink={(url) => setLink({ url })}
+                  onSent={(id) => openTopic(id)}
+                />
+              )}
+              {!showArchive && next && (
+                <button
+                  className="next-schedule"
+                  onClick={() => setSchedule({ value: next })}
+                >
+                  <Clock />
+                  <Time value={next.nextRunAt!} timeZone={zone} />
+                  <small className="next-schedule-zone">{zone}</small>
+                  <strong>{next.question}</strong>
+                </button>
+              )}
+              {workspace.loading && (
+                <div className="loading-state" role="status">
+                  {t("载入中…")}
+                </div>
+              )}
+              {!docked && history}
             </>
           )}
           {page === "reading" && (
@@ -563,79 +638,6 @@ export function App() {
             />
           )}
         </section>
-        {page === "topics" && (
-          <aside className="side-column">
-            {!!enabled?.length && (
-              <section className="members-aside">
-                <div className="section-title">
-                  <h2>{t("我的成员")}</h2>
-                  <IconButton
-                    label={t("添加成员")}
-                    onClick={() => openMembers()}
-                  >
-                    <Plus />
-                  </IconButton>
-                </div>
-                {enabled?.map((id) => (
-                  <button
-                    className="aside-person"
-                    aria-label={`${advisorName(id)} ${t(sourceProfiles[advisorById(id).platform].name)}`}
-                    key={id}
-                    onClick={() => openMembers(advisorById(id).connectionId)}
-                  >
-                    <Avatar id={id} languageBadge={false} />
-                    <span>
-                      <strong>{t(advisorById(id).name)}</strong>
-                      <small>
-                        {t(sourceProfiles[advisorById(id).platform].name)}
-                      </small>
-                    </span>
-                    <small>
-                      {t(advisorById(id).language === "en" ? "英文" : "中文")}
-                    </small>
-                  </button>
-                ))}
-              </section>
-            )}
-            <section className="schedule-aside">
-              <div className="section-title">
-                <h2>{t("下次发送")}</h2>
-                <IconButton
-                  label={t("新建定时消息")}
-                  onClick={() => setSchedule({})}
-                >
-                  <Plus />
-                </IconButton>
-              </div>
-              {next ? (
-                <button
-                  className="next-schedule"
-                  onClick={() => setSchedule({ value: next })}
-                >
-                  <span>
-                    <Clock />
-                    <Time value={next.nextRunAt!} timeZone={zone} />
-                  </span>
-                  <small className="next-schedule-zone">{zone}</small>
-                  <strong>{next.question}</strong>
-                  <ArrowRight />
-                </button>
-              ) : (
-                <button className="aside-add" onClick={() => setSchedule({})}>
-                  <Clock />
-                  {t("定时发送一条消息")}
-                </button>
-              )}
-            </section>
-            <button className="collect-shortcut" onClick={() => setLink({})}>
-              <span>
-                <LinkSimple />
-              </span>
-              <strong>{t("添加链接")}</strong>
-              <ArrowRight />
-            </button>
-          </aside>
-        )}
       </main>
       {finding && (
         <Find
@@ -652,7 +654,7 @@ export function App() {
               return;
             }
             setReading(undefined);
-            setPage(destination);
+            navigate(destination);
             if (destination === "topics") {
               setThread({ ...jump, sample });
             } else {
@@ -664,24 +666,48 @@ export function App() {
           }}
         />
       )}
-      {active && (
-        <TopicThread
-          workspace={workspace}
-          report={active}
-          key={thread.key ?? active.taskId}
-          target={thread.target}
-          sample={sample?.library}
-          initialReceipts={thread.receipts}
-          onClose={() => setThread(undefined)}
-          onRead={openReading}
-          onDelete={() => void remove({ kind: "search", id: active.reportId })}
-          onModelRecovery={openModelRecovery}
-          onAskAgain={() => {
-            if (question.trim() && question !== active.question)
-              setPendingQuestion(active);
-            else populateQuestion(active);
-          }}
-        />
+      {inDocument && (
+        <div className={`desk-panes${expanded ? " expanded" : ""}`}>
+          {active && (
+            <TopicThread
+              workspace={workspace}
+              report={active}
+              key={thread.key ?? active.taskId}
+              target={thread.target}
+              sample={sample?.library}
+              initialReceipts={thread.receipts}
+              onClose={() => {
+                setThread(undefined);
+                setReading(undefined);
+              }}
+              readingId={reader?.taskId}
+              onRead={openReading}
+              onDelete={() =>
+                void remove({ kind: "search", id: active.reportId })
+              }
+              onModelRecovery={openModelRecovery}
+              onAskAgain={() => {
+                if (question.trim() && question !== active.question)
+                  setPendingQuestion(active);
+                else populateQuestion(active);
+              }}
+            />
+          )}
+          {reader && (
+            <ReadingView
+              workspace={workspace}
+              sample={!!sample}
+              report={reader}
+              key={reading.key ?? reader.taskId}
+              expanded={expanded}
+              onExpand={
+                active ? () => setExpanded((value) => !value) : undefined
+              }
+              target={reading.target}
+              onClose={() => setReading(undefined)}
+            />
+          )}
+        </div>
       )}
       {pendingQuestion && (
         <ConfirmDialog
@@ -693,16 +719,6 @@ export function App() {
         >
           <p>{pendingQuestion.question}</p>
         </ConfirmDialog>
-      )}
-      {reader && (
-        <ReadingView
-          workspace={workspace}
-          sample={!!sample}
-          report={reader}
-          key={reading.key ?? reader.taskId}
-          target={reading.target}
-          onClose={() => setReading(undefined)}
-        />
       )}
       {memberOpen && (
         <Members
@@ -724,7 +740,7 @@ export function App() {
           onConnections={() => {
             setLink(undefined);
             setSettingsSection("connections");
-            setPage("settings");
+            navigate("settings");
           }}
         />
       )}
@@ -788,7 +804,7 @@ export function App() {
         updates={updates}
         onOpen={() => {
           setSettingsSection("about");
-          setPage("settings");
+          navigate("settings");
         }}
       />
     </>

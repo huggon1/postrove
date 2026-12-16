@@ -221,6 +221,7 @@ for (const language of ["zh-CN", "en"] as const) {
       await page.getByRole("navigation").getByRole("button", { name: language === "en" ? "Reading" : "阅读", exact: true }).click();
       await page.getByRole("button", { name: source.title, exact: true }).click();
       const reader = page.getByRole("dialog");
+      await reader.getByRole("button", { name: language === "en" ? "More actions" : "更多操作", exact: true }).click();
       await reader.getByRole("button", { name: language === "en" ? "Processing status" : "处理状态", exact: true }).click();
       const retry = reader.getByRole("button", { name: language === "en" ? "Retry" : "重试", exact: true });
       await expect(retry).toBeVisible();

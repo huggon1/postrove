@@ -26,7 +26,7 @@ Postrove sends one question to the platform AIs you choose. Open **Compare** to 
 
 ### Collect content to read later
 
-Collect one tutorial, a selection or every source. Paste a link directly, or forward it from an authorized Telegram or Feishu chat. **Reading** keeps the original, the reading version and a short introduction together. Switch languages without losing the source.
+Bookmark a tutorial, then click its title to read it beside the answer. Use **More actions** to collect a selection or every source. Paste a link directly, or forward it from an authorized Telegram or Feishu chat. **Reading** keeps the original, the reading version and a short introduction together. Switch languages without losing the source.
 
 ![A saved tutorial, with a version switch and an illustrated first scene](assets/screenshots/reading-en.png)
 

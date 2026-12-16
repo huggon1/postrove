@@ -181,7 +181,9 @@ test("topic workspace connects experts, sends independently, reads and schedules
   ).toBeVisible();
   await expect(thread.getByRole("heading", { name: "阅读习惯" })).toBeVisible();
   await button(thread, "成员回执").click();
-  await expect(field(thread, "成员回执")).toContainText("失败");
+  await expect(thread.getByRole("region", { name: "成员回执" })).toContainText(
+    "失败",
+  );
   await screenshot(page, "topic-with-receipts.png");
   await expect
     .poll(
@@ -203,6 +205,7 @@ test("topic workspace connects experts, sends independently, reads and schedules
   );
   expect(result).toContain("Reading habits");
   expect(result).toContain("阅读习惯");
+  await thread.locator(".thread-toolbar .more-menu > button").click();
   await button(thread, "收取全部").click();
   await expect
     .poll(

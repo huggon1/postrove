@@ -68,6 +68,17 @@ for (const language of ["zh-CN", "en"] as const) {
           await source.click();
           const reader = page.locator(".reader-modal");
           await expect(reader.locator("h1").first()).toBeVisible();
+          const thread = page.locator(".thread-modal");
+          await expect(thread).toBeVisible();
+          const expand = reader.getByRole("button", {
+            name: en ? "Expand reader" : "展开阅读",
+          });
+          await expand.click();
+          await expect(thread).toBeHidden();
+          await reader
+            .getByRole("button", { name: en ? "Collapse reader" : "收起阅读" })
+            .click();
+          await expect(thread).toBeVisible();
           await expect(reader.locator("a")).toHaveCount(0);
           const image = reader.locator(".markdown img");
           if (await image.count()) {
@@ -135,13 +146,15 @@ for (const language of ["zh-CN", "en"] as const) {
         const history = button(page, en ? "History" : "历史");
         await history.click();
         await expect(page.locator(".history-month")).toHaveCount(1);
-        await expect(page.locator(".reply-peeks")).toHaveCount(0);
+        await expect(page.locator(".receipt-link")).toBeVisible();
         await page.locator(".topic-content").click();
         await expect(page.locator(".thread-modal")).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(history).toHaveAttribute("aria-pressed", "true");
         await history.click();
-        await expect(page.locator(".reply-peeks")).toHaveCount(1);
+        await expect(
+          page.locator(".history-rail .topic-content"),
+        ).toBeVisible();
         const toggle = page.locator(".sidebar-toggle");
         await page.emulateMedia({ colorScheme: "dark" });
         await shot("topic-dark");
@@ -151,6 +164,16 @@ for (const language of ["zh-CN", "en"] as const) {
         await shot("collapsed");
         await page.keyboard.press(shortcut + "+Backslash");
         await expect(rail).toHaveCSS("width", "220px");
+        await page.locator(".history-rail .topic-content").click();
+        const actions = page.locator(".thread-toolbar .more-menu > button");
+        await actions.click();
+        await expect(page.locator(".more-options")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(actions).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(
+          page.locator(".history-rail .topic-content"),
+        ).toBeFocused();
         const chips = page.locator(".member-chip");
         await expect(chips).toHaveCount(4);
         await chips.first().click();

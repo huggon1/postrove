@@ -151,6 +151,7 @@ test("record deletion preserves independent results and persists undo and visibi
       .getByRole("button", { name: /^Deletion review question/ })
       .click();
     let thread = page.getByRole("dialog", { name: "话题详情" });
+    await thread.locator(".thread-toolbar .more-menu > button").click();
     await button(thread, "删除话题").click();
     await expect(
       page.getByRole("button", { name: /^Deletion review question/ }),
@@ -176,6 +177,7 @@ test("record deletion preserves independent results and persists undo and visibi
     await expect.poll(() => activeSearch).toBe(true);
     await page.getByRole("button", { name: /^Active deletion/ }).click();
     thread = page.getByRole("dialog", { name: "话题详情" });
+    await thread.locator(".thread-toolbar .more-menu > button").click();
     await button(thread, "删除话题").click();
     const confirmation = page.getByRole("dialog", {
       name: "停止并删除",
@@ -183,6 +185,7 @@ test("record deletion preserves independent results and persists undo and visibi
     });
     await expect(confirmation).toBeVisible();
     await button(confirmation, "保留记录").click();
+    await thread.locator(".thread-toolbar .more-menu > button").click();
     await button(thread, "删除话题").click();
     await button(confirmation, "停止并删除").click();
     await expect(confirmation).toBeHidden();

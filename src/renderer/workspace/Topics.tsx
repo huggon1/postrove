@@ -4,13 +4,15 @@ import { sourceProfiles } from "../../shared/source-profiles";
 import { forwardingInputSchema } from "../../shared/source-contracts";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import {
-  ArrowRight,
   ArrowClockwise,
   ArrowUpRight,
   Users,
   Columns,
   BookmarkSimple,
-  CaretDown,
+  ArrowLeft,
+  Translate,
+  BookOpen,
+  Checks,
   CheckCircle,
   CircleNotch,
   Clock,
@@ -43,9 +45,8 @@ import { t, tf, useLanguage } from "../i18n";
 import {
   Avatar,
   IconButton,
-  VersionSwitch,
-  Modal,
-  ModalHeader,
+  DocumentPane,
+  MoreMenu,
   Time,
   advisorName,
   isRunning,
@@ -53,24 +54,11 @@ import {
 } from "./ui";
 import { useTaskActions, type Workspace } from "./use-workspace";
 
+import "./thread.css";
 import { usePopover } from "./use-popover";
 
 export const sectionAdvisor = (section: SearchSection) =>
   section.advisorId ?? legacyAdvisor(section.platform, section.promptLanguage);
-const excerpt = (text: string) =>
-  text
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/[#*`>]/g, "")
-    .replace(/\s+/g, " ")
-    .slice(0, 160);
-const sourceCount = (report: FocusSearchReport) =>
-  new Set(
-    report.sections.flatMap((section) =>
-      section.candidates.map((candidate) => candidate.postKey),
-    ),
-  ).size;
-
 function modelAuthorizationMessage(issue: ModelAuthorizationIssue) {
   return tf(
     issue.oauth ? "{0} 授权已失效" : "{0} 认证失败",
@@ -153,6 +141,7 @@ function PlatformRecovery({
 }
 
 export function Composer({
+  quiet,
   workspace,
   selected,
   onSelected,
@@ -164,6 +153,7 @@ export function Composer({
   onQuestion: setQuestion,
 }: {
   workspace: Workspace;
+  quiet?: boolean;
   selected: AdvisorId[];
   onSelected(ids: AdvisorId[]): void;
   onMembers(): void;
@@ -243,7 +233,7 @@ export function Composer({
       <textarea
         id="message"
         aria-label={t("话题内容")}
-        placeholder={t("有什么想问问大家的？")}
+        placeholder={t(quiet ? "话题内容" : "有什么想问问大家的？")}
         rows={2}
         maxLength={10000}
         value={question}
@@ -430,125 +420,74 @@ export const TopicCard = memo(
   function TopicCard({
     report,
     unread,
+    current,
     compact,
     month,
     onOpen,
   }: {
     report: FocusSearchReport;
     unread: boolean;
+    current: boolean;
     compact: boolean;
     month?: string;
-    onOpen(id: string, receipts?: boolean): void;
+    onOpen(id: string, receipt?: boolean): void;
   }) {
     useLanguage();
-    const modelAuthorization = sharedModelAuthorization(report);
-    const answered = report.sections.filter(
-      (section) => !!section.rawReply,
-    ).length;
-    const issues = report.sections.some(
-      (section) =>
-        section.state === "failed" ||
-        section.processingIssue ||
-        ["failed", "empty"].includes(section.citationExtraction?.state ?? ""),
+    const running = isRunning(report.status);
+    const failed = report.sections.some(
+      (s) =>
+        s.state === "failed" ||
+        s.processingIssue ||
+        ["failed", "empty"].includes(s.citationExtraction?.state ?? ""),
     );
     return (
       <>
         {month && <h2 className="history-month">{month}</h2>}
-        <article
-          className={compact ? "topic-card compact" : "topic-card"}
-          data-topic={report.reportId}
-        >
-          <div className="topic-meta">
-            <Avatar small />
-            <strong>{t("我")}</strong>
-            <Time value={report.createdAt} />
-            {report.origin === "follow" && (
-              <span className="origin-label">
-                <Clock />
-                {report.followName || t("定时发送")}
-              </span>
-            )}
-            {unread && <span className="unread-dot" aria-label={t("未读")} />}
-          </div>
+        <article className="topic-card" data-topic={report.reportId}>
           <button
             className="topic-content"
+            aria-current={current ? "page" : undefined}
+            title={report.question}
             onClick={() => onOpen(report.reportId)}
           >
-            <h2>{report.question}</h2>
-            {modelAuthorization && (
-              <p className="inline-error">
-                {modelAuthorizationMessage(modelAuthorization)}
-              </p>
+            <span>{report.question}</span>
+            {report.origin === "follow" && (
+              <Clock aria-label={report.followName || t("定时发送")} />
             )}
-            {!compact && !modelAuthorization && (
-              <div className="reply-peeks">
-                {report.sections.slice(0, 2).map((section) => (
-                  <div className="reply-peek" key={section.sectionId}>
-                    <Avatar
-                      id={sectionAdvisor(section)}
-                      small
-                      languageBadge={false}
-                    />
-                    <span>
-                      <b>{advisorName(sectionAdvisor(section))}</b>
-                      <span>
-                        {excerpt(section.readingReply || section.rawReply) ||
-                          (section.platformAccountAction
-                            ? platformRecoveryCopy(
-                                advisorById(sectionAdvisor(section))
-                                  .connectionId,
-                                section.platformAccountAction,
-                              )[0]
-                            : section.error) ||
-                          stateLabel(section.state)}
-                      </span>
-                    </span>
-                  </div>
-                ))}
-              </div>
+            {running ? (
+              <i className="running-dot" aria-label={t("进行中")} />
+            ) : failed ? (
+              <WarningCircle className="issue" aria-label={t("失败")} />
+            ) : (
+              unread && <i className="unread-dot" aria-label={t("未读")} />
             )}
+            {!compact && <Time value={report.createdAt} />}
           </button>
-          <div className="topic-footer">
+          {!compact && (
             <button
-              className={`receipt-link ${issues ? "attention" : ""}`}
+              className="receipt-link"
               aria-label={tf("查看回执：{0}", report.question)}
               onClick={() => onOpen(report.reportId, true)}
             >
               <span className="avatar-stack">
-                {report.sections.map((section) => (
-                  <Avatar
-                    key={section.sectionId}
-                    id={sectionAdvisor(section)}
-                    small
-                  />
+                {report.sections.map((s) => (
+                  <Avatar key={s.sectionId} id={sectionAdvisor(s)} small />
                 ))}
               </span>
-              <span>
-                {tf("{0}/{1} 已回复", answered, report.sections.length)}
-              </span>
-              {issues && <WarningCircle />}
-              {isRunning(report.status) && <span className="running-dot" />}
-            </button>
-            <button
-              className="open-topic"
-              onClick={() => onOpen(report.reportId)}
-            >
-              {sourceCount(report) > 0 && (
-                <span>
-                  <LinkSimple />
-                  {sourceCount(report)}
-                </span>
+              {tf(
+                "{0}/{1} 已回复",
+                report.sections.filter((s) => s.rawReply).length,
+                report.sections.length,
               )}
-              {t("打开话题")}
-              <ArrowRight />
             </button>
-          </div>
+          )}
         </article>
       </>
     );
   },
   (a, b) =>
     a.compact === b.compact &&
+    a.current === b.current &&
     a.month === b.month &&
     a.unread === b.unread &&
     a.report.sections === b.report.sections &&
@@ -562,6 +501,7 @@ export function TopicThread({
   workspace,
   report,
   initialReceipts = false,
+  readingId,
   onClose,
   onRead,
   onDelete,
@@ -572,6 +512,7 @@ export function TopicThread({
   report: FocusSearchReport;
   sample?: Workspace["library"];
   initialReceipts?: boolean;
+  readingId?: string;
   target?: SearchTarget;
   onClose(): void;
   onRead(taskId: string): void;
@@ -706,16 +647,33 @@ export function TopicThread({
           </span>
           <button
             className="source-title"
+            aria-current={
+              match && match.taskId === readingId ? "page" : undefined
+            }
             disabled={!match}
             onClick={() => match && onRead(match.taskId)}
           >
             <strong>{candidate.title}</strong>
-            {match && <small>{t("阅读")}</small>}
+            {match && <BookOpen aria-hidden="true" />}
           </button>
         </div>
       );
     }
     const active = parsed?.reportState === "processing";
+    const readable =
+      parsed && (!active || parsed.materials?.some((m) => m.source));
+    const action = readable
+      ? t("打开原链接")
+      : active
+        ? t("收取中")
+        : t("收取");
+    const openOriginal = () =>
+      void runAction("open", () =>
+        bridge.openSearchCandidate({
+          reportId: report.reportId,
+          candidateIds: [candidate.candidateId],
+        }),
+      );
     return (
       <div className="source-entry" key={candidate.candidateId}>
         <div
@@ -734,41 +692,43 @@ export function TopicThread({
             <LinkSimple />
           </span>
           <button
-            className="source-title"
-            disabled={pending("open")}
-            onClick={() =>
-              void runAction("open", () =>
-                bridge.openSearchCandidate({
-                  reportId: report.reportId,
-                  candidateIds: [candidate.candidateId],
-                }),
-              )
+            className={readable ? "source-title ready" : "source-title"}
+            aria-current={
+              parsed && parsed.taskId === readingId ? "page" : undefined
+            }
+            title={readable ? t("阅读") : t("打开原链接")}
+            disabled={!readable && pending("open")}
+            onClick={
+              readable && parsed ? () => onRead(parsed.taskId) : openOriginal
             }
           >
             <strong>{candidate.title}</strong>
             {candidate.description && <small>{candidate.description}</small>}
-            <ArrowUpRight aria-hidden="true" />
+            {readable ? (
+              <BookOpen aria-hidden="true" />
+            ) : (
+              <ArrowUpRight aria-hidden="true" />
+            )}
           </button>
-          <button
-            className={`tiny-button ${parsed ? "ready" : ""}`}
-            disabled={
-              saving ||
-              (active &&
-                !parsed?.materials?.some((material) => material.source))
-            }
-            onClick={() =>
-              parsed
-                ? onRead(parsed.taskId)
-                : void collect([candidate.candidateId], candidate.candidateId)
+          <IconButton
+            label={action}
+            className="tiny-button"
+            disabled={readable ? pending("open") : saving || active}
+            onClick={
+              readable
+                ? openOriginal
+                : () =>
+                    void collect([candidate.candidateId], candidate.candidateId)
             }
           >
-            {parsed ? (active ? t("收取中") : t("阅读")) : t("收取")}
-            {savingTarget === candidate.candidateId ? (
+            {savingTarget === candidate.candidateId || active ? (
               <CircleNotch className="spin" />
+            ) : readable ? (
+              <ArrowUpRight />
             ) : (
               <BookmarkSimple />
             )}
-          </button>
+          </IconButton>
         </div>
         {error?.target === candidate.candidateId && (
           <p
@@ -789,15 +749,60 @@ export function TopicThread({
       </p>
     ) : null;
   return (
-    <Modal
+    <DocumentPane
       label={t("话题详情")}
       className={compare ? "thread-modal comparing" : "thread-modal"}
       onClose={onClose}
     >
-      <ModalHeader title={sample ? t("示例话题") : t("话题")} onClose={onClose}>
-        {isRunning(report.status) ? (
+      <header className="thread-toolbar">
+        <IconButton label={t("关闭")} onClick={onClose}>
+          <ArrowLeft />
+        </IconButton>
+        {sample && <span className="sample-label">{t("示例话题")}</span>}
+        {report.sections.length > 1 && (
+          <nav className="reply-jump-nav" aria-label={t("成员回复")}>
+            {report.sections.map((section) => (
+              <button
+                key={section.sectionId}
+                aria-busy={isRunning(section.state)}
+                aria-label={advisorName(sectionAdvisor(section))}
+                title={advisorName(sectionAdvisor(section))}
+                onClick={() => {
+                  const reply = scroll.current?.querySelector<HTMLElement>(
+                    `[data-section="${section.sectionId}"]`,
+                  );
+                  if (reply && scroll.current) {
+                    reply.scrollIntoView({ block: "start", inline: "nearest" });
+                    reply.focus({ preventScroll: true });
+                  }
+                }}
+              >
+                <Avatar id={sectionAdvisor(section)} small />
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {!sample && (
           <button
-            className="text-button danger-text"
+            className="thread-progress"
+            aria-label={t("成员回执")}
+            title={t("成员回执")}
+            aria-expanded={receipts}
+            onClick={() => {
+              if (!receipts) scroll.current?.scrollTo(0, 0);
+              setReceipts(!receipts);
+            }}
+          >
+            {report.sections.filter((s) => !!s.rawReply).length}/
+            {report.sections.length}
+          </button>
+        )}
+        <span className="thread-spacer" />
+        {isRunning(report.status) ? (
+          <IconButton
+            label={t("停止话题")}
+            className="danger-text"
             disabled={pending("stop")}
             onClick={() =>
               void runAction("stop", () =>
@@ -810,23 +815,22 @@ export function TopicThread({
             ) : (
               <StopCircle />
             )}
-            {t("停止话题")}
-          </button>
+          </IconButton>
         ) : (
           ["failed", "partial", "stopped"].includes(report.status ?? "") && (
-            <button
-              className="text-button"
+            <IconButton
+              label={t("再次提问")}
               disabled={workspace.pending("composer")}
               onClick={onAskAgain}
             >
               <ArrowClockwise />
-              {t("再次提问")}
-            </button>
+            </IconButton>
           )
         )}
         {report.sections.length > 1 && (
-          <button
-            className="compare-mode text-button"
+          <IconButton
+            label={t("并排比较")}
+            className="compare-mode"
             aria-pressed={compare}
             onClick={() => {
               setCompare(!compare);
@@ -834,51 +838,42 @@ export function TopicThread({
             }}
           >
             <Columns />
-            <span>{t("并排比较")}</span>
-          </button>
+          </IconButton>
         )}
         {!sample && (
-          <>
-            <IconButton label={t("删除话题")} onClick={onDelete}>
+          <MoreMenu label={t("更多操作")}>
+            {!demo && allCandidates.length > 0 && (
+              <>
+                <button
+                  disabled={saving}
+                  onClick={() => {
+                    setSelecting(!selecting);
+                    setSelected(new Set());
+                  }}
+                >
+                  <Checks />
+                  {t(selecting ? "取消选择" : "选择来源")}
+                </button>
+                <button
+                  disabled={saving || !available(allCandidates).length}
+                  onClick={() => void collect(available(allCandidates), "all")}
+                >
+                  <BookmarkSimple />
+                  {t("收取全部")}
+                </button>
+              </>
+            )}
+            <button className="danger-text" onClick={onDelete}>
               <Trash />
-            </IconButton>
-            <button
-              className={`text-button ${receipts ? "selected-action" : ""}`}
-              aria-expanded={receipts}
-              onClick={() => setReceipts(!receipts)}
-            >
-              {t("成员回执")}
-              <CaretDown className="disclosure-caret" />
+              {t("删除话题")}
             </button>
-          </>
+          </MoreMenu>
         )}
-      </ModalHeader>
+      </header>
       {modelAuthorization && (
         <div className="thread-connection-feedback">
           <ModelRecovery issue={modelAuthorization} onOpen={onModelRecovery} />
         </div>
-      )}
-      {report.sections.length > 1 && (
-        <nav className="reply-jump-nav" aria-label={t("成员回复")}>
-          {report.sections.map((section) => (
-            <button
-              key={section.sectionId}
-              aria-busy={isRunning(section.state)}
-              onClick={() => {
-                const reply = scroll.current?.querySelector<HTMLElement>(
-                  `[data-section="${section.sectionId}"]`,
-                );
-                if (reply && scroll.current) {
-                  reply.scrollIntoView({ block: "start", inline: "nearest" });
-                  reply.focus({ preventScroll: true });
-                }
-              }}
-            >
-              <Avatar id={sectionAdvisor(section)} small />
-              {advisorName(sectionAdvisor(section))}
-            </button>
-          ))}
-        </nav>
       )}
       {actionError && (
         <p className="inline-error thread-action-error" role="alert">
@@ -887,24 +882,7 @@ export function TopicThread({
       )}
       <div className="thread-scroll" ref={scroll}>
         <div className="thread-question">
-          <svg className="postmark" aria-hidden="true" viewBox="0 0 200 116">
-            <circle cx="132" cy="67" r="49" fill="#ff6935" />
-            <path fill="#ffad79" d="M84 72h96l-3 8H87zm6 14h84l-5 7H95z" />
-            <path fill="#778eff" d="m1 116 73-47 19 16 28-30 79 61Z" />
-            <path fill="#4854bf" d="m35 116 86-61-15 34 50-16 44 43Z" />
-            <path fill="#20212a" d="M0 116 48 92l23 8 32-13 26 10 71-34v53Z" />
-            <g fill="none" stroke="#fff" strokeWidth="1.3">
-              <path
-                strokeDasharray="3 4"
-                d="M2 66q67 5 58-26C53 18 26 41 55 49q23 6 44-17"
-              />
-              <path fill="#fff" d="m94 25 34-13-14 27-5-10Z" />
-              <path stroke="#20212a" d="m109 29 15-14" />
-            </g>
-          </svg>
           <div className="topic-meta">
-            <Avatar small />
-            <strong>{t("我")}</strong>
             <Time value={report.createdAt} />
           </div>
           <h1>{report.question}</h1>
@@ -1012,36 +990,8 @@ export function TopicThread({
             </div>
           </section>
         )}
-        <div className="reply-section-head">
-          <h3>{tf("{0} 位成员的回复", report.sections.length)}</h3>
-          {!demo && allCandidates.length > 0 && (
-            <div>
-              <button
-                className="text-button"
-                aria-pressed={selecting}
-                onClick={() => {
-                  setSelecting(!selecting);
-                  setSelected(new Set());
-                }}
-              >
-                {t(selecting ? "取消选择" : "选择来源")}
-              </button>
-              <button
-                className="text-button"
-                disabled={saving || !available(allCandidates).length}
-                onClick={() => void collect(available(allCandidates), "all")}
-              >
-                {t("收取全部")}
-                {savingTarget === "all" ? (
-                  <CircleNotch className="spin" />
-                ) : (
-                  <BookmarkSimple />
-                )}
-              </button>
-            </div>
-          )}
-          {collectFeedback("all")}
-        </div>
+        {savingTarget === "all" && <CircleNotch className="spin" />}
+        {collectFeedback("all")}
         <div className="reply-list">
           {report.sections.map((section) => (
             <article
@@ -1054,8 +1004,10 @@ export function TopicThread({
             >
               <div className="reply-author">
                 <Avatar id={sectionAdvisor(section)} />
-                <div>
-                  <strong>{advisorName(sectionAdvisor(section))}</strong>
+                <div className="reply-byline">
+                  <strong title={advisorName(sectionAdvisor(section))}>
+                    {t(advisorById(sectionAdvisor(section)).name)}
+                  </strong>
                   <span>
                     {t(sourceProfiles[section.platform].name)}
                     {section.finishedAt && (
@@ -1069,33 +1021,57 @@ export function TopicThread({
                 {section.state === "failed" && (
                   <WarningCircle className="receipt-error" />
                 )}
-              </div>
-              <div className="reply-body">
-                {section.rawReply ? (
-                  <>
-                    <div className="reply-language-tools">
-                      <VersionSwitch
-                        original={original.has(section.sectionId)}
-                        translated={!!section.readingReply}
-                        onChange={(value) =>
-                          setOriginal((old) =>
-                            old.has(section.sectionId) === value
-                              ? old
-                              : toggle(old, section.sectionId),
-                          )
-                        }
-                      />
+                {section.rawReply && section.readingReply && (
+                  <IconButton
+                    label={t(
+                      original.has(section.sectionId) ? "阅读版本" : "原文",
+                    )}
+                    className={
+                      original.has(section.sectionId) ? "showing-original" : ""
+                    }
+                    onClick={() =>
+                      setOriginal((old) => toggle(old, section.sectionId))
+                    }
+                  >
+                    <Translate />
+                  </IconButton>
+                )}
+                {(section.rawReply ||
+                  (!demo && section.candidates.length > 0)) && (
+                  <MoreMenu label={t("更多操作")}>
+                    {section.rawReply && (
                       <button
-                        className="text-button"
                         aria-expanded={prompt.has(section.sectionId)}
                         onClick={() =>
                           setPrompt(toggle(prompt, section.sectionId))
                         }
                       >
+                        <FileText />
                         {t("实际提问")}
-                        <CaretDown className="disclosure-caret" />
                       </button>
-                    </div>
+                    )}
+                    {!demo && section.candidates.length > 0 && (
+                      <button
+                        disabled={
+                          saving || !available(section.candidates).length
+                        }
+                        onClick={() =>
+                          void collect(
+                            available(section.candidates),
+                            section.sectionId,
+                          )
+                        }
+                      >
+                        <BookmarkSimple />
+                        {t("收取这些来源")}
+                      </button>
+                    )}
+                  </MoreMenu>
+                )}
+              </div>
+              <div className="reply-body">
+                {section.rawReply ? (
+                  <>
                     {prompt.has(section.sectionId) && (
                       <div className="submitted-question">
                         <span>
@@ -1138,34 +1114,33 @@ export function TopicThread({
                 )}
                 {!receipts && sectionRecovery(section)}
                 {section.candidates.length > 0 && (
-                  <div className="reply-sources">
-                    <div className="sources-heading">
-                      <span>
-                        <LinkSimple />
-                        {tf("{0} 个来源", section.candidates.length)}
-                      </span>
-                      {!demo && (
-                        <button
-                          className="text-button"
-                          disabled={
-                            saving || !available(section.candidates).length
-                          }
-                          onClick={() =>
-                            void collect(
-                              available(section.candidates),
-                              section.sectionId,
-                            )
-                          }
-                        >
-                          {t("收取这些来源")}
-                          {savingTarget === section.sectionId && (
-                            <CircleNotch className="spin" />
-                          )}
-                        </button>
-                      )}
-                    </div>
+                  <div
+                    className="reply-sources"
+                    role="group"
+                    aria-label={tf("{0} 个来源", section.candidates.length)}
+                  >
+                    {savingTarget === section.sectionId && (
+                      <CircleNotch className="spin" />
+                    )}
                     {collectFeedback(section.sectionId)}
-                    {section.candidates.map(source)}
+                    {section.candidates.length <= 2 ||
+                    selecting ||
+                    target?.anchor === section.sectionId ? (
+                      section.candidates.map(source)
+                    ) : (
+                      <>
+                        {source(section.candidates[0])}
+                        <details className="extra-sources">
+                          <summary>
+                            {tf(
+                              "另有 {0} 个来源",
+                              section.candidates.length - 1,
+                            )}
+                          </summary>
+                          {section.candidates.slice(1).map(source)}
+                        </details>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -1193,6 +1168,16 @@ export function TopicThread({
       </div>
       {selecting && (
         <div className="selection-bar">
+          <IconButton
+            label={t("取消选择")}
+            disabled={saving}
+            onClick={() => {
+              setSelecting(false);
+              setSelected(new Set());
+            }}
+          >
+            <X />
+          </IconButton>
           <span>{tf("已选 {0} 个来源", selected.size)}</span>
           {collectFeedback("selected")}
           <button
@@ -1216,6 +1201,6 @@ export function TopicThread({
           </button>
         </div>
       )}
-    </Modal>
+    </DocumentPane>
   );
 }

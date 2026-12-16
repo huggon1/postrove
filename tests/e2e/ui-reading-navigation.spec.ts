@@ -84,6 +84,14 @@ for (const language of ["zh-CN", "en"] as const) {
         ],
       })),
     };
+    for (const suffix of ["1", "2"])
+      topic.sections[0].candidates.push({
+        candidateId: randomUUID(),
+        postKey: "x:123456789" + suffix,
+        url: sourceUrl + suffix,
+        title: "Related source " + suffix,
+        description: "Context",
+      });
     (topic.sections[1] as any).processingIssue =
       "Fictional reading preparation failed";
     const failed = structuredClone(topic);
@@ -163,6 +171,7 @@ for (const language of ["zh-CN", "en"] as const) {
     await selector.selectOption("main");
     await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(1200);
     await expect(selector).toBeInViewport();
+    await button(reader, label("更多操作", "More actions")).click();
     await expect(
       button(reader, label("处理状态", "Processing status")),
     ).toBeInViewport();
@@ -217,6 +226,11 @@ for (const language of ["zh-CN", "en"] as const) {
       name: label("话题详情", "Topic"),
       exact: true,
     });
+    const extra = thread.locator(".extra-sources");
+    await expect(extra.locator(".source-title").first()).toBeHidden();
+    await extra.locator("summary").click();
+    await expect(extra.locator(".source-title").last()).toBeVisible();
+    await extra.locator("summary").click();
     const jump = thread.getByRole("navigation", {
       name: label("成员回复", "Member replies"),
       exact: true,
@@ -228,8 +242,10 @@ for (const language of ["zh-CN", "en"] as const) {
         thread.locator(".thread-scroll").evaluate((el) => el.scrollTop),
       )
       .toBeGreaterThan(2000);
+    await thread.locator(".thread-toolbar .more-menu > button").click();
     await button(thread, label("选择来源", "Select sources")).click();
     const choices = thread.getByRole("checkbox");
+    await expect(choices).toHaveCount(4);
     await choices.first().check();
     await expect(choices.last()).toBeChecked();
     await expect(thread.locator(".selection-bar")).toContainText(
@@ -562,10 +578,12 @@ test("reader shows the latest action failure and drains Stop before enabling Ret
   await button(page, "Reading").click();
   await button(page, "Retained reading").click();
   const reader = page.getByRole("dialog", { name: "Reading", exact: true });
+  await button(reader, "More actions").click();
   await button(reader, "Copy result file path").click();
   await expect(reader.getByRole("alert")).toHaveText(
     "Result file is unavailable",
   );
+  await button(reader, "More actions").click();
   await button(reader, "Result file").click();
   await expect(reader.getByRole("alert")).toHaveText(
     "Operation incomplete. Please retry",

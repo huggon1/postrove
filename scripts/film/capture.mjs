@@ -276,20 +276,20 @@ for (const lang of process.argv.length > 2 ? process.argv.slice(2) : ["en", "zh-
     anchors["compare-title-2"] = await textRect(headings.nth(1));
     await highlights("compare", page.locator(".full-reply").first());
     await first.click();
-    await expect(first).toHaveClass(/ready/);
-    await capture("collect", first);
-    await first.click();
+    const savedTitle = page.locator(".source-title.ready").first();
+    await expect(savedTitle).toBeVisible();
+    await capture("collect", savedTitle);
+    await savedTitle.click();
     await page.emulateMedia({ colorScheme: "dark" });
     const reader = page.locator(".reader-modal");
     const image = reader.locator(".markdown img").first();
     for (const scene of ["reading", "original"]) {
-      if (scene === "original") await reader.locator(".content-language-modes button").last().click();
+      if (scene === "original") await reader.locator(".reader-language").click();
       await image.evaluate((img) => img.decode());
       await capture(scene, image);
       await highlights(scene, reader);
       anchors[scene + "-switch"] = await reader
-        .locator(".content-language-modes button")
-        .nth(scene === "reading" ? 1 : 0)
+        .locator(".reader-language")
         .boundingBox();
     }
     await writeFile(join(out, `anchors-${lang}.json`), JSON.stringify(anchors, null, 2));
