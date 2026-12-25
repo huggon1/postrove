@@ -45,7 +45,15 @@ test("dev checks once on Linux and main requires full coverage", () => {
     "windows",
     "windows_package",
   ]);
-  assert.equal(jobs.gate.name, "CI gate");
+  assert.equal(
+    jobs.static.name,
+    "${{ github.base_ref == 'dev' && 'CI gate' || 'static' }}",
+  );
+  assert.equal(
+    jobs.gate.name,
+    "${{ github.base_ref == 'dev' && 'Regression summary' || 'CI gate' }}",
+  );
+  assert.equal(jobs.gate.if, "always() && github.base_ref != 'dev'");
   for (const [baseRef, expected] of [
     ["dev", "static"],
     ["main", "full"],

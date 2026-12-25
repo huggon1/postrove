@@ -21,6 +21,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   static:
+    # A dev PR has one required job. Report it directly under the protected check name.
+    name: ${{ github.base_ref == 'dev' && 'CI gate' || 'static' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -113,8 +115,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   gate:
-    name: CI gate
-    if: always()
+    name: ${{ github.base_ref == 'dev' && 'Regression summary' || 'CI gate' }}
+    if: always() && github.base_ref != 'dev'
     needs: [static, application, windows, windows_package]
     runs-on: ubuntu-latest
     timeout-minutes: 5

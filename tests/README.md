@@ -27,7 +27,7 @@ Keep deterministic state transitions, identity, schema, translation and filesyst
 
 ## CI scopes
 
-[Checks](../.github/workflows/checks.yml) always runs Linux shared checks and a final `CI gate`. [Scope selection](../scripts/checks/ci.mjs) follows the PR target. Labels and file paths cannot downgrade a promotion.
+[Checks](../.github/workflows/checks.yml) reports the Linux job directly as `CI gate` on dev PRs. Full and manual runs use a separate gate to aggregate results. [Scope selection](../scripts/checks/ci.mjs) follows the PR target. Labels and file paths cannot downgrade a promotion.
 
 | Event | Jobs |
 | --- | --- |
