@@ -2,9 +2,7 @@ name: Checks
 on:
   pull_request:
     branches: [dev, main]
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
-  push:
-    branches: [dev, main]
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
     inputs:
       scope:
@@ -29,17 +27,23 @@ jobs:
       tier: ${{ steps.scope.outputs.tier }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: ./.github/actions/dependencies
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+          npm_config_audit: "false"
+          npm_config_prefer_offline: "true"
       - id: scope
         name: Select check scope
         run: node scripts/checks/ci.mjs scope
         env:
           CI_SCOPE: ${{ inputs.scope }}
-      - run: npm run check
+      - name: Check types, documentation and rules
+        run: |
+          npm run typecheck &
+          types=$!
+          npm run docs:check
+          npm run test:rules
+          wait "$types"
   application:
     needs: static
     if: needs.static.outputs.tier == 'quick' || needs.static.outputs.tier == 'full'
