@@ -1080,7 +1080,55 @@ export function TopicThread({
                         <p>{section.platformPrompt || section.prompt}</p>
                       </div>
                     )}
-                    <Markdown>
+                    <Markdown
+                      linkAction={
+                        demo || selecting || original.has(section.sectionId)
+                          ? undefined
+                          : (url) => {
+                              const match = section.candidates.find(
+                                (c) => c.url === url,
+                              );
+                              if (!match) return null;
+                              const record = submitted.get(match.postKey);
+                              const saved =
+                                record && readings.get(record.taskId);
+                              const readable =
+                                saved &&
+                                (saved.reportState !== "processing" ||
+                                  saved.materials?.some((m) => m.source));
+                              return (
+                                <IconButton
+                                  className="inline-citation"
+                                  label={
+                                    readable
+                                      ? t("阅读")
+                                      : record
+                                        ? t("收取中")
+                                        : t("收取")
+                                  }
+                                  disabled={!readable && (saving || !!record)}
+                                  onClick={() =>
+                                    readable && saved
+                                      ? onRead(saved.taskId)
+                                      : void collect(
+                                          [match.candidateId],
+                                          match.candidateId,
+                                        )
+                                  }
+                                >
+                                  {readable ? (
+                                    <BookOpen />
+                                  ) : record ||
+                                    savingTarget === match.candidateId ? (
+                                    <CircleNotch className="spin" />
+                                  ) : (
+                                    <BookmarkSimple />
+                                  )}
+                                </IconButton>
+                              );
+                            }
+                      }
+                    >
                       {original.has(section.sectionId) || !section.readingReply
                         ? section.rawReply
                         : section.readingReply}

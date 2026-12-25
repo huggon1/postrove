@@ -73,7 +73,7 @@ export const readingGuides = {
   },
   "xiaohongshu-reading": {
     translation:
-      "Keep the note's steps, quantities and exceptions with the corresponding images in carousel order. Separate written description from transcribed speech. Do not infer what an unseen image shows.",
+      "Keep the note's steps, quantities and exceptions with the corresponding images in carousel order. Blockquotes immediately under an image may be incomplete machine-read lines. Retain their placement and uncertainty. Do not infer missing steps from them. Separate written description from transcribed speech. Do not infer what an unseen image shows.",
     summary:
       "Describe the author's concrete experience or method and the conditions under which it worked. Keep personal observations attributed. Never infer missing steps from a cover or caption.",
   },

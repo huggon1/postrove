@@ -121,8 +121,9 @@ function sourceContent(material: ReadingMaterial) {
     title: material.title,
     readingSkill: materialReadingSkill(source),
     markdown: source.markdown,
+    segments: source.evidence?.segments,
     contentBlocks: source.contentBlocks,
-    images: source.images.map(({ imageId, url, alt }) => ({ imageId, url, alt })),
+    images: source.images.map(({ imageId, url, alt, recognizedText }) => ({ imageId, url, alt, recognizedText })),
   };
 }
 

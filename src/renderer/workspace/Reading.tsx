@@ -1,3 +1,5 @@
+import { withoutRepeatedTitle, sameText } from "../../shared/reading-text";
+import { VideoReading, videoAnchors } from "./VideoReading";
 import { readingMatch, revealMatch, type SearchTarget } from "./Find";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sourceProfiles } from "../../shared/source-profiles";
@@ -314,6 +316,8 @@ export function ReadingView({
   );
   const active = isRunning(task?.status);
   const hasReading = material?.chunks.some((chunk) => chunk.translated);
+  const hasChapters = material?.chunks.some((chunk) => chunk.chapters?.length);
+  const jumpSegment = useRef<number | undefined>(undefined);
   const body = material
     ? original || !hasReading
       ? material.source?.markdown ||
@@ -342,6 +346,14 @@ export function ReadingView({
   };
   const selectVersion = (value: boolean) => {
     rememberPosition();
+    const root = scroll.current;
+    if (root && hasChapters && root.scrollTop > 0) {
+      const y = root.getBoundingClientRect().top + 48;
+      const chapter = videoAnchors(root, original).findLast(
+        (a) => a.element.getBoundingClientRect().top <= y,
+      );
+      jumpSegment.current = chapter?.first;
+    }
     setOriginal(value);
   };
   useLayoutEffect(() => {
@@ -354,13 +366,26 @@ export function ReadingView({
     if (!element) return;
     const position = session.positions[positionKey] ?? 0;
     const match = jumpPending.current;
-    let restoring = !!match || position > 0;
+    const segment = jumpSegment.current;
+    jumpSegment.current = undefined;
+    const anchor =
+      segment === undefined
+        ? undefined
+        : videoAnchors(element, original).find(
+            (a) => a.first <= segment && a.last >= segment,
+          )?.element;
+    let restoring = !!match || !!anchor || position > 0;
     restoringPosition.current = restoring;
     const restore = () => {
       if (!restoring) return;
       for (const image of element.querySelectorAll("img"))
         image.loading = "eager";
       if (match) revealMatch(element, match);
+      else if (anchor)
+        element.scrollTop +=
+          anchor.getBoundingClientRect().top -
+          element.getBoundingClientRect().top -
+          24;
       else element.scrollTop = position;
     };
     const observer = new ResizeObserver(restore);
@@ -580,21 +605,33 @@ export function ReadingView({
       >
         <article className="reader-article">
           <div className="reader-meta">
-            <span>{report.sourceIdentity}</span>
+            {!sameText(
+              report.sourceIdentity,
+              material?.title || report.title,
+            ) && <span>{report.sourceIdentity}</span>}
             <Time value={report.fetchedAt} />
           </div>
           <h1>{material?.title || report.title}</h1>
-          {material?.summary && !original && (
-            <p className="reader-introduction">{material.summary}</p>
-          )}
+          {material?.summary &&
+            !original &&
+            !sameText(
+              material.summary,
+              withoutRepeatedTitle(body, material.title),
+            ) && <p className="reader-introduction">{material.summary}</p>}
           {material?.issue && (
             <p className="inline-error" role="status">
               <WarningCircle />
               {material.issue}
             </p>
           )}
-          {body ? (
-            <Markdown images={material?.source?.images}>{body}</Markdown>
+          {hasChapters && material && !original ? (
+            <VideoReading key={material.id} material={material} />
+          ) : body ? (
+            <Markdown images={material?.source?.images}>
+              {original
+                ? body
+                : withoutRepeatedTitle(body, material?.title || report.title)}
+            </Markdown>
           ) : material?.issue ? null : (
             <div className="empty-state">
               <BookOpen />

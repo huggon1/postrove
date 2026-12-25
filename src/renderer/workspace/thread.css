@@ -81,3 +81,5 @@
   .thread-toolbar .reply-jump-nav button { width: 28px }
   .thread-progress { padding-inline: 4px }
 }
+.markdown .icon-button.inline-citation { display: inline-flex; vertical-align: middle; padding: 2px; width: 25px; height: 25px; min-height: 0; color: var(--ember) }
+.markdown .inline-citation svg { width: 15px; height: 15px }

@@ -42,3 +42,14 @@
   }
 }
 @keyframes read-progress { to { transform: scaleX(1) } }
+
+.reader-article .chapter-mode { color: var(--ember); padding: 0; margin-bottom: 8px }
+.video-chapter, .video-notes { border-top: var(--hairline); padding: 22px 0 12px }
+.chapter-heading { display: flex; align-items: baseline; gap: 8px 20px; flex-wrap: wrap; justify-content: space-between }
+.chapter-heading h2 { font-size: clamp(18px, 3.4cqi, 22px); line-height: 1.4; letter-spacing: -.02em }
+.chapter-heading button { display: flex; align-items: baseline; text-align: left; gap: 8px; font: inherit; color: inherit }
+.chapter-heading button:hover, .chapter-heading a:hover { color: var(--ember) }
+.chapter-heading svg { flex-shrink: 0; font-size: 14px; color: var(--muted) }
+.chapter-heading :is(a,span) { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; white-space: nowrap; text-underline-offset: 3px }
+.chapter-summary { font-size: 15px; line-height: 1.7; margin: 10px 0 14px; color: var(--muted) }
+.video-notes { margin-top: 1em }

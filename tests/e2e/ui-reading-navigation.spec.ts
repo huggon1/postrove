@@ -71,7 +71,7 @@ for (const language of ["zh-CN", "en"] as const) {
         state: "completed",
         finishedAt: now,
         rawReply: body,
-        readingReply: body,
+        readingReply: `Use [the shared source](${sourceUrl}) with [the documentation](https://docs.example.test/).\n\n${body}`,
         citationExtraction: { state: "completed" },
         candidates: [
           {
@@ -226,6 +226,13 @@ for (const language of ["zh-CN", "en"] as const) {
       name: label("话题详情", "Topic"),
       exact: true,
     });
+    const inline = thread.locator(".inline-citation");
+    await expect(inline).toHaveCount(2);
+    await expect(inline.first()).toHaveAccessibleName(label("收取", "Collect"));
+    await screenshot(
+      thread.locator(".reply-body .markdown p").first(),
+      "inline-" + language + ".png",
+    );
     const extra = thread.locator(".extra-sources");
     await expect(extra.locator(".source-title").first()).toBeHidden();
     await extra.locator("summary").click();

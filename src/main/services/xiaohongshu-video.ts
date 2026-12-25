@@ -51,6 +51,7 @@ export interface XhsVideoDependencies {
     check?(): Promise<SpeechReadiness>;
     transcribe(request: {
       mediaPath: string;
+      title?: string;
       signal: AbortSignal;
       onProgress?: (result: SpeechResult) => Promise<void>;
     }): Promise<SpeechResult>;
@@ -416,6 +417,7 @@ export class XiaohongshuVideoReader implements VideoTranscriptReader {
           };
           const result = await this.dependencies.speech.transcribe({
             mediaPath: acquired.path,
+            title: metadata?.title,
             signal,
             onProgress: async (result) => {
               retainSpeech(result);

@@ -21,6 +21,34 @@ const destinations = (list: Token[]) =>
       t.type === "link" || t.type === "image",
   );
 
+// Link sets alone cannot detect a swapped photo or a value moved to the wrong row.
+function retainedStructure(source: Token[], output: Token[]) {
+  const images = (tokens: Token[]) =>
+    destinations(tokens)
+      .filter((t) => t.type === "image")
+      .map((t) => t.href);
+  if (JSON.stringify(images(source)) !== JSON.stringify(images(output)))
+    return false;
+  const tables = (tokens: Token[]) =>
+    tokens.filter((t): t is Tokens.Table => t.type === "table");
+  const before = tables(source),
+    after = tables(output);
+  if (!before.length) return true;
+  const values = (table: Tokens.Table) =>
+    [table.header, ...table.rows].map((row) =>
+      row.map(
+        (cell) =>
+          cell.text
+            .replace(/(?<=\d),(?=\d{3}\b)/g, "")
+            .replaceAll("％", "%")
+            .match(/[+-]?\d+(?:\.\d+)?%?/g) ?? [],
+      ),
+    );
+  return (
+    JSON.stringify(before.map(values)) === JSON.stringify(after.map(values))
+  );
+}
+
 // A correction may still localize one pathname. Only restore it when both
 // sequences anchor the same unique token. Parsing again checks the result.
 function restorePath(original: Token[], translated: Token[], text: string) {
@@ -102,6 +130,7 @@ export function preserveReadingSyntax(
   const invented = [...actual].filter(
     (url) => !expected.has(url) && !original.includes(url),
   );
+  const changedStructure = !retainedStructure(source, restored);
   const missingCode = source
     .filter(executable)
     .some(
@@ -120,7 +149,9 @@ export function preserveReadingSyntax(
       missing.length === 0 &&
       invented.length === 0 &&
       !missingCode &&
-      !missingIdentifiers,
+      !missingIdentifiers &&
+      !changedStructure,
+    changedStructure,
     missingUrls: missing,
     inventedUrls: invented,
     missingCode,

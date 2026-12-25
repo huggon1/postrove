@@ -38,6 +38,7 @@ const whisperDecoderWindowMs = 30_000;
 
 export interface SpeechTranscriptionRequest {
   mediaPath: string;
+  title?: string;
   language?: string;
   signal: AbortSignal;
   onProgress?: (result: SpeechResult) => void | Promise<void>;
@@ -160,6 +161,15 @@ export class SpeechService implements SpeechTranscriber {
     const language = request.language ?? "auto";
     if (!/^(auto|[a-z]{2,3})$/.test(language))
       throw new Error("Invalid speech language");
+    // Whisper uses a short title as spelling context. Pass one argv value and
+    // keep links, long descriptions and control characters out of process args.
+    const title = request.title?.trim() ?? "";
+    const context =
+      title &&
+      title.length <= 80 &&
+      !/https?:|www\.|[\p{Cc}\p{Cf}]|^-/iu.test(title)
+        ? title
+        : undefined;
     const result: SpeechResult = {
       status: "unavailable",
       provenance: "application_asr",
@@ -198,6 +208,7 @@ export class SpeechService implements SpeechTranscriber {
             version: pins.whisper,
             model: pins.model.sha256,
             language,
+            context,
             chunk: this.budget.chunkSeconds,
             ffmpeg: pins.ffmpeg,
             pipeline: 1,
@@ -303,6 +314,7 @@ export class SpeechService implements SpeechTranscriber {
                 input,
                 "-l",
                 language,
+                ...(context ? ["--prompt", context] : []),
                 "-oj",
                 "-of",
                 output,

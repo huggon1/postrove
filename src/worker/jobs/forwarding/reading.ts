@@ -10,6 +10,12 @@ import {
   sourceReadingDiagnostic,
   type ReadingDiagnostic,
 } from "../../../shared/reading-diagnostics";
+import {
+  chapterSystem,
+  readingChunks,
+  readChapters,
+  speechInput,
+} from "./video-reading";
 import { randomUUID } from "node:crypto";
 import type { ModelExecutionConfig } from "../../../shared/model-contracts";
 import type { ReadingMaterial } from "../../../shared/reading-contracts";
@@ -39,6 +45,7 @@ export interface ReadingDependencies {
   ): Promise<{
     text: string;
     truncated: boolean;
+    chapters?: ReadingMaterial["chunks"][number]["chapters"];
     issue?: string;
     diagnostic?: ReadingDiagnostic;
   }>;
@@ -54,6 +61,7 @@ export async function runReadingJob(
   const language = command.outputLanguage ?? "zh-CN";
   const execution = promptExecution(
     translationSystem(language) +
+      chapterSystem(language) +
       summarySystem(language) +
       JSON.stringify(readingGuides),
     language,
@@ -132,6 +140,36 @@ export async function runReadingJob(
       throw new Error("Source collection is unavailable");
     },
     translate: async (material, text, index) => {
+      const range = material.chunks[index].speech;
+      if (range) {
+        const prompt = speechInput(material, range);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const raw = await callModel(
+            material,
+            "translation",
+            `${command.taskId}:${material.id}:${index}:${randomUUID()}`,
+            prompt,
+            chapterSystem(language) +
+              (attempt
+                ? ` Repair the draft using the original. The previous output failed validation. Cover indexes ${range.first} through ${range.last} exactly. Check all digits and links in body, group adjacent captions, and return valid chapter JSON.`
+                : ""),
+          ).catch((error: unknown) => {
+            if (
+              error instanceof ExecutionFailure &&
+              error.code === "model_output_limit"
+            )
+              return undefined;
+            throw error;
+          });
+          if (!raw) break;
+          const result = readChapters(material, range, raw);
+          if (result) return result;
+        }
+        // Models without reliable structured output still get a readable transcript.
+        text = text
+          .replace(/([\p{Script=Han}，。！？])\n/gu, "$1")
+          .replaceAll("\n", " ");
+      }
       let partial = "";
       try {
         const translated = await executeContent(
@@ -142,7 +180,10 @@ export async function runReadingJob(
               "translation",
               `${command.taskId}:${material.id}:${index}:${randomUUID()}`,
               content,
-              system,
+              range
+                ? system +
+                    " This is recorded speech. Join fragments into natural paragraphs by topic, even for same-language speech. Keep speaker changes and meaningful qualifications."
+                : system,
               onPartial,
             ),
           (text) => {
@@ -175,7 +216,14 @@ export async function runReadingJob(
           text,
         });
       let level = 0;
-      let pieces = material.chunks.map((c) => c.translated).filter(Boolean);
+      let pieces = material.chunks
+        .map(
+          (c) =>
+            c.chapters
+              ?.map((ch) => ch.title + "\n" + ch.summary)
+              .join("\n\n") ?? c.translated,
+        )
+        .filter(Boolean);
       if (!pieces.length) throw new Error("No translated portion to summarize");
       while (pieces.join("\n\n").length > budget * 2) {
         const next: string[] = [];
@@ -293,14 +341,7 @@ export async function runReadingJob(
                       : b.text,
               )
               .join("\n\n");
-          material.chunks = splitMarkdown(body, budget).map(
-            (original, index) => ({
-              index,
-              original,
-              translated: "",
-              complete: false,
-            }),
-          );
+          material.chunks = readingChunks(material.source, body, budget);
           save(material);
         }
         emit({ type: "phase", taskId: command.taskId, phase: "翻译材料" });
@@ -313,6 +354,7 @@ export async function runReadingJob(
             chunk.index,
           );
           if (!result.text.trim()) throw new ExecutionFailure("model_empty");
+          if (result.chapters) chunk.chapters = result.chapters;
           chunk.translated = result.text;
           chunk.complete = !result.truncated;
           translated = true;

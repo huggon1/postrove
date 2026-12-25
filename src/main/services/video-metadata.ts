@@ -1,3 +1,4 @@
+import { transcriptLine } from "../../shared/video-reading";
 import { randomUUID } from "node:crypto";
 import {
   sourceSchema,
@@ -109,10 +110,9 @@ export function videoSource(
 ) {
   const markdown = [
     videoMetadataMarkdown(metadata),
-    ...(track?.segments ?? []).map(({ start, url, text }) => {
-      const time = `${Math.floor(start / 60)}:${String(Math.floor(start % 60)).padStart(2, "0")}`;
-      return `[${time}](${video.platform === "xiaohongshu" ? `<${url}>` : url}) ${text}`;
-    }),
+    ...(track?.segments ?? []).map((segment) =>
+      transcriptLine(segment, video.platform === "xiaohongshu"),
+    ),
   ]
     .filter(Boolean)
     .join("\n\n");

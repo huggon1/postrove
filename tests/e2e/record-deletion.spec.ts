@@ -127,7 +127,8 @@ test("record deletion preserves independent results and persists undo and visibi
       "阅读",
     ).click();
     // Main commits completion before the debounced workspace snapshot reaches React.
-    await expect(page.locator(".reading-card-footer")).toContainText("已完成");
+    await expect(button(page, "Deletion source")).toBeVisible();
+    await expect(page.locator(".reading-card-footer > span")).toHaveCount(0);
     await button(page, "删除内容").click();
     await expect(button(page, "Deletion source")).toHaveCount(0);
     await button(page, "撤销").click();

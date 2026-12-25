@@ -1,3 +1,4 @@
+import { readNoteImages } from "./note-image-text";
 import { readingSkillFor } from "../../platforms/browser/reading-guides";
 import { videoIdentity, videoMatchesUrl } from "../../shared/video-contracts";
 import {
@@ -250,6 +251,14 @@ export class PlatformAccess {
           (c) => c.readerCoverage,
         )?.readerCoverage;
         const evidence = captures.find((c) => c.evidence)?.evidence;
+        if (
+          this.imageRoot &&
+          !evidence &&
+          readingSkillFor(finalUrl) === "xiaohongshu-reading" &&
+          !captures.some((c) => c.sourceReader)
+        ) {
+          await readNoteImages(this.imageRoot, storedImages, signal);
+        }
         material.source = sourceSchema.parse({
           sourceUrl,
           readingSkill: readingSkillFor(finalUrl),

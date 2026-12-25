@@ -137,3 +137,77 @@ test("a saved note uses its own guide for translation and introduction without b
   expect(calls[1]).toContain("personal observations");
   expect(tools).toHaveLength(0);
 });
+
+import { videoMaterial, chapters, intro } from "../fixtures/reading-video";
+
+test("recorded speech retries a broken range, then introduces the complete chapters", async ({
+  agent,
+}) => {
+  const requests: string[] = [];
+  const { app, endpoint } = await agent("reading-fidelity", (input, res) => {
+    requests.push(messageText(input.messages.at(-1)!));
+    complete(res, {
+      content:
+        requests.length === 1
+          ? JSON.stringify({ chapters: chapters.slice(0, 1) })
+          : requests.length === 2
+            ? JSON.stringify({ chapters })
+            : intro,
+    });
+  });
+  const material = videoMaterial("bilibili");
+  const events = await app.evaluate(
+    async (_e, { endpoint, material }) =>
+      (globalThis as any).translateReadingFixture(
+        endpoint,
+        material.url,
+        material,
+      ),
+    { endpoint, material },
+  );
+  const result = events.find((e: any) => e.type === "result").draft
+    .materials[0];
+  expect(result.state).toBe("completed");
+  expect(result.source.markdown).toEqual(material.source!.markdown);
+  expect(result.chunks[0].chapters).toEqual(chapters);
+  expect(result.chunks[0].translated).toContain("?p=2&t=48");
+  expect(result.summary).toEqual(intro);
+  expect(requests).toHaveLength(3);
+  expect(requests[0]).not.toContain("&t=");
+  expect(requests[2]).toContain(chapters[1].summary);
+});
+
+test("malformed structured output falls back to untimed speech and keeps all original links", async ({
+  agent,
+}) => {
+  const requests: string[] = [];
+  const { app, endpoint } = await agent("reading-fidelity", (input, res) => {
+    requests.push(messageText(input.messages.at(-1)!));
+    complete(res, {
+      content:
+        requests.length < 3
+          ? "{malformed"
+          : requests.length === 3
+            ? chapters.map((c) => c.body).join("\n\n")
+            : intro,
+    });
+  });
+  const material = videoMaterial("youtube");
+  const events = await app.evaluate(
+    async (_e, { endpoint, material }) =>
+      (globalThis as any).translateReadingFixture(
+        endpoint,
+        material.url,
+        material,
+      ),
+    { endpoint, material },
+  );
+  const result = events.find((e: any) => e.type === "result").draft
+    .materials[0];
+  expect(result.source.markdown).toEqual(material.source!.markdown);
+  expect(result.chunks[0].translated).toContain("1/125");
+  expect(result.chunks[0].translated).not.toContain("&t=");
+  expect(result.chunks[0].translated).not.toContain("malformed");
+  expect(result.chunks[0].chapters).toBeUndefined();
+  expect(requests).toHaveLength(4);
+});

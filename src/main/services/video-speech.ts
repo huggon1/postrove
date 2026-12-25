@@ -193,6 +193,7 @@ export class VideoSpeechFallback {
       }
       speech = await this.speech.transcribe({
         mediaPath,
+        title: metadata.partTitle || metadata.title,
         signal,
         onProgress: async (result) => {
           speech = result;

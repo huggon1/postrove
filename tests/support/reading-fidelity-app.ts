@@ -1,3 +1,4 @@
+import type { ReadingMaterial } from "../../src/shared/reading-contracts";
 import { app } from "electron";
 import { sourcePlatform } from "../../src/shared/source-profiles";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
 (globalThis as any).translateReadingFixture = async (
   endpoint: string,
   sourceUrl = "https://reading.example.test/",
+  fixture?: ReadingMaterial,
 ) => {
   const taskId = randomUUID(),
     resultId = randomUUID();
@@ -37,28 +39,31 @@ app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
         (event) => events.push(event),
         new AbortController().signal,
         {
-          collect: async () => [
-            {
-              id: "main",
-              role: "main",
-              url: sourceUrl,
-              title: "Faithful fixture",
-              state: "pending",
-              summary: "",
-              chunks: [],
-              source: {
-                sourceUrl,
-                platform: sourcePlatform(sourceUrl),
-                sourceIdentity: "Fixture",
-                fetchedAt: new Date().toISOString(),
-                markdown: body,
-                contentBlocks: [{ type: "text", text: body }],
-                images: [],
-                completeness: "complete",
-                completenessNote: "Fixture complete text",
-              },
-            },
-          ],
+          collect: async () =>
+            fixture
+              ? [fixture]
+              : [
+                  {
+                    id: "main",
+                    role: "main",
+                    url: sourceUrl,
+                    title: "Faithful fixture",
+                    state: "pending",
+                    summary: "",
+                    chunks: [],
+                    source: {
+                      sourceUrl,
+                      platform: sourcePlatform(sourceUrl),
+                      sourceIdentity: "Fixture",
+                      fetchedAt: new Date().toISOString(),
+                      markdown: body,
+                      contentBlocks: [{ type: "text", text: body }],
+                      images: [],
+                      completeness: "complete",
+                      completenessNote: "Fixture complete text",
+                    },
+                  },
+                ],
         },
       ),
   );

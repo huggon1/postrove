@@ -226,6 +226,7 @@ export const sourceSchema = z
             imageId: z.string().max(80),
             url: imageUrlSchema,
             alt: z.string().max(1000),
+            recognizedText: z.string().max(4000).optional(),
             cachedUrl: z
               .string()
               .regex(/^postrove-image:\/\/[a-f0-9]{64}$/)

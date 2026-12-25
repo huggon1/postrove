@@ -2,6 +2,7 @@ import {
   parseVideoArtifactKey,
   videoPlatforms,
 } from "../../shared/video-contracts";
+import { sameText, withoutRepeatedTitle } from "../../shared/reading-text";
 import type { TranscriptEvidence } from "../../shared/transcript-contracts";
 import { advisorById, legacyAdvisor } from "../../shared/advisor-contracts";
 import {
@@ -205,10 +206,22 @@ export class ResultPublisher {
       const markdown =
         `# ${materials[0]?.title || task.target.sourceUrl}\n\n${task.target.sourceUrl}\n\n${task.createdAt} · ${task.state}\n\n` +
         materials
-          .map(
-            (material, index) =>
-              `## ${material.title}\n\n${material.summary}\n\n${material.chunks.map((chunk) => chunk.translated || chunk.original).join("\n\n") || material.source?.markdown || ""}\n\n[Original](sources/material-${index + 1}.md) · ${material.state}\n${material.issue ? `\n${material.issue}\n` : ""}`,
-          )
+          .map((material, index) => {
+            const body = withoutRepeatedTitle(
+              material.chunks
+                .map((chunk) => chunk.translated || chunk.original)
+                .join("\n\n") ||
+                material.source?.markdown ||
+                "",
+              material.title,
+            );
+            const heading = index ? `## ${material.title}\n\n` : "";
+            const intro =
+              material.summary && !sameText(body, material.summary)
+                ? material.summary + "\n\n"
+                : "";
+            return `${heading}${intro}${body}\n\n[Original](sources/material-${index + 1}.md) · ${material.state}\n${material.issue ? `\n${material.issue}\n` : ""}`;
+          })
           .join("\n") +
         (task.message ? `\nReceipt: ${task.message}\n` : "");
       return {

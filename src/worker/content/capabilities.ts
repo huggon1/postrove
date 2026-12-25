@@ -70,13 +70,14 @@ export async function executeContent(
       JSON.stringify({
         original: input.text,
         draft: checked.text,
+        changedStructure: checked.changedStructure,
         missingUrls: checked.missingUrls,
         inventedUrls: checked.inventedUrls,
         missingCode: checked.missingCode,
         missingIdentifiers: checked.missingIdentifiers,
       }),
       system +
-        " Repair the draft using the original. Return the complete result with the exact original link destinations, code and identifiers.",
+        " Repair the draft using the original. Return the complete result with the exact original link destinations, code and identifiers. Preserve every image in order and keep all table values in their original cells.",
       onPartial,
     );
     checked = preserveReadingSyntax(
