@@ -12,6 +12,7 @@ import type {
   SaveFollow,
   UpdateFollow,
   FocusSearchReport,
+  TopicView,
   StartFocusSearch,
   SearchReadiness,
   SearchSelection,
@@ -30,6 +31,7 @@ import type {
   LoginModelInput,
 } from "./model-contracts";
 import type {
+  ReadingTaskView,
   ForwardingTaskDetail,
   ForwardingTaskSummary,
 } from "./forwarding-view-contracts";
@@ -37,6 +39,7 @@ import type { TelegramStatus } from "./telegram-contracts";
 
 export const searchChannels = {
   reports: "search:reports",
+  topicReports: "search:topics",
   follows: "search:follows",
   saveFollow: "search:save-follow",
   updateFollow: "search:update-follow",
@@ -188,6 +191,7 @@ export interface DesktopBridge {
   deleteFollow(followId: string): Promise<ModelReply<void>>;
   exportTaskPiLogs(taskId: string): Promise<ModelReply<string | undefined>>;
   focusSearchReports(): Promise<ModelReply<FocusSearchReport[]>>;
+  topicReports(versions: string[]): Promise<ModelReply<TopicView[]>>;
   searchReadiness(ids: AdvisorId[]): Promise<ModelReply<SearchReadiness>>;
   openPlatformAccountAction(
     id: PlatformConnectionId,
@@ -204,6 +208,7 @@ export interface DesktopBridge {
   saveTaskBrowserVisible(visible: boolean): Promise<ApplicationPreferences>;
   unifiedTaskSnapshots(): Promise<ModelReply<TaskSnapshot[]>>;
   taskActivities(taskId: string): Promise<ModelReply<TaskActivity[]>>;
+  readingTasks(versions: string[]): Promise<ModelReply<ReadingTaskView[]>>;
   forwardingTasks(): Promise<ModelReply<ForwardingTaskSummary[]>>;
   forwardingTask(taskId: string): Promise<ModelReply<ForwardingTaskDetail>>;
   addLink(url: string): Promise<ModelReply<string>>;

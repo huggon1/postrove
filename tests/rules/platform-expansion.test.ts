@@ -1,11 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import {
   advisors,
+  advisorIdSchema,
+  advisorRoutes,
+  platformConnections,
+  legacyAdvisor,
   advisorById,
   advisorRouteFor,
   allowsGuest,
@@ -114,7 +118,22 @@ test("each expert binds its route while Gemini languages share their account and
   assert.equal(advisorRouteFor(zh).id, "youtube-gemini");
   assert.equal(zh.skill, en.skill);
   assert.equal(allowsGuest("reddit-web"), true);
+  assert.equal(advisorIdSchema.options.length, advisors.length);
+  assert.equal(
+    new Set(advisorRoutes.map(({ id }) => id)).size,
+    advisorRoutes.length,
+  );
   for (const advisor of advisors) {
+    const route = advisorRouteFor(advisor);
+    assert.equal(
+      platformConnections.find((item) => item.id === advisor.connectionId)
+        ?.name,
+      advisor.name,
+    );
+    assert.equal(
+      advisorById(legacyAdvisor(advisor.platform)).language,
+      route.legacy,
+    );
     assert.equal(
       searchInstruction(advisor.platform, "question", "all", advisor.language),
       `question\n\n${sourceEnhancement(advisor.platform, advisor.language)}`,
@@ -241,6 +260,32 @@ async function readerFixture(
   );
   return { root, reader, calls };
 }
+
+test("a repaired runtime resumes once and completed evidence belongs only to its original attempt", async (t) => {
+  const { root, reader, calls } = await readerFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = join(root, "runtime", "youtube", "runtime.json");
+  const attempt = randomUUID();
+  const read = (id: string) =>
+    reader.read(videoUrl, id, new AbortController().signal);
+  await rm(manifest);
+  assert.deepEqual(await read(attempt), {
+    outcome: "unavailable",
+    reason: "transcript_runtime_unavailable",
+  });
+  await writeFile(manifest, JSON.stringify(youtubeRuntimeVersion));
+  const [first, second] = await Promise.all([read(attempt), read(attempt)]);
+  assert.equal(first.outcome, "content");
+  assert.deepEqual(first, second);
+  const other = randomUUID();
+  await cp(
+    join(reader.evidenceRoot, attempt),
+    join(reader.evidenceRoot, other),
+    { recursive: true },
+  );
+  assert.equal((await read(other)).outcome, "unavailable");
+  assert.equal(calls.length, 2);
+});
 
 test("transcript tool saves raw evidence once per attempt and publishes a fixed result package", async () => {
   const f = await readerFixture();

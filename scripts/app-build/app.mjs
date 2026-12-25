@@ -1,3 +1,4 @@
+import { skillPlugin } from "./skills.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
@@ -15,17 +16,26 @@ const identity = {
   builtAt: new Date().toISOString(),
 };
 const define = { __POSTROVE_BUILD_IDENTITY__: JSON.stringify(identity) };
-await rm("dist", { recursive: true, force: true });
-await mkdir("dist/renderer", { recursive: true });
-await mkdir("dist/assets", { recursive: true });
-await mkdir("dist/platforms", { recursive: true });
-await mkdir("dist/worker", { recursive: true });
+// The homepage can be previewed while rebuilding or testing the desktop.
+await Promise.all(
+  ["main", "renderer", "assets", "worker", "platforms"].map(async (name) => {
+    const dir = `dist/${name}`;
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+  }),
+);
 await sharp("assets/postrove-icon.svg", { density: 576 })
   .resize(1024, 1024)
   .png()
   .toFile("dist/assets/postrove.png");
-await copyFile("assets/postrove-mark.svg", "dist/assets/postrove-mark.svg");
-await copyFile("assets/postrove-icon.svg", "dist/assets/postrove-icon.svg");
+for (const asset of [
+  "folio.webp",
+  "pixel-lab.svg",
+  "motion-lab.svg",
+  "postrove-mark.svg",
+  "postrove-icon.svg",
+])
+  await copyFile(`assets/${asset}`, `dist/assets/${asset}`);
 await build({
   define,
   entryPoints: ["src/main/main.ts", "src/main/preload.ts"],
@@ -44,7 +54,7 @@ await build({
     "@earendil-works/pi-ai",
     "@earendil-works/pi-agent-core",
   ],
-  loader: { ".md": "text" },
+  plugins: [skillPlugin],
 });
 await build({
   define,
@@ -60,12 +70,15 @@ await build({
   platform: "node",
   format: "esm",
   packages: "external",
-  loader: { ".md": "text" },
+  plugins: [skillPlugin],
 });
 await build({
   define,
   entryPoints: ["src/renderer/main.tsx"],
-  outfile: "dist/renderer/app.js",
+  outdir: "dist/renderer",
+  entryNames: "app",
+  chunkNames: "chunks/[name]-[hash]",
+  splitting: true,
   bundle: true,
   platform: "browser",
   format: "esm",

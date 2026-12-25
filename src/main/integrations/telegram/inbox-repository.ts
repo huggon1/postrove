@@ -1,48 +1,40 @@
 import type { BotInboxState, InboxRepository } from "../bots/contracts";
+import { inboxProjection } from "../bots/inbox";
+import type { TelegramQueuedForwarding } from "./contracts";
 import type { TelegramStore } from "./store";
-import {
-  telegramInboundSchema,
-  telegramPendingChatSchema,
-  telegramQueuedForwardingSchema,
-} from "./contracts";
 
-/** Compatibility boundary for existing telegram.json profiles. */
+const asBot = ({ telegramMessageKey, ...item }: TelegramQueuedForwarding) => ({
+  ...item,
+  messageKey: telegramMessageKey,
+});
+export const telegramView = inboxProjection(asBot);
+
+/** Keep legacy field names on disk. TelegramStore validates the whole draft at commit. */
 export function telegramInboxRepository(store: TelegramStore): InboxRepository {
-  const view = (
-    state: ReturnType<TelegramStore["snapshot"]>,
-  ): BotInboxState => ({
-    authorizedChatIds: state.authorizedChatIds,
-    grants: state.grants ?? {},
-    pendingChats: state.pendingChats,
-    inbound: state.inbound,
-    queuedForwarding: state.queuedForwarding.map(
-      ({ telegramMessageKey, ...item }) => ({
-        ...item,
-        messageKey: telegramMessageKey,
-      }),
-    ),
-  });
   return {
-    snapshot: () => view(store.snapshot()),
-    update: (change) =>
+    deliveries: () => store.snapshot((state) => telegramView(state).deliveries),
+    update: (change, updateId) =>
       store.update((state) => {
-        const next = view(state);
+        const next: BotInboxState = {
+          ...state,
+          grants: state.grants ?? {},
+          queuedForwarding: state.queuedForwarding.map(asBot),
+        };
         change(next);
-        state.authorizedChatIds = next.authorizedChatIds;
-        state.grants = next.grants;
-        state.pendingChats = next.pendingChats.map(({ senderId: _, ...chat }) =>
-          telegramPendingChatSchema.parse(chat),
-        );
-        state.inbound = next.inbound.map((receipt) =>
-          telegramInboundSchema.parse(receipt),
-        );
-        state.queuedForwarding = next.queuedForwarding.map(
-          ({ messageKey, ...item }) =>
-            telegramQueuedForwardingSchema.parse({
+        // Commit the transport cursor in the same atomic replacement as its receipt.
+        Object.assign(state, next, {
+          pendingChats: next.pendingChats.map(
+            ({ senderId: _, ...chat }) => chat,
+          ),
+          queuedForwarding: next.queuedForwarding.map(
+            ({ messageKey, ...item }) => ({
               ...item,
               telegramMessageKey: messageKey,
             }),
-        );
+          ),
+        });
+        if (updateId !== undefined)
+          state.updateOffset = Math.max(state.updateOffset, updateId + 1);
       }),
   };
 }

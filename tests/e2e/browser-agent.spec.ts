@@ -1,23 +1,19 @@
-import { test, expect, _electron as electron } from "@playwright/test";
-import { createServer } from "node:http";
-import { mkdtemp, rm, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-test("real Agent worker uses Chrome tools and returns captured platform text", async ({}, info) => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-agent-e2e-"));
+import { expect } from "@playwright/test";
+import { test, complete, toolResults, messageText } from "../support/agent";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+test("real Agent worker uses Chrome tools and returns captured platform text", async ({
+  agent,
+  profile: root,
+}, info) => {
   let count = 0;
   let transientFailures = 0;
   let invalidOutputs = 0;
   let mixedRejected = false;
   let readingUsesSearchEntry = false;
   const question = "Find recent discussions about durable drafts";
-  const server = createServer(async (req, res) => {
-    let raw = "";
-    for await (const part of req) raw += part;
-    const input = JSON.parse(raw);
-    const tools = input.messages.filter(
-      (message: any) => message.role === "tool",
-    );
+  const { app, endpoint } = await agent("browser", (input, res) => {
+    const tools = toolResults(input);
     if (tools.length === 3 && transientFailures === 0) {
       transientFailures++;
       res.writeHead(503, { "Content-Type": "application/json" });
@@ -26,16 +22,9 @@ test("real Agent worker uses Chrome tools and returns captured platform text", a
       );
       return;
     }
-    const message = tools.at(-1);
-    const toolText = message
-      ? typeof message.content === "string"
-        ? message.content
-        : message.content.map((p: any) => p.text).join("\n")
-      : "";
-    let body: any;
-    try {
-      body = JSON.parse(toolText);
-    } catch {}
+    const message = input.messages.findLast((item) => item.role === "tool");
+    const toolText = message ? messageText(message) : "";
+    const body = tools.at(-1);
     const citations = input.messages.some(
       (item: any) =>
         item.role === "user" &&
@@ -81,43 +70,15 @@ test("real Agent worker uses Chrome tools and returns captured platform text", a
           (e: any) => e.tag === "DIV" && e.label.startsWith("Verbatim fixture"),
         ).ref,
       };
+    const snapshot = tools.findLast((item) => item?.elements);
     if (!reading && turn === 6) {
-      const snapshot = tools
-        .map((item: any) => {
-          try {
-            return JSON.parse(item.content);
-          } catch {
-            return undefined;
-          }
-        })
-        .reverse()
-        .find((item: any) => item?.elements);
       operation = {
         action: "click",
         ref: snapshot.elements.find((element: any) => element.tag === "A").ref,
       };
     }
-    const capture = tools
-      .map((item: any) => {
-        try {
-          return JSON.parse(item.content);
-        } catch {
-          return undefined;
-        }
-      })
-      .reverse()
-      .find((item: any) => item?.captureId);
+    const capture = tools.findLast((item) => item?.captureId);
     if (citations && body?.captureKind !== "search_sources") {
-      const snapshot = tools
-        .map((item: any) => {
-          try {
-            return JSON.parse(item.content);
-          } catch {
-            return undefined;
-          }
-        })
-        .reverse()
-        .find((item: any) => item?.elements);
       operation = {
         ref: snapshot.elements.find(
           (e: any) => e.tag === "DIV" && e.label.startsWith("Verbatim fixture"),
@@ -200,245 +161,168 @@ test("real Agent worker uses Chrome tools and returns captured platform text", a
             }
           : undefined;
     }
-    res.writeHead(200, { "Content-Type": "text/event-stream" });
-    const chunk = (delta: any, reason: string | null) =>
-      res.write(
-        `data: ${JSON.stringify({ id: `fixture-${count}`, object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta, finish_reason: reason }] })}\n\n`,
-      );
-    chunk(
-      {
-        role: "assistant",
-        ...(operation
-          ? {
-              tool_calls: [
-                {
-                  index: 0,
-                  id: `call-${count++}`,
-                  type: "function",
-                  function: {
-                    name: citations ? "capture_search_sources" : "browser",
-                    arguments: JSON.stringify(operation),
-                  },
-                },
-              ],
-            }
-          : {
-              content:
-                !reading && turn >= 7 && invalidOutputs++ === 0
-                  ? "Incomplete JSON {"
-                  : JSON.stringify(reply),
-            }),
-      },
-      null,
+    complete(
+      res,
+      operation
+        ? {
+            name: citations ? "capture_search_sources" : "browser",
+            id: `call-${count++}`,
+            args: operation,
+          }
+        : {
+            content:
+              !reading && turn >= 7 && invalidOutputs++ === 0
+                ? "Incomplete JSON {"
+                : JSON.stringify(reply),
+          },
+      `fixture-${count}`,
     );
-    chunk({}, operation ? "tool_calls" : "stop");
-    res.end("data: [DONE]\n\n");
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const endpoint = `http://127.0.0.1:${(server.address() as any).port}/v1`;
-  const app = await electron.launch({
-    args: [resolve("build/test-workers/browser-app.mjs")],
-    env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-  });
-  try {
-    await app.firstWindow();
-    const result = await app.evaluate(
-      async (_electron, endpoint) =>
-        (globalThis as any).runBrowserFixture(endpoint),
-      endpoint,
-    );
-    expect(result.output.platformPrompt).toBe(question);
-    expect(result.output.rawReply).toBe(
-      "Verbatim fixture AI answer\n\nA source post",
-    );
-    expect(result.captures[0]).toBe(result.output.rawReply);
-    expect(result.captures).toHaveLength(2);
-    expect(result.progress.find((entry: any) => entry.rawReply).rawReply).toBe(
-      result.output.rawReply,
-    );
-    expect(
-      result.progress.find((entry: any) => entry.rawReply).citationExtraction
-        .state,
-    ).toBe("running");
-    expect(result.validated.citationExtraction.state).toBe("completed");
-    expect(mixedRejected).toBe(true);
-    expect(
-      result.fills.filter((value: string) => value === question),
-    ).toHaveLength(1);
-    expect(invalidOutputs).toBeGreaterThanOrEqual(2);
-    expect(result.observed).toContainEqual([
-      "https://x.com/fixture/status/123456789?s=popup",
-      "Fixture source page",
-    ]);
-    expect(result.validated.candidates).toHaveLength(1);
-    expect(result.validated.candidates[0].postKey).toBe("x:123456789");
-    expect(result.validated.warnings).toHaveLength(1);
-    expect(result.source.contentBlocks[0].text).toBe(
-      "# Fixture post\n\nVerbatim post body with original punctuation。",
-    );
-    expect(result.remainingTemporaryTabs).toBe(0);
-    expect(result.xhsSource.sourceUrl).toBe(
-      "https://www.xiaohongshu.com/explore/abcdef1234567890abcdef12",
-    );
-    expect(result.xhsSource.contentBlocks[0].text).toBe(
-      "Fixture note with original access parameter。",
-    );
-    expect(readingUsesSearchEntry).toBe(false);
-    expect(transientFailures).toBe(1);
-    const files = await readdir(root, { recursive: true });
-    const htmlFiles = files.filter(
-      (name) => name.endsWith(".html") && name.includes("executions"),
-    );
-    expect(htmlFiles.length).toBeGreaterThanOrEqual(3);
-    for (const name of htmlFiles) {
-      const html = await readFile(join(root, name), "utf8");
-      expect(html.toLowerCase()).toContain("<html");
-      await info.attach(`pi-${htmlFiles.indexOf(name)}.html`, {
-        body: html,
-        contentType: "text/html",
-      });
-    }
-    await info.attach("agent-browser-result", {
-      body: JSON.stringify(result, null, 2),
-      contentType: "application/json",
+  const result = await app.evaluate(
+    async (_electron, endpoint) =>
+      (globalThis as any).runBrowserFixture(endpoint),
+    endpoint,
+  );
+  expect(result.output.platformPrompt).toBe(question);
+  expect(result.output.rawReply).toBe(
+    "Verbatim fixture AI answer\n\nA source post",
+  );
+  expect(result.captures[0]).toBe(result.output.rawReply);
+  expect(result.captures).toHaveLength(2);
+  expect(result.progress.find((entry: any) => entry.rawReply).rawReply).toBe(
+    result.output.rawReply,
+  );
+  expect(
+    result.progress.find((entry: any) => entry.rawReply).citationExtraction
+      .state,
+  ).toBe("running");
+  expect(result.validated.citationExtraction.state).toBe("completed");
+  expect(mixedRejected).toBe(true);
+  expect(
+    result.fills.filter((value: string) => value === question),
+  ).toHaveLength(1);
+  expect(invalidOutputs).toBeGreaterThanOrEqual(2);
+  expect(result.observed).toContainEqual([
+    "https://x.com/fixture/status/123456789?s=popup",
+    "Fixture source page",
+  ]);
+  expect(result.validated.candidates).toHaveLength(1);
+  expect(result.validated.candidates[0].postKey).toBe("x:123456789");
+  expect(result.validated.warnings).toHaveLength(1);
+  expect(result.source.contentBlocks[0].text).toBe(
+    "# Fixture post\n\nVerbatim post body with original punctuation。",
+  );
+  expect(result.remainingTemporaryTabs).toBe(0);
+  expect(result.xhsSource.sourceUrl).toBe(
+    "https://www.xiaohongshu.com/explore/abcdef1234567890abcdef12",
+  );
+  expect(result.xhsSource.contentBlocks[0].text).toBe(
+    "Fixture note with original access parameter。",
+  );
+  expect(readingUsesSearchEntry).toBe(false);
+  expect(transientFailures).toBe(1);
+  const files = await readdir(root, { recursive: true });
+  const htmlFiles = files.filter(
+    (name) => name.endsWith(".html") && name.includes("executions"),
+  );
+  expect(htmlFiles.length).toBeGreaterThanOrEqual(3);
+  for (const name of htmlFiles) {
+    const html = await readFile(join(root, name), "utf8");
+    expect(html.toLowerCase()).toContain("<html");
+    await info.attach(`pi-${htmlFiles.indexOf(name)}.html`, {
+      body: html,
+      contentType: "text/html",
     });
-  } finally {
-    await app.close();
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    await rm(root, { recursive: true, force: true });
   }
+  await info.attach("agent-browser-result", {
+    body: JSON.stringify(result, null, 2),
+    contentType: "application/json",
+  });
 });
 
 // Failure: a model fills the success template with empty capture IDs after an
 // observed login redirect, then output correction hides the actionable cause.
-test("observed X login redirect preserves login_required and its native trace", async ({}, info) => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-login-e2e-"));
+test("observed X login redirect preserves login_required and its native trace", async ({
+  agent,
+  profile: root,
+}, info) => {
   let requests = 0;
   const observations: unknown[] = [];
-  const server = createServer(async (req, res) => {
-    let raw = "";
-    for await (const chunk of req) raw += chunk;
-    const input = JSON.parse(raw);
+  const { app, endpoint } = await agent("browser", (input, res) => {
     requests++;
     observations.push(...input.messages.filter((m: any) => m.role === "tool"));
     const hasTool = input.messages.some((m: any) => m.role === "tool");
-    const delta = hasTool
-      ? {
-          role: "assistant",
-          content: JSON.stringify({
-            platformPrompt: "",
-            replyCaptureId: "",
-            candidates: [],
-          }),
-        }
-      : {
-          role: "assistant",
-          tool_calls: [
-            {
-              index: 0,
-              id: "navigate",
-              type: "function",
-              function: {
-                name: "browser",
-                arguments: JSON.stringify({
-                  action: "navigate",
-                  value: "https://x.com/i/grok",
-                }),
-              },
-            },
-          ],
-        };
-    res.writeHead(200, { "Content-Type": "text/event-stream" });
-    for (const [part, reason] of [
-      [delta, null],
-      [{}, hasTool ? "stop" : "tool_calls"],
-    ])
-      res.write(
-        `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", model: "fixture", created: 1, choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`,
-      );
-    res.end("data: [DONE]\n\n");
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const app = await electron.launch({
-    args: [resolve("build/test-workers/browser-app.mjs")],
-    env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-  });
-  try {
-    await app.firstWindow();
-    const outcome = await app.evaluate(
-      async (_e, endpoint) =>
-        (globalThis as any).runLoginRedirectFixture(endpoint),
-      `http://127.0.0.1:${(server.address() as any).port}/v1`,
+    complete(
+      res,
+      hasTool
+        ? {
+            content: JSON.stringify({
+              platformPrompt: "",
+              replyCaptureId: "",
+              candidates: [],
+            }),
+          }
+        : {
+            name: "browser",
+            id: "navigate",
+            args: { action: "navigate", value: "https://x.com/i/grok" },
+          },
     );
-    await info.attach("observed-tools.json", {
-      body: JSON.stringify(observations),
-      contentType: "application/json",
-    });
-    expect(outcome).toBe("login_required");
-    expect(
-      await app.evaluate(() => (globalThis as any).lastReadingDiagnostic),
-    ).toMatchObject({
-      code: "login_required",
-      stage: "access",
-      actions: ["sign_in"],
-    });
-    expect(requests).toBe(2);
-    const files = (await readdir(root, { recursive: true })).filter((name) =>
-      name.endsWith("session.html"),
-    );
-    expect(files).toHaveLength(1);
-    await info.attach("login-redirect-pi.html", {
-      body: await readFile(join(root, files[0]), "utf8"),
-      contentType: "text/html",
-    });
-  } finally {
-    await app.close();
-    server.closeAllConnections();
-    await new Promise<void>((done) => server.close(() => done()));
-    await rm(root, { recursive: true, force: true });
-  }
+  });
+  const outcome = await app.evaluate(
+    async (_e, endpoint) =>
+      (globalThis as any).runLoginRedirectFixture(endpoint),
+    endpoint,
+  );
+  await info.attach("observed-tools.json", {
+    body: JSON.stringify(observations),
+    contentType: "application/json",
+  });
+  expect(outcome).toBe("login_required");
+  expect(
+    await app.evaluate(() => (globalThis as any).lastReadingDiagnostic),
+  ).toMatchObject({
+    code: "login_required",
+    stage: "access",
+    actions: ["sign_in"],
+  });
+  expect(requests).toBe(2);
+  const files = (await readdir(root, { recursive: true })).filter((name) =>
+    name.endsWith("session.html"),
+  );
+  expect(files).toHaveLength(1);
+  await info.attach("login-redirect-pi.html", {
+    body: await readFile(join(root, files[0]), "utf8"),
+    contentType: "text/html",
+  });
 });
 
 // Failure: exhausted model transport retries are mislabeled as platform login.
-test("exhausted model transport retries retain a distinct failure code", async ({}, info) => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-network-e2e-"));
+test("exhausted model transport retries retain a distinct failure code", async ({
+  agent,
+  profile: root,
+}, info) => {
   let requests = 0;
-  const server = createServer(async (req, res) => {
-    for await (const _chunk of req) {
-    }
+  const { app, endpoint } = await agent("browser", (input, res) => {
     requests++;
     res.writeHead(503, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: { message: "fetch failed" } }));
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const app = await electron.launch({
-    args: [resolve("build/test-workers/browser-app.mjs")],
-    env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
+  const outcome = await app.evaluate(
+    async (_e, endpoint) =>
+      (globalThis as any).runLoginRedirectFixture(endpoint),
+    endpoint,
+  );
+  expect(outcome).toBe("model_connection_failed");
+  expect(requests).toBe(3);
+  const files = (await readdir(root, { recursive: true })).filter((name) =>
+    name.endsWith("session.html"),
+  );
+  expect(files).toHaveLength(1);
+  await info.attach("network-failure-pi.html", {
+    body: await readFile(join(root, files[0]), "utf8"),
+    contentType: "text/html",
   });
-  try {
-    await app.firstWindow();
-    const outcome = await app.evaluate(
-      async (_e, endpoint) =>
-        (globalThis as any).runLoginRedirectFixture(endpoint),
-      `http://127.0.0.1:${(server.address() as any).port}/v1`,
-    );
-    expect(outcome).toBe("model_connection_failed");
-    expect(requests).toBe(3);
-    const files = (await readdir(root, { recursive: true })).filter((name) =>
-      name.endsWith("session.html"),
-    );
-    expect(files).toHaveLength(1);
-    await info.attach("network-failure-pi.html", {
-      body: await readFile(join(root, files[0]), "utf8"),
-      contentType: "text/html",
-    });
-  } finally {
-    await app.close();
-    server.closeAllConnections();
-    await new Promise<void>((done) => server.close(() => done()));
-    await rm(root, { recursive: true, force: true });
-  }
 });
 
 // Failure paths are defined before implementing the separate citation phase:
@@ -458,18 +342,17 @@ for (const mode of [
   "worker-exit",
   "page-close",
 ] as const) {
-  test(`citation phase preserves answer and handles ${mode}`, async ({}, info) => {
-    const root = await mkdtemp(join(tmpdir(), `postrove-citations-${mode}-`));
+  test(`citation phase preserves answer and handles ${mode}`, async ({
+    agent,
+    profile: root,
+  }, info) => {
     let requests = 0;
     let phaseTwoRequests = 0;
     let disclosureClicked = false;
     let savedSourceAttempted = false;
     const prompts: string[] = [];
     const observations: any[] = [];
-    const server = createServer(async (req, res) => {
-      let raw = "";
-      for await (const chunk of req) raw += chunk;
-      const input = JSON.parse(raw);
+    const { app, endpoint } = await agent("browser", (input, res) => {
       requests++;
       const users = input.messages
         .filter((m: any) => m.role === "user")
@@ -478,19 +361,7 @@ for (const mode of [
         s.includes("CITATION EXTRACTION"),
       );
       prompts.push(...users);
-      const tools = input.messages
-        .filter((m: any) => m.role === "tool")
-        .map((m: any) => {
-          try {
-            return JSON.parse(
-              typeof m.content === "string"
-                ? m.content
-                : m.content.map((p: any) => p.text).join("\n"),
-            );
-          } catch {
-            return {};
-          }
-        });
+      const tools = toolResults(input);
       const last = tools.at(-1);
       observations.push({
         citations,
@@ -715,40 +586,19 @@ for (const mode of [
           operation = { action: "click", ref: findRef("Ask") };
         else operation = { action: "snapshot" };
       }
-      const delta = operation
-        ? {
-            role: "assistant",
-            tool_calls: [
-              {
-                index: 0,
-                id: `call-${requests}`,
-                type: "function",
-                function: { name, arguments: JSON.stringify(operation) },
-              },
-            ],
-          }
-        : { role: "assistant", content: JSON.stringify(output) };
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      for (const [part, reason] of [
-        [delta, null],
-        [{}, operation ? "tool_calls" : "stop"],
-      ])
-        res.write(
-          `data: ${JSON.stringify({ id: `fixture-${requests}`, object: "chat.completion.chunk", model: "fixture", created: 1, choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`,
-        );
-      res.end("data: [DONE]\n\n");
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    const app = await electron.launch({
-      args: [resolve("build/test-workers/browser-app.mjs")],
-      env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
+      complete(
+        res,
+        operation
+          ? { name, id: `call-${requests}`, args: operation }
+          : { content: JSON.stringify(output) },
+        `fixture-${requests}`,
+      );
     });
     try {
-      await app.firstWindow();
       const outcome = await app.evaluate(
         async (_e, input) => (globalThis as any).runCitationFixture(input),
         {
-          endpoint: `http://127.0.0.1:${(server.address() as any).port}/v1`,
+          endpoint,
           mode,
         },
       );
@@ -851,10 +701,6 @@ for (const mode of [
         body: JSON.stringify(observations, null, 2),
         contentType: "application/json",
       });
-      await app.close();
-      server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
-      await rm(root, { recursive: true, force: true });
     }
   });
 }
@@ -871,8 +717,10 @@ for (const mode of [
   "growing-answer",
   "link-failure",
 ] as const) {
-  test(`citation safety handles ${mode}`, async ({}, info) => {
-    const root = await mkdtemp(join(tmpdir(), `postrove-safety-${mode}-`));
+  test(`citation safety handles ${mode}`, async ({
+    agent,
+    profile: root,
+  }, info) => {
     let answerStep = 0;
     let citationStep = 0;
     let requests = 0;
@@ -883,23 +731,8 @@ for (const mode of [
     let failingClickAttempted = false;
     let failingClickObserved = false;
     let priorSourceRef: string | undefined;
-    const server = createServer(async (req, res) => {
-      let raw = "";
-      for await (const chunk of req) raw += chunk;
-      const input = JSON.parse(raw);
-      const tools = input.messages
-        .filter((m: any) => m.role === "tool")
-        .map((m: any) => {
-          try {
-            return JSON.parse(
-              typeof m.content === "string"
-                ? m.content
-                : m.content.map((c: any) => c.text).join("\n"),
-            );
-          } catch {
-            return {};
-          }
-        });
+    const { app, endpoint } = await agent("browser", async (input, res) => {
+      const tools = toolResults(input);
       const last = tools.at(-1);
       if (
         mode === "growing-answer" &&
@@ -1133,94 +966,62 @@ for (const mode of [
         info.outputPath("operations.json"),
         JSON.stringify(operationLog, null, 2),
       );
-      const delta = operation
-        ? {
-            role: "assistant",
-            tool_calls: [
-              {
-                index: 0,
-                id: `safety-${++requests}`,
-                type: "function",
-                function: { name, arguments: JSON.stringify(operation) },
-              },
-            ],
-          }
-        : { role: "assistant", content: JSON.stringify(output) };
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      for (const [part, reason] of [
-        [delta, null],
-        [{}, operation ? "tool_calls" : "stop"],
-      ])
-        res.write(
-          `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", model: "fixture", created: 1, choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`,
-        );
-      res.end("data: [DONE]\n\n");
+      complete(
+        res,
+        operation
+          ? { name, id: `safety-${++requests}`, args: operation }
+          : { content: JSON.stringify(output) },
+      );
     });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    const app = await electron.launch({
-      args: [resolve("build/test-workers/browser-app.mjs")],
-      env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-    });
-    try {
-      await app.firstWindow();
-      const outcome = await app.evaluate(
-        async (_e, input) =>
-          (globalThis as any).runCitationSafetyFixture(input),
-        {
-          endpoint: `http://127.0.0.1:${(server.address() as any).port}/v1`,
-          mode,
-        },
-      );
-      if (mode === "link-failure") expect(failingClickObserved).toBe(true);
-      if (mode === "growing-answer") {
-        expect(growingReplyRejected).toBe(true);
-        expect(outcome.replyUpdates).toBe(1);
-      }
-      if (["dynamic-sidebar", "generation-reuse"].includes(mode)) {
-        expect(hostileRefs).not.toHaveLength(0);
-        expect(hostileCaptureRejected).toBe(true);
-      }
-      if (mode === "generation-reuse") {
-        expect(outcome.entryLoads).toBeGreaterThanOrEqual(2);
-        expect(hostileRefs[0]).toBe(priorSourceRef);
-      }
-      expect(
-        outcome.progress.find((entry: any) => entry.rawReply).rawReply,
-      ).toBe(
-        "Complete final answer from the platform with separately disclosed sources.",
-      );
-      expect(outcome.result.rawReply).toBe(
-        outcome.progress.find((entry: any) => entry.rawReply).rawReply,
-      );
-      expect(outcome.remainingPages).toBe(0);
-      expect(outcome.result.citationExtraction.state).toBe(
-        mode === "expanded-empty" ? "empty" : "failed",
-      );
-      expect(
-        outcome.result.candidates.some((c: any) =>
-          c.url.includes("/unrelated/status/"),
-        ),
-      ).toBe(false);
-      expect(outcome.result.candidates).toHaveLength(
-        ["generation-reuse", "link-failure"].includes(mode) ? 1 : 0,
-      );
-      await info.attach(`${mode}-result.json`, {
-        body: JSON.stringify(outcome, null, 2),
-        contentType: "application/json",
-      });
-      for (const file of (await readdir(root, { recursive: true })).filter(
-        (f) => f.endsWith("session.html"),
-      ))
-        await info.attach(`${mode}-pi.html`, {
-          body: await readFile(join(root, file), "utf8"),
-          contentType: "text/html",
-        });
-    } finally {
-      await app.close();
-      server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
-      await rm(root, { recursive: true, force: true });
+    const outcome = await app.evaluate(
+      async (_e, input) => (globalThis as any).runCitationSafetyFixture(input),
+      {
+        endpoint,
+        mode,
+      },
+    );
+    if (mode === "link-failure") expect(failingClickObserved).toBe(true);
+    if (mode === "growing-answer") {
+      expect(growingReplyRejected).toBe(true);
+      expect(outcome.replyUpdates).toBe(1);
     }
+    if (["dynamic-sidebar", "generation-reuse"].includes(mode)) {
+      expect(hostileRefs).not.toHaveLength(0);
+      expect(hostileCaptureRejected).toBe(true);
+    }
+    if (mode === "generation-reuse") {
+      expect(outcome.entryLoads).toBeGreaterThanOrEqual(2);
+      expect(hostileRefs[0]).toBe(priorSourceRef);
+    }
+    expect(outcome.progress.find((entry: any) => entry.rawReply).rawReply).toBe(
+      "Complete final answer from the platform with separately disclosed sources.",
+    );
+    expect(outcome.result.rawReply).toBe(
+      outcome.progress.find((entry: any) => entry.rawReply).rawReply,
+    );
+    expect(outcome.remainingPages).toBe(0);
+    expect(outcome.result.citationExtraction.state).toBe(
+      mode === "expanded-empty" ? "empty" : "failed",
+    );
+    expect(
+      outcome.result.candidates.some((c: any) =>
+        c.url.includes("/unrelated/status/"),
+      ),
+    ).toBe(false);
+    expect(outcome.result.candidates).toHaveLength(
+      ["generation-reuse", "link-failure"].includes(mode) ? 1 : 0,
+    );
+    await info.attach(`${mode}-result.json`, {
+      body: JSON.stringify(outcome, null, 2),
+      contentType: "application/json",
+    });
+    for (const file of (await readdir(root, { recursive: true })).filter((f) =>
+      f.endsWith("session.html"),
+    ))
+      await info.attach(`${mode}-pi.html`, {
+        body: await readFile(join(root, file), "utf8"),
+        contentType: "text/html",
+      });
   });
 }
 
@@ -1243,38 +1044,22 @@ for (const mode of [
   "inline-stale-spa",
   "card-button-failure",
 ]) {
-  test(`XHS source admission ${mode}`, async ({}, info) => {
+  test(`XHS source admission ${mode}`, async ({ agent }, info) => {
     if (mode === "card-404") test.setTimeout(120_000);
-    const root = await mkdtemp(join(tmpdir(), "postrove-admission-e2e-"));
     const observations: any[] = [];
     let sequence = 0;
     let visited = false;
     let openedPanel = false;
     const sourceUrl =
       "https://www.xiaohongshu.com/explore/abcdef1234567890abcdef12";
-    const server = createServer(async (req, res) => {
-      let raw = "";
-      for await (const part of req) raw += part;
-      const input = JSON.parse(raw);
+    const { app, endpoint } = await agent("browser", (input, res) => {
       const users = input.messages
         .filter((m: any) => m.role === "user")
         .map((m: any) => JSON.stringify(m.content));
       const citations = users.some((s: string) =>
         s.includes("CITATION EXTRACTION"),
       );
-      const tools = input.messages
-        .filter((m: any) => m.role === "tool")
-        .map((m: any) => {
-          try {
-            return JSON.parse(
-              typeof m.content === "string"
-                ? m.content
-                : m.content.map((p: any) => p.text).join("\n"),
-            );
-          } catch {
-            return {};
-          }
-        });
+      const tools = toolResults(input);
       const last = tools.at(-1);
       observations.push({
         mode,
@@ -1452,113 +1237,81 @@ for (const mode of [
           platformPrompt: "Find original cited notes",
           replyCaptureId: tools.find((t: any) => t.captureId).captureId,
         };
-      const delta = {
-        role: "assistant",
-        ...(operation
-          ? {
-              tool_calls: [
-                {
-                  index: 0,
-                  id: `admission-${sequence++}`,
-                  type: "function",
-                  function: { name, arguments: JSON.stringify(operation) },
-                },
-              ],
-            }
-          : { content: JSON.stringify(output) }),
-      };
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      for (const [part, reason] of [
-        [delta, null],
-        [{}, operation ? "tool_calls" : "stop"],
-      ])
-        res.write(
-          `data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: "fixture", choices: [{ index: 0, delta: part, finish_reason: reason }] })}\n\n`,
-        );
-      res.end("data: [DONE]\n\n");
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    const app = await electron.launch({
-      args: [resolve("build/test-workers/browser-app.mjs")],
-      env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
-    });
-    try {
-      await app.firstWindow();
-      const outcome = await app.evaluate(
-        async (_e, input) => (globalThis as any).runXhsAdmissionFixture(input),
-        {
-          mode,
-          endpoint: `http://127.0.0.1:${(server.address() as any).port}/v1`,
-        },
+      complete(
+        res,
+        operation
+          ? { name, id: `admission-${sequence++}`, args: operation }
+          : { content: JSON.stringify(output) },
       );
-      await info.attach("xhs-source-admission", {
-        body: JSON.stringify({ outcome, observations }, null, 2),
-        contentType: "application/json",
-      });
-      if (["inline-404", "collect-404", "card-404"].includes(mode))
-        expect(outcome.visits.some((visit: any) => visit.path === "/404")).toBe(
-          true,
-        );
-      if (mode === "collect-404") {
-        expect(outcome.result.state).toBe("failed");
-        expect(outcome.result.failureStage).toBe("source");
-        expect(outcome.result.message).toContain("300031");
-        expect(outcome.result.message).toContain("当前笔记暂时无法浏览");
-        expect(outcome.result.materials ?? []).toHaveLength(0);
-      } else {
-        expect(outcome.result.rawReply).toContain("Captured platform answer");
-        expect(outcome.result.rawReply).toContain("A cited note");
+    });
+    const outcome = await app.evaluate(
+      async (_e, input) => (globalThis as any).runXhsAdmissionFixture(input),
+      {
+        mode,
+        endpoint,
+      },
+    );
+    await info.attach("xhs-source-admission", {
+      body: JSON.stringify({ outcome, observations }, null, 2),
+      contentType: "application/json",
+    });
+    if (["inline-404", "collect-404", "card-404"].includes(mode))
+      expect(outcome.visits.some((visit: any) => visit.path === "/404")).toBe(
+        true,
+      );
+    if (mode === "collect-404") {
+      expect(outcome.result.state).toBe("failed");
+      expect(outcome.result.failureStage).toBe("source");
+      expect(outcome.result.message).toContain("300031");
+      expect(outcome.result.message).toContain("当前笔记暂时无法浏览");
+      expect(outcome.result.materials ?? []).toHaveLength(0);
+    } else {
+      expect(outcome.result.rawReply).toContain("Captured platform answer");
+      expect(outcome.result.rawReply).toContain("A cited note");
+      expect(
+        outcome.progress.find((entry: any) => entry.rawReply).rawReply,
+      ).toBe(outcome.result.rawReply);
+      const admitted = [
+        "card-preferred",
+        "inline-readable",
+        "bare-404-card",
+        "card-button",
+        "card-button-failure",
+      ].includes(mode);
+      expect(outcome.result.candidates).toHaveLength(admitted ? 1 : 0);
+      if (mode === "card-404") {
         expect(
-          outcome.progress.find((entry: any) => entry.rawReply).rawReply,
-        ).toBe(outcome.result.rawReply);
-        const admitted = [
+          outcome.visits.filter((v: any) => v.path.includes("/explore/"))
+            .length,
+        ).toBeGreaterThanOrEqual(2);
+        expect(observations.some((o) => o.toolError)).toBe(true);
+      }
+      expect(outcome.result.citationExtraction.state).toBe(
+        admitted && mode !== "card-button-failure" ? "completed" : "failed",
+      );
+      if (
+        [
           "card-preferred",
-          "inline-readable",
           "bare-404-card",
           "card-button",
           "card-button-failure",
-        ].includes(mode);
-        expect(outcome.result.candidates).toHaveLength(admitted ? 1 : 0);
-        if (mode === "card-404") {
-          expect(
-            outcome.visits.filter((v: any) => v.path.includes("/explore/"))
-              .length,
-          ).toBeGreaterThanOrEqual(2);
-          expect(observations.some((o) => o.toolError)).toBe(true);
-        }
-        expect(outcome.result.citationExtraction.state).toBe(
-          admitted && mode !== "card-button-failure" ? "completed" : "failed",
+        ].includes(mode)
+      ) {
+        expect(outcome.result.candidates[0].url).toBe(
+          sourceUrl + "?xsec_token=fictional-card-token&xsec_source=pc_search",
         );
-        if (
-          [
-            "card-preferred",
-            "bare-404-card",
-            "card-button",
-            "card-button-failure",
-          ].includes(mode)
-        ) {
-          expect(outcome.result.candidates[0].url).toBe(
-            sourceUrl +
-              "?xsec_token=fictional-card-token&xsec_source=pc_search",
-          );
-          expect(outcome.result.candidates[0].title).toBe("A cited note");
-          if (mode !== "card-button-failure")
-            expect(outcome.result.candidates[0].publishedAt).toBe("2026-10-12");
-        }
-        if (mode === "inline-readable")
-          expect(outcome.result.candidates[0].url).toBe(sourceUrl);
-        if (["inline-404", "card-404"].includes(mode))
-          expect(outcome.result.citationExtraction.error).toContain("300031");
-        if (visited)
-          expect(
-            outcome.visits.some((v: any) => v.path.startsWith("/explore/")),
-          ).toBe(true);
+        expect(outcome.result.candidates[0].title).toBe("A cited note");
+        if (mode !== "card-button-failure")
+          expect(outcome.result.candidates[0].publishedAt).toBe("2026-10-12");
       }
-    } finally {
-      await app.close();
-      server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
-      await rm(root, { recursive: true, force: true });
+      if (mode === "inline-readable")
+        expect(outcome.result.candidates[0].url).toBe(sourceUrl);
+      if (["inline-404", "card-404"].includes(mode))
+        expect(outcome.result.citationExtraction.error).toContain("300031");
+      if (visited)
+        expect(
+          outcome.visits.some((v: any) => v.path.startsWith("/explore/")),
+        ).toBe(true);
     }
   });
 }

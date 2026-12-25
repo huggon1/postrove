@@ -37,24 +37,19 @@ import {
   type SearchSection,
 } from "../shared/focus-search-contracts";
 import { FocusSearchStore } from "./storage/focus-search-store";
+import { topicListing } from "./services/focus-search/listing";
 import { FocusSearchService } from "./services/focus-search/service";
+import { registerPlatformIpc } from "./services/platform-ipc";
 import { PlatformBrowser } from "./services/platform-browser";
 import { BrowserAgent, type SearchProgress } from "./services/browser-agent";
 import { searchChannels } from "../shared/ipc-contracts";
 import { z } from "zod";
-import { handle } from "./ipc";
+import { handle, requests, isMainFrame } from "./ipc";
 import type { Language } from "../shared/language";
-import { app, clipboard, safeStorage, shell, utilityProcess } from "electron";
+import { app, clipboard, safeStorage, shell } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  channels,
-  modelChannels,
-  platformConnectionChannels,
-  readingSiteChannels,
-  xChannels,
-  xhsChannels,
-} from "../shared/ipc-contracts";
+import { modelChannels } from "../shared/ipc-contracts";
 import { TaskStore } from "./storage/task-store";
 import { ForwardingStore } from "./services/forwarding/store";
 import { ForwardingPipelineService } from "./services/forwarding/service";
@@ -66,18 +61,16 @@ import { registerTelegramIpc } from "./integrations/telegram/ipc";
 import { TaskService } from "./services/tasks/task-service";
 import { registerTaskIpc } from "./services/tasks/task-ipc";
 import { UnifiedTaskService } from "./services/tasks/unified-task-service";
-import {
-  createWorkerEnvironment,
-  configureMainModelNetwork,
-} from "./services/worker-environment";
+import { configureMainModelNetwork } from "./services/worker-environment";
 import { ModelService, ModelSettingsError } from "./services/model-service";
+import { legacySecretReader } from "./storage/legacy-secret";
 import { ModelStore } from "./storage/model-store";
 import {
   encodeLocalIntegrationSecret,
   migrateQueuedIntegrationSecrets,
   readLocalIntegrationSecret,
 } from "./storage/local-integration-secret";
-import { checkModel } from "./services/model-worker-client";
+import { checkModel, forkWorker } from "./services/model-worker-client";
 
 import { XhsAuth } from "./services/xhs-auth";
 import { resolveRuntimeLayout } from "./services/runtime-layout";
@@ -91,7 +84,6 @@ import {
   advisorIdSchema,
   allowsGuest,
   type AdvisorId,
-  platformConnectionIdSchema,
   platformConnections,
   legacyAdvisor,
 } from "../shared/advisor-contracts";
@@ -103,6 +95,7 @@ import {
   searchCitationInstruction,
 } from "../platforms/browser/prompts";
 import { Preferences } from "./runtime/preferences";
+import { platformProfile } from "./runtime/platform-profile";
 export async function initializeServices(
   changed: () => void,
   stage: (name: string) => void,
@@ -110,18 +103,8 @@ export async function initializeServices(
   onLanguage: (language: Language) => void,
 ) {
   const executionGate = new ExecutionGate();
-  let models: ModelService | undefined;
-  let forwarding: ForwardingPipelineService | undefined;
-  let telegram: TelegramService | undefined;
-  let feishu: FeishuService | undefined;
-  let telegramCredentials: TelegramCredentialStore | undefined;
-  let tasks: TaskService | undefined;
-  let taskView: UnifiedTaskService | undefined;
-  let xhsAuth: XhsAuth | undefined;
-  const preferences = new Preferences(
-    app.getPath("userData"),
-    app.getPreferredSystemLanguages(),
-  );
+  const root = app.getPath("userData");
+  const preferences = new Preferences(root, app.getPreferredSystemLanguages());
   await preferences.open();
   onLanguage(preferences.language);
   stage("runtime_layout");
@@ -137,44 +120,12 @@ export async function initializeServices(
     resourcesPath: process.resourcesPath,
     cwd: process.cwd(),
   });
-  const legacyIntegrationAvailable = () => {
-    if (
-      process.env.POSTROVE_TEST_DATA &&
-      process.env.POSTROVE_EVAL_DENY_KEYCHAIN === "1"
-    )
-      throw new Error("EV-14: legacy Safe Storage access attempted");
-    return (
-      safeStorage.isEncryptionAvailable() &&
-      (process.platform !== "linux" ||
-        safeStorage.getSelectedStorageBackend() !== "basic_text")
-    );
-  };
-  const decryptLegacyIntegration = (value: string) => {
-    if (!legacyIntegrationAvailable())
-      throw new Error("旧凭据需要一次钥匙串读取");
-    if (
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-        value,
-      )
-    )
-      throw new Error("旧凭据格式无效");
-    return safeStorage.decryptString(Buffer.from(value, "base64"));
-  };
+  const readLegacy = legacySecretReader(() => safeStorage);
 
   const restoreModelNetwork = configureMainModelNetwork();
-  models = new ModelService({
-    root: join(app.getPath("userData"), "pi"),
-    storage: new ModelStore(
-      join(app.getPath("userData"), "model-connection.enc"),
-      {
-        available: () =>
-          safeStorage.isEncryptionAvailable() &&
-          (process.platform !== "linux" ||
-            safeStorage.getSelectedStorageBackend() !== "basic_text"),
-        encrypt: (text) => safeStorage.encryptString(text),
-        decrypt: (bytes) => safeStorage.decryptString(bytes),
-      },
-    ),
+  const models = new ModelService({
+    root: join(root, "pi"),
+    storage: new ModelStore(join(root, "model-connection.enc"), readLegacy),
     openLogin: (url) => shell.openExternal(url),
     check: checkModel,
     changed,
@@ -182,27 +133,26 @@ export async function initializeServices(
   stage("model_connection");
   await models.open();
 
-  xhsAuth = new XhsAuth(
-    join(app.getPath("userData"), "xiaohongshu"),
+  const session = await platformProfile(root);
+  const xhsAuth = new XhsAuth(
+    session.reader,
     runtimeLayout.runtimeRoot,
     changed,
   );
 
-  const browser = new PlatformBrowser(
-    join(app.getPath("userData"), "platform-browser"),
-    changed,
-    xhsAuth,
-    { headless: () => !preferences.taskBrowserVisible },
-  );
-  const imageRoot = join(app.getPath("userData"), "material-images");
+  const browser = new PlatformBrowser(session.browser, changed, xhsAuth, {
+    headless: () => !preferences.taskBrowserVisible,
+    isolated: session.isolated,
+  });
+  const imageRoot = join(root, "material-images");
   registerMaterialImages(imageRoot);
   const contentService = new ContentService(
-    () => models!.acquire(),
-    join(app.getPath("userData"), "browser-traces"),
+    () => models.acquire(),
+    join(root, "browser-traces"),
   );
   const speech = new SpeechService({
     runtimeRoot: runtimeLayout.runtimeRoot,
-    dataDir: app.getPath("userData"),
+    dataDir: root,
   });
   const speechFallback = new VideoSpeechFallback(
     runtimeLayout.runtimeRoot,
@@ -210,12 +160,12 @@ export async function initializeServices(
   );
   const transcripts = new YoutubeTranscriptReader(
     runtimeLayout.runtimeRoot,
-    join(app.getPath("userData"), "capture-evidence"),
+    join(root, "capture-evidence"),
     undefined,
     speechFallback,
   );
   const results = new ResultPublisher(
-    join(app.getPath("userData"), "results"),
+    join(root, "results"),
     imageRoot,
     transcripts.evidenceRoot,
   );
@@ -223,14 +173,14 @@ export async function initializeServices(
   const browserAgent = new BrowserAgent(
     browser,
     join(__dirname, "../worker/jobs/browser/worker-entry.mjs"),
-    join(app.getPath("userData"), "browser-traces"),
+    join(root, "browser-traces"),
     async (url, signal) => {
-      if (!xhsAuth!.installed())
+      if (!xhsAuth.installed())
         throw new ReadingFailure(
           readingDiagnostic("component_missing", "readiness"),
           "小红书组件不可用",
         );
-      const source = await createXhsAdapter(await xhsAuth!.connect(), {
+      const source = await createXhsAdapter(await xhsAuth.connect(), {
         id: new URL(url).pathname.split("/").filter(Boolean).at(-1)!,
         token: new URL(url).searchParams.get("xsec_token") ?? "",
       }).read("enhanced-reading", url, signal);
@@ -257,7 +207,7 @@ export async function initializeServices(
         images: content.images,
       };
     },
-    () => xhsAuth!.installed(),
+    () => xhsAuth.installed(),
     (input, signal, config, taskId) =>
       contentService.execute(
         input,
@@ -284,55 +234,38 @@ export async function initializeServices(
 
   const platformAccess = new PlatformAccess(browserAgent, browser, imageRoot);
 
-  const taskStore = new TaskStore(join(app.getPath("userData"), "tasks.json"));
+  const taskStore = new TaskStore(join(root, "tasks.json"));
   stage("tasks");
   await taskStore.open();
-  tasks = new TaskService(taskStore, changed);
+  const tasks = new TaskService(taskStore, changed);
   await tasks.recover();
 
-  const forwardingStore = new ForwardingStore(
-    join(app.getPath("userData"), "forwarding.json"),
-  );
+  const forwardingStore = new ForwardingStore(join(root, "forwarding.json"));
   stage("forwarding_store");
   await migrateQueuedIntegrationSecrets(
-    join(app.getPath("userData"), "forwarding.json"),
+    join(root, "forwarding.json"),
     "forwarding",
-    decryptLegacyIntegration,
+    readLegacy,
   );
   await forwardingStore.open();
-  forwarding = new ForwardingPipelineService({
+  const forwarding = new ForwardingPipelineService({
     executionGate,
-    traceRoot: join(app.getPath("userData"), "browser-traces"),
+    traceRoot: join(root, "browser-traces"),
     language: () => preferences.resolvedReadingLanguage,
-    publish: (detail) => results.publishReading(detail),
+    publish: (detail, history) => results.publishReading(detail, history),
     store: forwardingStore,
-    acquire: () => models!.acquire(),
-    spawn: (config) => {
-      const worker = utilityProcess.fork(
+    acquire: () => models.acquire(),
+    spawn: (config) =>
+      forkWorker(
         testWorkerRoot
           ? join(testWorkerRoot, "forwarding.mjs")
           : join(__dirname, "../worker/jobs/forwarding/worker-entry.mjs"),
-        [],
-        {
-          stdio: "pipe",
-          env: createWorkerEnvironment(
-            process.env,
-            runtimeLayout,
-            undefined,
-            config?.method === "pi" && config.useEnvironment,
-          ),
-        },
-      );
-      worker.stdout?.resume();
-      worker.stderr?.resume();
-      return worker;
-    },
+        config,
+        runtimeLayout,
+      ),
     changed,
     protectSensitive: async (value) => encodeLocalIntegrationSecret(value),
-    revealSensitive: async (value) => {
-      const local = readLocalIntegrationSecret(value);
-      return local ?? decryptLegacyIntegration(value);
-    },
+    revealSensitive: async (value) => readLocalIntegrationSecret(value),
     ...(profileMode === "test"
       ? {}
       : {
@@ -360,23 +293,20 @@ export async function initializeServices(
   });
   stage("forwarding_recovery");
   await forwarding.recover();
-  taskView = new UnifiedTaskService(tasks, forwarding);
+  const taskView = new UnifiedTaskService(tasks, forwarding);
 
-  const searchStore = new FocusSearchStore(
-    join(app.getPath("userData"), "focus-search.json"),
-  );
+  const searchStore = new FocusSearchStore(join(root, "focus-search.json"));
   await searchStore.open();
-  const advisorStore = new AdvisorStore(
-    join(app.getPath("userData"), "advisors.json"),
-  );
-  const usedAdvisors = new Set(
-    searchStore
-      .snapshot()
-      .reports.flatMap((report) =>
-        report.sections.map(
-          (section) =>
-            section.advisorId ??
-            legacyAdvisor(section.platform, section.promptLanguage),
+  const advisorStore = new AdvisorStore(join(root, "advisors.json"));
+  const usedAdvisors = searchStore.snapshot(
+    ({ reports }) =>
+      new Set(
+        reports.flatMap(({ sections }) =>
+          sections.map(
+            (section) =>
+              section.advisorId ??
+              legacyAdvisor(section.platform, section.promptLanguage),
+          ),
         ),
       ),
   );
@@ -400,7 +330,7 @@ export async function initializeServices(
         ),
     );
     return {
-      modelAuthorization: models!.currentAuthorizationIssue(),
+      modelAuthorization: models.currentAuthorizationIssue(),
       signInRequired: blocked.filter((id) => id !== undefined),
     };
   };
@@ -456,10 +386,10 @@ export async function initializeServices(
           },
           release: async () => {},
         };
-      const lease = await models!.acquire();
+      const lease = await models.acquire();
       const requireAuthorization = () => {
         if (
-          models!.currentAuthorizationIssue()?.connectionId ===
+          models.currentAuthorizationIssue()?.connectionId ===
           lease.authorization.connectionId
         )
           throw new Error("model_auth");
@@ -467,7 +397,7 @@ export async function initializeServices(
       return {
         modelAuthorization: lease.authorization,
         onModelAuthorizationFailure: () =>
-          models!.markAuthorizationFailed(lease.authorization),
+          models.markAuthorizationFailed(lease.authorization),
         content: async (
           input: import("../shared/content-contracts").ContentRequest,
           signal: AbortSignal,
@@ -523,7 +453,7 @@ export async function initializeServices(
           "sha256:" +
           createHash("sha256")
             .update(
-              await loadPlatformSkill(
+              loadPlatformSkill(
                 advisorRoutes.find(
                   (route) =>
                     route.id === routeId ||
@@ -544,67 +474,62 @@ export async function initializeServices(
             )
             .digest("hex"),
       }),
-      publish: (report) => results.publishSearch(report),
+      publish: (report, history) => results.publishSearch(report, history),
       executionGate,
       isParsedDeleted: (taskId) => {
-        const item = forwarding!.list().find((t) => t.taskId === taskId);
-        return !!item && deletions.hidden("parsed", item.materialId);
+        return forwardingStore.snapshot(({ tasks }) =>
+          tasks.some(
+            (task) =>
+              task.taskId === taskId &&
+              deletions.hidden("parsed", task.materialId),
+          ),
+        );
       },
     },
   );
   deletions = new RecordDeletions(
-    join(app.getPath("userData"), "record-deletions.json"),
+    join(root, "record-deletions.json"),
     changed,
-    (ref) => {
-      let taskId: string | undefined;
-      if (ref.kind === "task") taskId = ref.id;
-      if (ref.kind === "search")
-        taskId = search.reports().find((r) => r.reportId === ref.id)?.taskId;
-      if (ref.kind === "parsed")
-        taskId = forwarding!
-          .list()
-          .find((r) => r.materialId === ref.id)?.taskId;
-      const task = taskView!.snapshots().find((t) => t.taskId === taskId);
-      return task
-        ? {
-            taskId: task.taskId,
-            active: ["queued", "running", "awaiting_user"].includes(task.state),
-          }
-        : undefined;
+    () => {
+      const reading = forwarding.list();
+      return {
+        tasks: new Map(
+          taskView.snapshots(reading).map((task) => [task.taskId, task.state]),
+        ),
+        parsed: new Map(reading.map((task) => [task.materialId, task.taskId])),
+        search: searchStore.snapshot(
+          ({ reports }) =>
+            new Map(reports.map((report) => [report.reportId, report.taskId])),
+        ),
+      };
     },
-    async (taskId) => {
-      const task = taskView!.snapshots().find((t) => t.taskId === taskId);
-      if (task?.kind === "focus_search") await search.cancel(taskId);
-      else await forwarding!.cancel(taskId);
-    },
+    (taskId) =>
+      tasks.read(taskId)?.kind === "focus_search"
+        ? search.cancel(taskId)
+        : forwarding.cancel(taskId),
   );
   await deletions.open();
   await search.recover();
 
-  const telegramStore = new TelegramStore(
-    join(app.getPath("userData"), "telegram.json"),
-  );
+  const telegramStore = new TelegramStore(join(root, "telegram.json"));
   stage("telegram_store");
   await migrateQueuedIntegrationSecrets(
-    join(app.getPath("userData"), "telegram.json"),
+    join(root, "telegram.json"),
     "telegram",
-    decryptLegacyIntegration,
+    readLegacy,
   );
   await telegramStore.open();
-  telegramCredentials = new TelegramCredentialStore(
-    join(app.getPath("userData"), "telegram-bot-token.enc"),
-    {
-      isEncryptionAvailable: legacyIntegrationAvailable,
-      decryptString: (bytes) => safeStorage.decryptString(bytes),
-    },
+  const telegramCredentials = new TelegramCredentialStore(
+    join(root, "telegram-bot-token.enc"),
+    readLegacy,
   );
-  telegram = new TelegramService(
+  const telegram = new TelegramService(
     telegramStore,
-    () => telegramCredentials!.getBotToken(),
+    () => telegramCredentials.getBotToken(),
     telegramCredentials,
     {
       submit: async (request) => {
-        await forwarding!.submitTelegram(request);
+        await forwarding.submitTelegram(request);
       },
     },
     profileMode === "test" && process.env.POSTROVE_TEST_ENDPOINT
@@ -617,14 +542,12 @@ export async function initializeServices(
     changed,
   );
   stage("telegram_credentials");
-  if (profileMode === "installed" && (await telegramCredentials.getBotToken()))
-    await telegram.start();
+  const receiveTelegram =
+    profileMode === "installed" && !!(await telegramCredentials.getBotToken());
 
-  const feishuStore = new FeishuStore(
-    join(app.getPath("userData"), "feishu.json"),
-  );
+  const feishuStore = new FeishuStore(join(root, "feishu.json"));
   const feishuCredentials = new FeishuCredentialStore(
-    join(app.getPath("userData"), "feishu-credentials.json"),
+    join(root, "feishu-credentials.json"),
   );
   await feishuStore.open();
   await feishuCredentials.open();
@@ -632,24 +555,18 @@ export async function initializeServices(
     !app.isPackaged && profileMode === "test"
       ? process.env.POSTROVE_TEST_ENDPOINT
       : undefined;
-  feishu = new FeishuService({
+  const feishu = new FeishuService({
     channel: "feishu",
     store: feishuStore,
     credentials: feishuCredentials,
     adapter: (value) => new FeishuAdapter(value, botFixtureEndpoint),
     submit: async (request) => {
-      await forwarding!.submitBot(request);
+      await forwarding.submitBot(request);
     },
     protect: async (value) => encodeLocalIntegrationSecret(value),
-    reveal: async (value) => {
-      const result = readLocalIntegrationSecret(value);
-      if (result === undefined) throw new Error("Invalid local token");
-      return result;
-    },
+    reveal: async (value) => readLocalIntegrationSecret(value),
     changed,
   });
-  if (profileMode === "installed" && feishuCredentials.get())
-    await feishu.start();
 
   stage("ipc_registration");
   const expected = pathToFileURL(
@@ -658,12 +575,7 @@ export async function initializeServices(
   stage("task_ipc");
   for (const [key, channel] of Object.entries(capabilityChannels))
     handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
+      if (!isMainFrame(event, expected) || args.length)
         throw new Error("Invalid capability request");
       if (key === "speechView") return speechInstaller.view();
       if (key === "install") return speechInstaller.start();
@@ -679,25 +591,32 @@ export async function initializeServices(
         speechInstaller.view(),
       ]);
       return {
-        model: !!models!.view().current,
+        model: models.configured,
         chrome: !!chromeExecutable(),
-        readers: { youtube, bilibili: bili, xiaohongshu: xhsAuth!.installed() },
+        readers: { youtube, bilibili: bili, xiaohongshu: xhsAuth.installed() },
         speech: installation.readiness,
       };
     });
   registerTaskIpc(
     {
-      snapshots: () =>
-        taskView!
-          .snapshots()
+      snapshots: () => {
+        const reading = forwarding.list();
+        const sources = new Map(reading.map((task) => [task.taskId, task]));
+        const reports = searchStore.snapshot(
+          ({ reports }) =>
+            new Map(
+              reports.map(({ taskId, reportId, question }) => [
+                taskId,
+                { reportId, question },
+              ]),
+            ),
+        );
+        return taskView
+          .snapshots(reading)
           .filter((t) => !deletions.hidden("task", t.taskId))
           .map((task) => {
-            const report = search
-              .reports()
-              .find((r) => r.taskId === task.taskId);
-            const parsed = forwarding!
-              .list()
-              .find((r) => r.taskId === task.taskId);
+            const report = reports.get(task.taskId);
+            const parsed = sources.get(task.taskId);
             const resultDeleted = report
               ? deletions.hidden("search", report.reportId)
               : !!parsed && deletions.hidden("parsed", parsed.materialId);
@@ -705,57 +624,35 @@ export async function initializeServices(
               ...task,
               label:
                 report?.question ??
-                (parsed
-                  ? (forwarding!.read(task.taskId).task.report?.source.title ??
-                    parsed.target.sourceUrl)
-                  : task.label),
+                parsed?.reportTitle ??
+                parsed?.target.sourceUrl ??
+                task.label,
               result: resultDeleted ? undefined : task.result,
               resultDeleted,
             };
-          }),
+          });
+      },
       activities: (taskId) =>
-        deletions.hidden("task", taskId) ? [] : taskView!.activities(taskId),
+        deletions.hidden("task", taskId) ? [] : taskView.activities(taskId),
     },
     expected,
   );
-  for (const channel of Object.values(deletionChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame?.url !== expected ||
-        args.length !==
-          ([deletionChannels.view, deletionChannels.clearEnded].includes(
-            channel as "records:deletions" | "records:clear-ended",
-          )
-            ? 0
-            : 1)
-      )
-        return { ok: false, message: "Invalid record request" };
-      try {
-        let value: unknown;
-        if (channel === deletionChannels.view) value = deletions.pending();
-        if (channel === deletionChannels.delete)
-          value = await deletions.delete([recordRefSchema.parse(args[0])]);
-        if (channel === deletionChannels.undo)
-          await deletions.undo(z.string().uuid().parse(args[0]));
-        if (channel === deletionChannels.clearEnded)
-          value = await deletions.delete(
-            taskView!
-              .snapshots()
-              .filter((t) =>
-                ["completed", "failed", "cancelled"].includes(t.state),
-              )
-              .map((t) => ({ kind: "task" as const, id: t.taskId })),
-          );
-        return { ok: true, value };
-      } catch (error) {
-        return {
-          ok: false,
-          message:
-            error instanceof Error ? error.message : "Record operation failed",
-        };
-      }
-    });
+  const idSchema = z.string().uuid();
+  requests(
+    expected,
+    deletionChannels,
+    {
+      view: () => deletions.pending(),
+      delete: (ref) => deletions.delete([recordRefSchema.parse(ref)]),
+      undo: (id) => deletions.undo(idSchema.parse(id)),
+      clearEnded: () => deletions.delete("ended"),
+    },
+    {
+      invalid: "Invalid record request",
+      failed: (error) =>
+        error instanceof Error ? error.message : "Record operation failed",
+    },
+  );
   stage("forwarding_ipc");
   registerForwardingIpc(forwarding, expected, (materialId) =>
     deletions.hidden("parsed", materialId),
@@ -766,45 +663,48 @@ export async function initializeServices(
     [
       "feishu",
       {
-        status: () => feishu!.status(),
+        status: () => feishu.status(),
         save: async (value) => {
           const credentials = feishuCredentialsSchema.parse(value);
-          feishu!.cancelRegistration();
-          await feishu!.save(credentials);
+          feishu.cancelRegistration();
+          await feishu.save(credentials);
         },
         clear: async () => {
-          feishu!.cancelRegistration();
-          await feishu!.clear();
+          feishu.cancelRegistration();
+          await feishu.clear();
         },
-        verify: () => feishu!.verify(),
-        authorize: (id) => feishu!.authorize(id),
-        revoke: (id) => feishu!.revoke(id),
-        register: () => feishu!.startRegistration(botFixtureEndpoint),
-        cancelRegistration: () => feishu!.cancelRegistration(),
+        verify: () => feishu.verify(),
+        authorize: (id) => feishu.authorize(id),
+        revoke: (id) => feishu.revoke(id),
+        register: () => feishu.startRegistration(botFixtureEndpoint),
+        cancelRegistration: () => feishu.cancelRegistration(),
       },
     ],
   ]);
   registerBotIpc(botRegistry, expected);
 
-  handle("preferences:view", (event) => {
-    if (
-      event.senderFrame?.url !== expected ||
-      event.senderFrame !== event.sender.mainFrame
-    )
-      throw new Error("Invalid preferences request");
-    return preferences.view();
-  });
-  handle("preferences:save", async (event, language: unknown) => {
-    if (
-      event.senderFrame?.url !== expected ||
-      event.senderFrame !== event.sender.mainFrame
-    )
-      throw new Error("Invalid preferences request");
-    await preferences.save(language);
-    onLanguage(preferences.language);
-    changed();
-    return preferences.view();
-  });
+  for (const channel of [
+    "preferences:view",
+    "preferences:save",
+    "preferences:save-reading-language",
+    "preferences:save-task-browser",
+  ])
+    handle(channel, async (event, ...args) => {
+      if (
+        !isMainFrame(event, expected) ||
+        args.length !== (channel === "preferences:view" ? 0 : 1)
+      )
+        throw new Error("Invalid preferences request");
+      if (channel === "preferences:view") return preferences.view();
+      if (channel === "preferences:save") {
+        await preferences.save(args[0]);
+        onLanguage(preferences.language);
+      } else if (channel === "preferences:save-reading-language")
+        await preferences.saveReadingLanguage(args[0]);
+      else await preferences.saveTaskBrowserVisible(args[0]);
+      changed();
+      return preferences.view();
+    });
   for (const channel of [
     "advisors:view",
     "advisors:save",
@@ -813,8 +713,7 @@ export async function initializeServices(
   ])
     handle(channel, async (event, ...args: unknown[]) => {
       if (
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame?.url !== expected ||
+        !isMainFrame(event, expected) ||
         args.length !== (channel === "advisors:view" ? 0 : 1)
       )
         return { ok: false, message: "Invalid workspace request" };
@@ -841,7 +740,7 @@ export async function initializeServices(
             throw new Error("Result deleted");
           value = await results.publishSearch(report);
         } else {
-          const detail = forwarding!.read(input.taskId);
+          const detail = forwarding.read(input.taskId);
           if (deletions.hidden("parsed", detail.task.materialId))
             throw new Error("Result deleted");
           value = await results.publishReading(detail);
@@ -859,38 +758,17 @@ export async function initializeServices(
         return { ok: false, message: "结果文件暂不可用" };
       }
     });
-  handle("preferences:save-reading-language", async (event, value: unknown) => {
-    if (
-      event.senderFrame?.url !== expected ||
-      event.senderFrame !== event.sender.mainFrame
-    )
-      throw new Error("Invalid preferences request");
-    await preferences.saveReadingLanguage(value);
-    changed();
-    return preferences.view();
-  });
-  handle("preferences:save-task-browser", async (event, visible: unknown) => {
-    if (
-      event.senderFrame?.url !== expected ||
-      event.senderFrame !== event.sender.mainFrame
-    )
-      throw new Error("Invalid preferences request");
-    await preferences.saveTaskBrowserVisible(z.boolean().parse(visible));
-    changed();
-    return preferences.view();
-  });
-  handle("tasks:export-pi-logs", async (event, taskId: unknown) => {
-    if (
-      event.senderFrame !== event.sender.mainFrame ||
-      event.senderFrame?.url !== expected
-    )
+  handle("tasks:export-pi-logs", async (event, ...args) => {
+    if (!isMainFrame(event, expected) || args.length !== 1)
       return { ok: false, message: "Invalid task request" };
     try {
-      const id = z.string().uuid().parse(taskId);
-      const task = taskView!.snapshots().find((task) => task.taskId === id);
-      const report = search.reports().find((report) => report.taskId === id);
-      const parsed = forwarding!.list().find((task) => task.taskId === id);
-      const detail = parsed ? forwarding!.read(id) : undefined;
+      const id = idSchema.parse(args[0]);
+      const task = taskView.snapshots().find((task) => task.taskId === id);
+      const report = searchStore.snapshot(({ reports }) =>
+        reports.find((report) => report.taskId === id),
+      );
+      const parsed = forwarding.list().find((task) => task.taskId === id);
+      const detail = parsed ? forwarding.read(id) : undefined;
       const title =
         report?.question ||
         detail?.task.report?.source.title ||
@@ -898,7 +776,7 @@ export async function initializeServices(
         parsed?.target.sourceUrl ||
         task?.label;
       const value = await exportTaskPiLogs(
-        [join(app.getPath("userData"), "browser-traces")],
+        [join(root, "browser-traces")],
         id,
         report?.sections.flatMap((section) =>
           section.runId ? [section.runId] : [],
@@ -918,316 +796,125 @@ export async function initializeServices(
       return { ok: false, message: "当前任务的 Pi 日志暂不可用" };
     }
   });
-  for (const channel of Object.values(searchChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame?.url !== expected ||
-        args.length !==
-          ([searchChannels.reports, searchChannels.follows].includes(
-            channel as "search:reports" | "search:follows",
-          )
-            ? 0
-            : 1)
-      )
-        return { ok: false, message: "Invalid search request" };
-      try {
-        let value: unknown;
-        if (channel === searchChannels.reports)
-          value = search
-            .reports()
-            .filter((r) => !deletions.hidden("search", r.reportId))
-            .map((report) => ({
-              ...report,
-              submissions: report.submissions.filter((reservation) => {
-                const parsed = forwarding!
-                  .list()
-                  .find((t) => t.taskId === reservation.taskId);
-                return (
-                  !parsed || !deletions.hidden("parsed", parsed.materialId)
-                );
-              }),
-            }));
-        else if (channel === searchChannels.follows) value = search.follows();
-        else if (channel === searchChannels.saveFollow)
-          value = await search.saveFollow(args[0]);
-        else if (channel === searchChannels.updateFollow)
-          value = await search.updateFollow(args[0]);
-        else if (channel === searchChannels.deleteFollow)
-          await search.deleteFollow(z.string().uuid().parse(args[0]));
-        else if (channel === searchChannels.pauseFollow) {
-          const input = z
-            .object({ followId: z.string().uuid(), paused: z.boolean() })
-            .strict()
-            .parse(args[0]);
-          value = await search.setFollowPaused(input.followId, input.paused);
-        } else if (channel === searchChannels.readiness) {
-          value = await searchReadiness(
-            z.array(advisorIdSchema).max(12).parse(args[0]),
-          );
-        } else if (channel === searchChannels.start) {
-          const input = startFocusSearchSchema.parse(args[0]);
-          const readiness = await searchReadiness(
-            input.advisorIds ??
-              input.platforms.map((platform) => legacyAdvisor(platform)),
-          );
-          if (readiness.modelAuthorization || readiness.signInRequired.length)
-            return { ok: false, message: "请先恢复连接" };
-          value = await search.start(input);
-        } else if (channel === searchChannels.retry)
-          value = await search.retry(z.string().uuid().parse(args[0]));
-        else if (channel === searchChannels.cancelSection) {
-          const input = z
-            .object({ taskId: z.string().uuid(), sectionId: z.string().uuid() })
-            .strict()
-            .parse(args[0]);
-          await search.cancelSection(input.taskId, input.sectionId);
-        } else if (channel === searchChannels.cancel)
-          await search.cancel(z.string().uuid().parse(args[0]));
-        else {
-          const selection = searchSelectionSchema.parse(args[0]);
-          if (deletions.hidden("search", selection.reportId))
-            throw new Error("Result deleted");
-          if (channel === searchChannels.add)
-            value = await search.add(
-              selection.reportId,
-              selection.candidateIds,
-            );
-          else {
-            const report = search
-              .reports()
-              .find((r) => r.reportId === selection.reportId);
-            const candidate = report?.sections
-              .flatMap((s) => s.candidates)
-              .find((c) => c.candidateId === selection.candidateIds[0]);
-            if (!candidate) throw new Error("Candidate unavailable");
-            await shell.openExternal(candidate.url);
-          }
-        }
-        return { ok: true, value };
-      } catch {
-        return {
-          ok: false,
-          message: "搜索操作未完成，请检查问题、运行计划和平台连接",
-        };
-      }
-    });
+  const selection = (raw: unknown) => {
+    const value = searchSelectionSchema.parse(raw);
+    if (deletions.hidden("search", value.reportId))
+      throw new Error("Result deleted");
+    return value;
+  };
+  const reconnect = new Error("请先恢复连接");
+  requests(
+    expected,
+    searchChannels,
+    {
+      ...topicListing(searchStore, forwardingStore, deletions),
+      follows: () => search.follows(),
+      saveFollow: (input) => search.saveFollow(input),
+      updateFollow: (input) => search.updateFollow(input),
+      deleteFollow: (id) => search.deleteFollow(idSchema.parse(id)),
+      pauseFollow: (raw) => {
+        const { followId, paused } = z
+          .object({ followId: idSchema, paused: z.boolean() })
+          .strict()
+          .parse(raw);
+        return search.setFollowPaused(followId, paused);
+      },
+      readiness: (input) =>
+        searchReadiness(z.array(advisorIdSchema).max(12).parse(input)),
+      start: async (raw) => {
+        const input = startFocusSearchSchema.parse(raw);
+        const readiness = await searchReadiness(
+          input.advisorIds ??
+            input.platforms.map((platform) => legacyAdvisor(platform)),
+        );
+        if (readiness.modelAuthorization || readiness.signInRequired.length)
+          throw reconnect;
+        return search.start(input);
+      },
+      retry: (id) => search.retry(idSchema.parse(id)),
+      cancel: (id) => search.cancel(idSchema.parse(id)),
+      cancelSection: (input) => {
+        const { taskId, sectionId } = z
+          .object({ taskId: idSchema, sectionId: idSchema })
+          .strict()
+          .parse(input);
+        return search.cancelSection(taskId, sectionId);
+      },
+      add: (raw) => {
+        const { reportId, candidateIds } = selection(raw);
+        return search.add(reportId, candidateIds);
+      },
+      open: (raw) => {
+        const { reportId, candidateIds } = selection(raw);
+        const candidate = search
+          .findReport(reportId)
+          ?.sections.flatMap((section) => section.candidates)
+          .find((item) => item.candidateId === candidateIds[0]);
+        if (!candidate) throw new Error("Candidate unavailable");
+        return shell.openExternal(candidate.url);
+      },
+    },
+    {
+      invalid: "Invalid search request",
+      failed: (error) =>
+        error === reconnect
+          ? reconnect.message
+          : "搜索操作未完成，请检查问题、运行计划和平台连接",
+    },
+  );
   stage("external_ipc");
-  for (const channel of Object.values(platformConnectionChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length !== 1
-      )
-        return { ok: false, message: "无效的请求" };
-      const id = platformConnectionIdSchema.safeParse(args[0]);
-      if (!id.success) return { ok: false, message: "无效的请求" };
-      const connection = platformConnections.find(
-        (item) => item.id === id.data,
-      )!;
-      try {
-        if (channel === platformConnectionChannels.status)
-          return { ok: true, value: await browser.status(connection.site) };
-        if (channel === platformConnectionChannels.login)
-          await browser.login(connection.site);
-        else if (channel === platformConnectionChannels.refreshAccount)
-          await browser.refreshAccount(connection.site);
-        else if (channel === platformConnectionChannels.home)
-          await browser.openHome(connection.site);
-        else if (channel === platformConnectionChannels.openAccountAction)
-          await browser.openAccountAction(connection.site);
-        else await browser.logout(connection.site);
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: channel.endsWith(":refresh-account")
-            ? "账号名称刷新失败，请稍后重试"
-            : "平台登录操作未完成，请稍后重试",
-        };
-      }
-    });
+  registerPlatformIpc(browser, expected, () => xhsAuth.installed());
 
-  for (const channel of Object.values(readingSiteChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length !== 1 ||
-        args[0] !== "bilibili"
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === readingSiteChannels.status)
-          return { ok: true, value: await browser.status("bilibili") };
-        if (channel === readingSiteChannels.login)
-          await browser.login("bilibili");
-        else if (channel === readingSiteChannels.refreshAccount)
-          await browser.refreshAccount("bilibili");
-        else if (channel === readingSiteChannels.home)
-          await browser.openHome("bilibili");
-        else await browser.logout("bilibili");
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: channel.endsWith(":refresh-account")
-            ? "账号名称刷新失败，请稍后重试"
-            : "平台登录操作未完成，请稍后重试",
-        };
-      }
-    });
+  requests(
+    expected,
+    modelChannels,
+    {
+      view: () => models.settings(),
+      save: (input) => models.save(input),
+      login: (input) => models.login(input),
+      remove: (input) => models.remove(input),
+      select: (input) => models.select(input),
+      activate: (input) => models.activate(input),
+      configure: (input) => models.configure(input),
+      respond: (input) => models.respond(input),
+      openAuthUrl: (url) => models.openAuthUrl(url),
+      cancelLogin: () => models.cancelLogin(),
+      refresh: (id) => models.refresh(id),
+      check: () => models.runCheck(),
+      cancelCheck: () => models.cancelCheck(),
+    },
+    {
+      invalid: "无效的界面请求",
+      arguments: "无效的请求参数",
+      failed: (error) =>
+        error instanceof ModelSettingsError
+          ? error.message
+          : "操作未完成，请检查配置、登录状态或服务地址后重试",
+    },
+  );
 
-  for (const channel of Object.values(xChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === xChannels.status)
-          return { ok: true, value: await browser.status("x") };
-        if (channel === xChannels.login) await browser.login("x");
-        else await browser.logout("x");
-        return { ok: true, value: undefined };
-      } catch {
-        return { ok: false, message: "X 登录状态操作未完成，请稍后重试" };
-      }
-    });
-
-  for (const channel of Object.values(xhsChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected ||
-        args.length
-      )
-        return { ok: false, message: "无效的请求" };
-      try {
-        if (channel === xhsChannels.status)
-          return { ok: true, value: await browser.status("xiaohongshu") };
-        if (channel === xhsChannels.login) {
-          await browser.login("xiaohongshu");
-          return { ok: true, value: undefined };
-        }
-        await browser.logout("xiaohongshu");
-        return { ok: true, value: undefined };
-      } catch {
-        return {
-          ok: false,
-          message: xhsAuth!.installed()
-            ? "小红书连接未完成，请检查网络或稍后重试"
-            : "小红书组件不可用，请重新安装应用",
-        };
-      }
-    });
-
-  for (const channel of Object.values(modelChannels))
-    handle(channel, async (event, ...args: unknown[]) => {
-      if (
-        !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame ||
-        event.senderFrame.url !== expected
-      )
-        return { ok: false, message: "无效的界面请求" };
-      if (
-        args.length !==
-        ((
-          [
-            modelChannels.save,
-            modelChannels.remove,
-            modelChannels.select,
-            modelChannels.activate,
-            modelChannels.configure,
-            modelChannels.respond,
-            modelChannels.openAuthUrl,
-            modelChannels.login,
-            modelChannels.refresh,
-          ] as string[]
-        ).includes(channel)
-          ? 1
-          : 0)
-      )
-        return { ok: false, message: "无效的请求参数" };
-      try {
-        let value: unknown;
-        switch (channel) {
-          case modelChannels.view:
-            value = models!.view();
-            break;
-          case modelChannels.save:
-            await models!.save(args[0]);
-            break;
-          case modelChannels.login:
-            await models!.login(args[0]);
-            break;
-          case modelChannels.remove:
-            await models!.remove(args[0]);
-            break;
-          case modelChannels.select:
-            await models!.select(args[0]);
-            break;
-          case modelChannels.activate:
-            await models!.activate(args[0]);
-            break;
-          case modelChannels.configure:
-            await models!.configure(args[0]);
-            break;
-          case modelChannels.respond:
-            models!.respond(args[0]);
-            break;
-          case modelChannels.openAuthUrl:
-            await models!.openAuthUrl(args[0]);
-            break;
-          case modelChannels.cancelLogin:
-            await models!.cancelLogin();
-            break;
-          case modelChannels.refresh:
-            value = await models!.refresh(args[0]);
-            break;
-          case modelChannels.check:
-            await models!.runCheck();
-            break;
-          case modelChannels.cancelCheck:
-            models!.cancelCheck();
-            break;
-        }
-        return { ok: true, value };
-      } catch (error) {
-        return {
-          ok: false,
-          message:
-            error instanceof ModelSettingsError
-              ? error.message
-              : "操作未完成，请检查配置、登录状态或服务地址后重试",
-        };
-      }
-    });
-
+  // Wait for local validation and handlers, never for a remote bot to answer.
+  if (receiveTelegram) telegram.start();
+  if (profileMode === "installed") feishu.start();
+  void results.repairHistory();
   return {
     executionGate,
     preferences,
-    checkAuthorization: () => void models?.checkAuthorization(),
+    checkAuthorization: () => void models.checkAuthorization(),
     shutdown: async () => {
       executionGate.close();
       await Promise.all([
         speechInstaller.shutdown(),
-        forwarding?.shutdown(),
+        forwarding.shutdown(),
         search.shutdown(),
-        telegram?.stop(),
-        feishu?.shutdown(),
+        telegram.shutdown(),
+        feishu.shutdown(),
       ]);
-      await models?.close();
+      await results.drain();
+      await models.close();
       restoreModelNetwork();
       await browser.shutdown();
-      xhsAuth?.shutdown();
+      xhsAuth.shutdown();
     },
   };
 }

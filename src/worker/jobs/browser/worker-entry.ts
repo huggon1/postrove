@@ -1,3 +1,4 @@
+import { browserAccessErrors } from "../../../shared/reading-observations";
 import {
   ReadingFailure,
   readingDiagnosticSchema,
@@ -29,13 +30,6 @@ const pending = new Map<
   string,
   { resolve: (v: any) => void; reject: (e: Error) => void }
 >();
-const accessErrors = [
-  "login_required",
-  "verification_required",
-  "access_limited",
-  "action_required",
-  "browser_interaction_failed",
-];
 port.on("message", ({ data }) => {
   if (data.type === "browser_result") {
     const item = pending.get(data.requestId);
@@ -93,7 +87,7 @@ port.on("message", ({ data }) => {
         const value = await request("browser_operation", String(count), {
           operation: params,
         });
-        if (accessErrors.includes(value?.accessState))
+        if (browserAccessErrors.includes(value?.accessState))
           observedAccessState = value.accessState;
         if (typeof value?.captureId === "string")
           captureIds.add(value.captureId);
@@ -171,7 +165,7 @@ port.on("message", ({ data }) => {
             );
             if (!output || typeof output !== "object" || Array.isArray(output))
               throw new Error("Expected JSON object");
-            if (output.error && !accessErrors.includes(output.error))
+            if (output.error && !browserAccessErrors.includes(output.error))
               throw new Error("Return a supported failure code");
             if (!output.error) {
               if (citations) {

@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app } from "electron";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { PlatformBrowser } from "../../src/main/services/platform-browser";
@@ -16,7 +16,7 @@ import {
 } from "../../src/main/services/youtube-transcript";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-app.setPath("userData", process.env.POSTROVE_BROWSER_FIXTURE_ROOT!);
+app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
 (globalThis as any).runExpandedAdvisor = async (input: {
   endpoint: string;
   advisorId: AdvisorId;
@@ -93,10 +93,6 @@ app.setPath("userData", process.env.POSTROVE_BROWSER_FIXTURE_ROOT!);
     await browser.shutdown();
   }
 };
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({ show: false });
-  await window.loadURL("about:blank");
-});
 
 (globalThis as any).collectExpandedVideo = async (input: {
   endpoint: string;

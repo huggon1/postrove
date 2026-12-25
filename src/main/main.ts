@@ -2,6 +2,7 @@ import { ApplicationUpdates } from "./services/application-updates";
 import { createElectronUpdateDriver } from "./services/electron-update-driver";
 import { registerUpdateIpc } from "./services/application-updates-ipc";
 import { updateChannels } from "../shared/update-contracts";
+import { importingLegacySecrets } from "./storage/legacy-secret";
 import { claimProfile } from "./runtime/profile-lock";
 import { nativeText } from "./native-language";
 import { installMenu } from "./menu";
@@ -22,6 +23,8 @@ protocol.registerSchemesAsPrivileged(
   })),
 );
 app.setName("Postrove");
+if (process.platform === "darwin" && !importingLegacySecrets())
+  app.commandLine.appendSwitch("use-mock-keychain");
 app.setPath(
   "userData",
   process.env.POSTROVE_TEST_DATA
@@ -57,13 +60,22 @@ if (!locked) {
   releaseProfile();
   app.on("quit", () => rmSync(ownerPath, { force: true }));
 
+  // A stream of worker progress must refresh the window even before it goes quiet.
+  let changeTimer: NodeJS.Timeout | undefined;
   const changed = () => {
-    for (const window of BrowserWindow.getAllWindows())
-      window.webContents.send(channels.changed);
+    if (changeTimer || shuttingDown) return;
+    changeTimer = setTimeout(() => {
+      changeTimer = undefined;
+      if (!shuttingDown)
+        for (const window of BrowserWindow.getAllWindows())
+          if (!window.webContents.isDestroyed())
+            window.webContents.send(channels.changed);
+    }, 100);
+    changeTimer.unref();
   };
 
   const open = () => {
-    if (!servicesReady) return;
+    if (!servicesReady || shuttingDown) return;
     const existing =
       mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
     if (existing) {
@@ -86,8 +98,10 @@ if (!locked) {
     if (process.platform === "win32") app.quit();
   });
   app.on("before-quit", (event) => {
-    if (shuttingDown || !servicesReady) return;
+    if (!servicesReady) return;
     event.preventDefault();
+    // A second quit during native update handoff must also wait for the drain.
+    if (shuttingDown) return;
     shuttingDown = true;
     updates?.close();
     void services
@@ -102,6 +116,7 @@ if (!locked) {
         );
       })
       .finally(() => {
+        servicesReady = false;
         app.quit();
       });
   });
@@ -130,12 +145,6 @@ if (!locked) {
         changed: () => {
           for (const window of BrowserWindow.getAllWindows())
             window.webContents.send(updateChannels.changed);
-        },
-        install: async () => {
-          await services!.shutdown();
-          updates!.close();
-          shuttingDown = true;
-          driver!.quitAndInstall();
         },
       });
       await updates.open();

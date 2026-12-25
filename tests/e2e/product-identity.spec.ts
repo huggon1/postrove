@@ -47,7 +47,7 @@ test("Postrove opens a fresh profile with its own product identity", async ({}, 
       profile: join(root, "Postrove/profiles/default"),
       menu: "Postrove",
     });
-    await expect(page.locator(".topbar .brand")).toContainText("postrove");
+    await expect(page.locator(".topbar .brand")).toContainText("Postrove");
     expect(await readFile(join(unrelated, "preferences.json"), "utf8")).toBe(
       "other-product-data",
     );
@@ -139,10 +139,15 @@ test("Postrove retains an installed profile, encrypted connection, images and br
   );
   let application;
   try {
-    for (let launch = 0; launch < 2; launch++) {
+    const original = await readFile(join(profile, "model-connection.enc"));
+    for (const launch of ["local", "import", "restart"]) {
       application = await electron.launch({
         args: [entry, "--use-mock-keychain"],
-        env: { ...process.env, POSTROVE_RUN_MODE: "review" },
+        env: {
+          ...process.env,
+          POSTROVE_RUN_MODE: "review",
+          POSTROVE_IMPORT_LEGACY_SECRETS: launch === "import" ? "1" : "0",
+        },
       });
       const page = await application.firstWindow();
       await expect(page.getByRole("navigation")).toBeVisible();
@@ -187,6 +192,17 @@ test("Postrove retains an installed profile, encrypted connection, images and br
         return image.naturalWidth;
       }, `postrove-image://${imageId}`);
       expect(width).toBe(1);
+      if (launch === "local") {
+        expect(await readFile(join(profile, "model-connection.enc"))).toEqual(
+          original,
+        );
+        await expect(
+          access(join(profile, "model-connection.migrated.json")),
+        ).rejects.toThrow();
+        await application.close();
+        application = undefined;
+        continue;
+      }
       const migrated = JSON.parse(
         await readFile(join(profile, "pi", "connections.json"), "utf8"),
       );

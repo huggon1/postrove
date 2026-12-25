@@ -1,20 +1,23 @@
-# Architecture diagrams
+# Architecture explorer
 
-The English [interactive page](index.html) and [SVG overview](overview.svg) serve the English README. The Chinese [interactive page](zh-CN/index.html) and [SVG overview](zh-CN/overview.svg) serve the Chinese README. The Chinese page retains the detailed Agent, tool, Skill, prompt-structure, and result-file drilldowns from the reviewed design.
+| Edition | Inspect offline | Embed in a README | Edit in Mermaid |
+| --- | --- | --- | --- |
+| English | [HTML](index.html) | [SVG](overview.svg) | [Mermaid](overview.mmd) |
+| 简体中文 | [HTML](zh-CN/index.html) | [SVG](zh-CN/overview.svg) | [Mermaid](zh-CN/overview.mmd) |
 
-## Regenerate
+Download either HTML file and open it in a browser. Select a node with a click, Enter or Space. Try a different expert or toggle readers to see the tool list and sample startup JSON change. Escape closes the inspector. Each edition embeds its diagrams, guides and downloads. Language, source and documentation links use the repository layout.
 
-From the repository root:
+## Regenerate both editions
+
+With the project's development dependencies installed, run these commands at the repository root.
 
 ```sh
 node docs/architecture/build.mjs
 npm run docs:check
 ```
 
-The root generator builds both editions. Its node definitions produce the English page and SVG. The Chinese generator reads `zh-CN/architecture-contract.json`, `zh-CN/detail-client.js`, and `zh-CN/detail-style.css` to produce its page, SVG, and Mermaid overview. Each edition shares its graph data between static and interactive output. Update both editions when runtime behavior changes. [Runtime architecture](../architecture-overview.md) owns system boundaries; the diagram presents those boundaries and example task structures.
+[The model](model.mjs) reads registered routes, Skills, tool schemas and prompts from the app. Text examples use an in-memory reply. They illustrate the [runtime](../architecture-overview.md) and [prompt flow](../agent-prompt-flow.md) without opening Chrome or calling a model.
 
-## Version control and access
+Edit [the generator](build.mjs), [styles](style.css) or [inspector](explorer.js) for layout and interaction. Commit the source and generated files together. Run `node docs/architecture/build.mjs --check` to detect stale output.
 
-Commit the generators, contract, client, styles, and generated HTML, SVG, and Mermaid together. The generated SVG renders directly in GitHub READMEs. GitHub file links show HTML source; download an interactive HTML file and open it in a browser to use its controls. Each HTML file embeds its diagram, styles, data, and scripts.
-
-For a public interactive URL, publish this directory through a static host such as GitHub Pages. Preserve the directory structure so the language links and downloads keep their relative paths. A deployment that serves the full `docs/` directory also retains links to the owning technical documents. Public hosting follows the repository's publishing configuration; local preview addresses serve the current machine.
+The [homepage build](../../scripts/homepage/build.mjs) copies the committed exports under `architecture/` and `architecture/zh-CN/`. It links source files to GitHub and keeps navigation on the site. Run `npm run homepage:dev` to inspect both editions locally.

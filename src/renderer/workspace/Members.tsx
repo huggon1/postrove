@@ -57,54 +57,30 @@ export function Members({
     setBusy(true);
     setError("");
     try {
-      const reply =
-        kind === "check"
-          ? await bridge.platformStatus(current.connectionId)
-          : await (kind === "login"
-              ? bridge.loginPlatform(current.connectionId)
-              : kind === "home"
-                ? bridge.openPlatformHome(current.connectionId)
-                : bridge.logoutPlatform(current.connectionId));
-      if (!reply.ok) {
-        setError(reply.message);
-        if (kind === "check")
-          setStatus((old) => ({
-            ...old,
-            [current.connectionId]: {
-              ...old[current.connectionId],
-              state: "error",
-              error: t("状态读取失败"),
-            },
-          }));
-        return false;
+      const id = current.connectionId;
+      if (kind !== "check") {
+        const reply = await {
+          login: bridge.loginPlatform,
+          home: bridge.openPlatformHome,
+          logout: bridge.logoutPlatform,
+        }[kind](id);
+        if (!reply.ok) {
+          setError(reply.message);
+          return false;
+        }
+        if (kind !== "home") setWaiting(kind === "login");
       }
-      const check = await bridge.platformStatus(current.connectionId);
-      if (check.ok) {
-        setStatus((old) => ({
-          ...old,
-          [current.connectionId]: {
-            ...check.value,
-            state: "ready",
-            signedIn: check.value.signedIn,
-            installed:
-              "installed" in check.value ? !!check.value.installed : true,
-          },
-        }));
-        if (kind === "check" && !check.value.signedIn)
-          setError(t("尚未检测到登录"));
-      } else {
-        setError(t("状态读取失败"));
-        setStatus((old) => ({
-          ...old,
-          [current.connectionId]: {
-            ...old[current.connectionId],
-            state: "error",
-            error: t("状态读取失败"),
-          },
-        }));
-      }
-      if (kind === "login") setWaiting(true);
-      if (kind === "logout") setWaiting(false);
+      const check = await bridge.platformStatus(id);
+      setStatus((old) => ({
+        ...old,
+        [id]: check.ok
+          ? { ...check.value, state: "ready" }
+          : { ...old[id], state: "error", error: t("状态读取失败") },
+      }));
+      if (!check.ok)
+        setError(kind === "check" ? check.message : t("状态读取失败"));
+      else if (kind === "check" && !check.value.signedIn)
+        setError(t("尚未检测到登录"));
       return check.ok;
     } catch {
       setError(t("平台登录操作未完成，请稍后重试"));
@@ -194,6 +170,49 @@ export function Members({
     </div>
   );
   const connected = !!current && status[current.connectionId]?.signedIn;
+  const guest = current && !connected && allowsGuest(current.connectionId);
+  const accountActions = current && (
+    <div className="config-actions vertical">
+      {!connected && (
+        <div className="platform-account-notice" role="note">
+          <Info aria-hidden="true" />
+          <span>{t("使用平台 AI 可能触发账号风控，建议使用小号登录。")}</span>
+        </div>
+      )}
+      {status[current.connectionId]?.state === "error" && (
+        <Feedback error>{status[current.connectionId].error}</Feedback>
+      )}
+      <button
+        className="primary"
+        disabled={
+          busy ||
+          (!connected && status[current.connectionId]?.state !== "ready")
+        }
+        onClick={() => void action(connected ? "home" : "login")}
+      >
+        {t(connected ? "打开平台" : "打开登录窗口")}
+        <ArrowUpRight />
+      </button>
+      <button
+        className="secondary"
+        disabled={busy}
+        onClick={() => void action("check")}
+      >
+        {busy ? <CircleNotch className="spin" /> : <ShieldCheck />}
+        {t("检查登录状态")}
+      </button>
+      {connected && (
+        <button
+          className="text-button danger-text"
+          disabled={busy}
+          onClick={() => setDisconnect(true)}
+        >
+          <SignOut />
+          {t("退出登录")}
+        </button>
+      )}
+    </div>
+  );
   const affected = disabling
     ? workspace.follows.filter((follow) =>
         (
@@ -262,7 +281,10 @@ export function Members({
                   className={`connection-pill ${status[connection.connectionId]?.state === "ready" && status[connection.connectionId]?.signedIn ? "connected" : ""}`}
                 >
                   <i />
-                  {platformStatusLabel(status[connection.connectionId])}
+                  {platformStatusLabel(
+                    connection.connectionId,
+                    status[connection.connectionId],
+                  )}
                 </span>
                 <button
                   className={
@@ -334,11 +356,14 @@ export function Members({
               ) : (
                 <Globe />
               )}
-              {platformStatusLabel(status[current.connectionId])}
+              {platformStatusLabel(
+                current.connectionId,
+                status[current.connectionId],
+              )}
             </span>
           </aside>
           <div className="member-workspace">
-            {connected || allowsGuest(current.connectionId) ? (
+            {connected || guest ? (
               <>
                 {choices(current)}
                 <div className="role-language-route">
@@ -394,49 +419,14 @@ export function Members({
                 </div>
               </>
             )}
-            <div className="config-actions vertical">
-              {!connected && (
-                <div className="platform-account-notice" role="note">
-                  <Info aria-hidden="true" />
-                  <span>
-                    {t("使用平台 AI 可能触发账号风控，建议使用小号登录。")}
-                  </span>
-                </div>
-              )}
-              {status[current.connectionId]?.state === "error" && (
-                <Feedback error>{status[current.connectionId].error}</Feedback>
-              )}
-              <button
-                className="primary"
-                disabled={
-                  busy ||
-                  (!connected &&
-                    status[current.connectionId]?.state !== "ready")
-                }
-                onClick={() => void action(connected ? "home" : "login")}
-              >
-                {t(connected ? "打开平台" : "打开登录窗口")}
-                <ArrowUpRight />
-              </button>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => void action("check")}
-              >
-                {busy ? <CircleNotch className="spin" /> : <ShieldCheck />}
-                {t("检查登录状态")}
-              </button>
-              {connected && (
-                <button
-                  className="text-button danger-text"
-                  disabled={busy}
-                  onClick={() => setDisconnect(true)}
-                >
-                  <SignOut />
-                  {t("退出登录")}
-                </button>
-              )}
-            </div>
+            {guest ? (
+              <details className="guest-login">
+                <summary>{t("登录（可选）")}</summary>
+                {accountActions}
+              </details>
+            ) : (
+              accountActions
+            )}
             {error && !disconnect && !disabling && (
               <Feedback error>{error}</Feedback>
             )}

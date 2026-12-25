@@ -7,7 +7,7 @@ description: Open and read HTTPS pages in the visible Chrome session managed by 
 
 Use the browser profile where the user signed in through Postrove. Run the bundled helper on the same computer as Postrove. It needs Node.js 24 and works from any project directory on macOS and Windows.
 
-Use the absolute path to the [bundled helper](scripts/browser.mjs) inside this installed Skill.
+Install the entire Skill folder. The [bundled helper](scripts/browser.mjs) and its [session selector](scripts/session.mjs) follow the profile chosen by Postrove, including an isolated local session on macOS. Use the absolute path to the installed helper.
 
 ```sh
 node /path/to/postrove-browser/scripts/browser.mjs status

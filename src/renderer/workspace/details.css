@@ -1,0 +1,153 @@
+@import "./schedules.css";
+
+/* One native dialog stack, including confirmations and the search switcher */
+.modal {
+  padding: 0; max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px);
+  background: var(--surface); color: var(--ink); border: 0; border-radius: 16px;
+  box-shadow: 0 16px 80px #0002,0 1px 5px #0001; overflow: hidden;
+}
+.modal[open] { animation: lift .26s var(--ease) }
+.modal::backdrop { background: light-dark(#00000042,#0009); backdrop-filter: blur(3px); animation: fade .19s }
+@keyframes lift { from { opacity: .1; translate: 0 11px; scale: .99 } }
+.dialog-frame { display: flex; flex-direction: column; height: 100%; max-height: inherit; min-height: 0 }
+.modal-top, .modal-header-actions, .reply-author,
+.receipt-row, .receipt-actions, .selection-bar, .reader-toolbar,
+.reader-meta, .source-tile, .thread-end, .receipt-reason, .topic-connection-feedback,
+.reply-error, .reply-waiting, .workspace-error, .toast { display: flex; align-items: center; gap: 10px }
+.modal-top { min-height: 58px; flex: none; padding: 11px 19px 11px 26px; border-bottom: var(--hairline) }
+.modal-top h2 { font-size: 16px; letter-spacing: -.02em; font-weight: 620 }
+.modal-header-actions { gap: 4px }
+.modal-title { min-width: 0 }
+.compact-modal { width: 460px }
+.compact-body { padding: 22px 26px 26px; overflow: auto }
+.compact-body > .config-field:first-child { margin-top: 0 }
+.toast { padding: 10px 15px; border-radius: 10px; background: #202020; color: white; box-shadow: 0 4px 14px #13132422 }
+.toast > svg { color: #a6ebca }
+.toast .text-button:hover { color: #b1c5ff }
+.inline-error, .workspace-error, .topic-connection-feedback, .reply-error {
+  font-size: 13px; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 8px; color: var(--danger); background: var(--danger-bg); margin: 10px 0;
+}
+.workspace-error > span, .topic-connection-feedback > span { flex: 1 }
+.topic-connection-feedback { flex-wrap: wrap }
+.topic-connection-feedback button, .workspace-error button { color: inherit }
+.thread-connection-feedback, .thread-action-error { margin: 4px 24px }
+.finder { margin: min(13vh,105px) auto auto; width: 650px; max-height: min(580px,75dvh); border-radius: 14px }
+.find-input { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: var(--hairline); color: var(--muted) }
+.find-input input { font-size: 17px; outline: none; border: 0; background: transparent; color: var(--ink); padding-inline: 4px }
+.finder #results { overflow-y: auto; padding: 7px }
+.finder [role=option] { width: 100%; display: flex; align-items: center; gap: 10px; border-radius: 8px; text-align: left; padding: 12px }
+.finder [aria-selected=true] { background: var(--accent-light); color: var(--ink) }
+.finder [role=option]:hover { background: var(--soft) }
+.finder [role=option] > small { width: 110px; flex: none; font-size: 12px; color: var(--muted) }
+.finder [role=option] span, .finder [role=option] span small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.finder [role=option] span small { color: var(--muted); margin-top: 2px }
+.finder [role=option] svg { width: 16px; margin-left: auto }
+.finder p { color: var(--muted); margin: 36px auto 50px }
+
+/* Continuous and side-by-side reading share a single set of reply nodes */
+.thread-scroll, .reader-scroll { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; scroll-padding-top: 8px }
+.reader-meta, .receipt-source-state { color: var(--muted); font-size: 12px }
+.receipt-actions { display: flex; gap: 6px; flex-wrap: wrap }
+.submitted-question, .receipt-panel, .reader-receipt { background: var(--soft); padding: 13px 16px; border-radius: 9px; font-size: 13px; overflow-wrap: anywhere }
+.submitted-question { white-space: pre-wrap; margin-bottom: 16px }
+.submitted-question span { font-size: 12px; color: var(--muted) }
+.reply-waiting { margin: 14px 0; font-size: 13px; color: var(--muted) }
+.receipt-panel { margin: 14px 0 }
+.receipt-item { padding: 7px 0; border-bottom: var(--hairline) }
+.receipt-row strong { flex: 1; font-weight: 550 }
+.receipt-reason { align-items: start; margin: 5px 0; font-size: 12px }
+.receipt-source-state { margin-left: 33px }
+.receipt-actions { justify-content: flex-end; padding-top: 6px }
+.thread-end { justify-content: center; color: var(--muted); font-size: 12px; margin-top: 20px }
+.thread-end span { flex: 1; border-top: var(--hairline) }
+.thread-end svg { width: 16px }
+.thread-end b { font-weight: 500 }
+.thread-end.outcome-failed, .thread-end.outcome-partial { color: var(--attention) }
+/* Library and document typesetting */
+.library-search {
+  display: flex; align-items: center; gap: 8px; max-width: 100%; border-block: var(--hairline);
+  margin-bottom: 26px; padding: 7px 3px; color: var(--muted);
+}
+.library-search:focus-within { color: var(--accent); border-bottom-color: currentColor }
+.library-search input { border: 0; outline: none; background: transparent; color: var(--ink); padding-inline: 6px }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(256px,100%),1fr)); gap: 32px 22px }
+.reading-card { display: flex; flex-direction: column; min-width: 0; transition: transform .24s var(--ease) }
+.reading-card:hover { transform: translateY(-2px) }
+.reading-cover { width: 100%; text-align: start; overflow: hidden; position: relative; color: var(--muted) }
+.reading-origin { display: block; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 540 }
+.reading-cover:has(img:not([hidden])) {
+  height: 158px; border-radius: 10px; background: var(--soft);
+  .reading-origin {
+    position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); color: var(--ink);
+    background: light-dark(#fffc,#181818df); padding: 4px 8px; border-radius: 5px; backdrop-filter: blur(8px);
+  }
+}
+.reading-cover > img { width: 100%; height: 100%; object-fit: cover; vertical-align: top }
+.reading-card:not(:has(img:not([hidden]))) {
+  .reading-origin { display: flex; align-items: center; gap: 8px }
+  .reading-origin::before { content: ""; width: 7px; height: 11px; background: var(--orange); clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%) }
+  h2 { font-size: 22px }
+  .reading-card-body > p { -webkit-line-clamp: 6; font-size: 14px; line-height: 1.75 }
+}
+.reading-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 15px 2px 0 }
+.reading-card-title { align-self: start; text-align: left }
+.reading-card-title h2 { font-size: 18px; font-weight: 620; line-height: 1.35; letter-spacing: -.02em }
+.reading-card-body > p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.65; font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
+.reading-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 3px; border-top: var(--hairline); color: var(--muted); font-size: 12px; flex-wrap: wrap }
+.reading-card-footer time { font-size: 11px }
+.reading-card-footer .icon-button:hover { color: var(--danger) }
+.reader-controls { border-bottom: var(--hairline); background: var(--paper); padding: 8px clamp(14px,3vw,36px); max-height: 39%; overflow: auto; flex: none }
+.reader-receipt { margin: 9px 0 3px; background: var(--surface); border: var(--hairline) }
+.reader-receipt p { color: var(--danger); margin-top: 6px }
+.material-select { display: flex; align-items: center; gap: 16px; font-size: 13px; margin: 8px 0 3px }
+.material-select > span { flex: none; color: var(--muted) }
+.material-select select { padding: 6px 10px; text-overflow: ellipsis }
+.reader-meta > span { font-weight: 590; color: var(--accent) }
+.markdown { font-size: 15px; line-height: 1.75; color: var(--body); overflow-wrap: anywhere }
+.markdown p { margin-bottom: 1em }
+.markdown :is(h1,h2,h3,h4,h5,h6) { font-family: inherit; font-weight: 620; line-height: 1.36; margin: 1.5em 0 .6em; color: var(--ink); letter-spacing: -.02em }
+.markdown h1 { font-size: 25px }
+.markdown h2 { font-size: 21px }
+.markdown h3 { font-size: 18px }
+.markdown > :first-child { margin-top: 0 }
+.markdown a { color: light-dark(#2860aa,#9bc5ff); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #2860aa66 }
+.markdown blockquote { border-left: 3px solid var(--strong-line); margin: 1em 0; padding: 1px 18px; color: var(--muted) }
+.markdown pre:has(> svg) { color-scheme: light; background: white }
+.markdown pre { background: var(--soft); border-radius: 9px; padding: 16px; overflow: auto; font-size: 14px; line-height: 1.6 }
+.markdown code { font: .88em var(--mono) }
+.markdown :not(pre)>code { background: var(--soft); border-radius: 4px; padding: 2px 4px }
+.markdown img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 20px auto }
+.markdown table { display: block; overflow: auto; max-width: 100%; font-size: 14px; border-collapse: collapse }
+.markdown :is(td,th) { padding: 8px 12px; border: var(--hairline); text-align: left }
+.markdown th { background: var(--soft) }
+.markdown :is(ul,ol) { padding-left: 1.7em }
+.markdown li { margin: .3em 0 }
+.markdown hr { border: 0; border-top: var(--hairline); margin: 28px 0 }
+.markdown svg { width: auto; height: auto; max-width: 100% }
+
+/* Schedule index */
+.schedule-card { display: grid; grid-template-columns: 110px 1fr auto; align-items: start; gap: 22px; padding: 24px 0; border-top: var(--hairline) }
+.schedule-time { display: grid; gap: 4px; color: var(--accent) }
+.schedule-time > svg { width: 18px }
+.schedule-time > strong { font-size: 24px; font-weight: 520; font-variant-numeric: tabular-nums }
+.schedule-card.paused .schedule-time { color: var(--muted) }
+.schedule-time > span, .schedule-name, .schedule-zone, .schedule-content > p { font-size: 12px; color: var(--muted) }
+.schedule-content { min-width: 0; overflow-wrap: anywhere }
+.schedule-content h2 { font-size: 19px; margin-bottom: 7px }
+.schedule-recipients, .schedule-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.schedule-recipients { margin-bottom: 12px }
+.schedule-switch { margin-top: 0 }
+@media(max-width:740px) {
+  .schedule-card { grid-template-columns: 78px minmax(0,1fr); gap: 15px }
+  .schedule-actions { grid-column: 2; justify-content: flex-end }
+  .schedule-time strong { font-size: 20px }
+  .modal-header-actions { flex-wrap: wrap; justify-content: flex-end; gap: 2px }
+}
+@media(max-width:600px) {
+  .modal { max-width: calc(100% - 20px); max-height: calc(100dvh - 24px); border-radius: 13px }
+  .modal-top { padding: 8px 10px 8px 16px; min-height: 51px; gap: 4px }
+  .modal-top h2 { font-size: 15px }
+  .modal-header-actions button { padding-inline: 6px; gap: 4px }
+  .finder [role=option] > small { width: 69px }
+  .toast-stack { bottom: 76px }
+}

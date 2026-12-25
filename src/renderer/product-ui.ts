@@ -1,3 +1,6 @@
+import { visibleList } from "../shared/visible-list";
+import type { FocusSearchReport } from "../shared/focus-search-contracts";
+import { sourcePlatform } from "../shared/source-profiles";
 import type { ReadingMaterial } from "../shared/reading-contracts";
 import type { ModelReply } from "../shared/model-contracts";
 import { bridge } from "./bridge";
@@ -45,6 +48,7 @@ export interface UiSettings {
 }
 
 export interface ProductUiBridge {
+  uiTopics(): Promise<ModelReply<FocusSearchReport[]>>;
   uiContent(): Promise<ModelReply<UiContentWorkspace>>;
   uiSettings(): Promise<ModelReply<UiSettings>>;
   uiSaveTelegramToken(token: string): Promise<ModelReply<void>>;
@@ -56,43 +60,43 @@ export interface ProductUiBridge {
 const failed = <T>(message: string): ModelReply<T> => ({ ok: false, message });
 
 export function productUiBridge(): ProductUiBridge {
+  const missing = () => t("状态读取失败");
+  const reading = visibleList(
+    bridge.readingTasks,
+    (summary, content) => ({ ...summary, content }),
+    missing,
+  );
   const replyOperation = async <T>(
     operation: (() => Promise<ModelReply<T>>) | undefined,
     name: string,
   ) => (operation ? operation() : failed<T>(tf("{0} 服务尚未连接。", name)));
   return {
+    uiTopics: bridge.topicReports
+      ? visibleList(
+          bridge.topicReports,
+          ({ submissions }, body) => ({ ...body, submissions }),
+          missing,
+        )
+      : bridge.focusSearchReports,
     uiContent: async () => {
-      const forwardingReply = await bridge.forwardingTasks();
+      const forwardingReply = await reading();
       if (!forwardingReply.ok) return forwardingReply;
       const summaries = forwardingReply.value;
       const reports: UiForwardingReport[] = [];
       const partialReports: UiForwardingReport[] = [];
       for (const summary of summaries) {
-        const reply = await bridge.forwardingTask(summary.taskId);
-        if (!reply.ok) continue;
-        const detail = reply.value;
-        const materials =
-          detail.task.report?.materials ?? detail.partial.materials;
-        const source = detail.task.report?.source ?? detail.partial.source;
-        const host = new URL(summary.target.sourceUrl).hostname;
+        const { content } = summary;
+        const { materials, outputLanguage } = content;
         const report: UiForwardingReport = {
           materials,
-          outputLanguage: detail.task.outputLanguage,
+          outputLanguage,
           materialId: summary.materialId,
           taskId: summary.taskId,
-          title:
-            source?.title || materials?.[0]?.title || summary.target.sourceUrl,
-          platform:
-            source?.platform ??
-            (host === "x.com"
-              ? "x"
-              : host.endsWith("xiaohongshu.com")
-                ? "xiaohongshu"
-                : host === "github.com"
-                  ? "github"
-                  : "web"),
-          sourceUrl: summary.target.sourceUrl,
-          sourceIdentity: source?.sourceIdentity ?? host,
+          title: content.title || materials?.[0]?.title || summary.sourceUrl,
+          platform: content.platform ?? sourcePlatform(summary.sourceUrl),
+          sourceUrl: summary.sourceUrl,
+          sourceIdentity:
+            content.sourceIdentity ?? new URL(summary.sourceUrl).hostname,
           fetchedAt: summary.createdAt,
           completedAt: summary.finishedAt,
           summary: materials?.[0]?.summary ?? "",
@@ -105,7 +109,7 @@ export function productUiBridge(): ProductUiBridge {
           stageLabel: summary.phase,
           taskMessage: summary.message,
         };
-        if (detail.task.report) reports.push(report);
+        if (content.hasReport) reports.push(report);
         else partialReports.push(report);
       }
       const tasks: UiTask[] = summaries.map((summary) => ({

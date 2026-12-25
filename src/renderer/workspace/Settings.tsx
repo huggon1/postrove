@@ -61,7 +61,9 @@ export function Settings({
 }) {
   const [error, setError] = useState("");
   const [homeError, setHomeError] = useState("");
-  const [platformStatus, , reloadStatus] = usePlatformStatus();
+  const [platformStatus, , reloadStatus] = usePlatformStatus(
+    section === "members",
+  );
   async function telegramAction(operation: () => Promise<{ ok: boolean }>) {
     const reply = await operation();
     if (reply.ok) await workspace.refresh();
@@ -86,7 +88,10 @@ export function Settings({
           <button
             key={id}
             aria-current={section === id ? "page" : undefined}
-            onClick={() => onSection(id)}
+            onClick={() => {
+              onSection(id);
+              window.scrollTo(0, 0);
+            }}
           >
             <Icon weight={section === id ? "fill" : "regular"} />
             {t(label)}
@@ -218,6 +223,7 @@ export function Settings({
                       >
                         <i />
                         {platformStatusLabel(
+                          connection.connectionId,
                           platformStatus[connection.connectionId],
                         )}
                       </span>

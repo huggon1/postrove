@@ -1,3 +1,4 @@
+import { bodyVersion, projectContent } from "../list-body";
 import {
   readingDiagnostic,
   diagnoseReadingError,
@@ -7,10 +8,7 @@ import {
 } from "../../../shared/reading-diagnostics";
 import { readingDiagnosticMessage } from "../../../shared/reading-diagnostic-messages";
 import { youtubeVideo, redditPost } from "../../../shared/source-profiles";
-import type {
-  BotForwardingSubmission,
-  BotOrigin,
-} from "../../../shared/bot-contracts";
+import type { BotForwardingSubmission } from "../../../shared/bot-contracts";
 import type { ExecutionGate } from "../execution-gate";
 import {
   readingMaterialsSchema,
@@ -22,13 +20,11 @@ import { localizedText } from "../../../shared/language";
 import { randomUUID } from "node:crypto";
 import {
   forwardingInputSchema,
-  sourceUrlSchema,
-  xPostUrlSchema,
   xhsNoteUrlSchema,
-  xhsShortUrlSchema,
 } from "../../../shared/source-contracts";
 import type { ModelExecutionConfig } from "../../../shared/model-contracts";
 import type {
+  ReadingTaskView,
   ForwardingTaskSummary,
   ForwardingTaskDetail,
 } from "../../../shared/forwarding-view-contracts";
@@ -73,7 +69,7 @@ export interface ForwardingServiceDependencies {
     attemptId?: string,
   ) => Promise<ReadingMaterial[]>;
   language?: () => Language;
-  publish?: (detail: ForwardingTaskDetail) => Promise<unknown>;
+  publish?: (detail: ForwardingTaskDetail, history?: "restore") => Promise<unknown>;
   store: ForwardingStore;
   acquire(): Promise<Lease>;
   spawn(config?: ModelExecutionConfig): ForwardingWorkerHandle;
@@ -93,7 +89,9 @@ export interface ForwardingTelegramSubmission {
 
 interface ActiveEntry {
   releaseExecution?: () => void;
-  controller?: AbortController;
+  taskId: string;
+  controller: AbortController;
+  cleanup?: Promise<void>;
   worker?: ForwardingWorkerHandle;
   timer?: NodeJS.Timeout;
   lease?: Lease;
@@ -140,10 +138,10 @@ function sourceRegressed(saved: ReadingMaterial, refreshed: ReadingMaterial) {
 
 function withoutSecret(task: ForwardingTaskRecord) {
   const { xhsAccessTokenCiphertext: _secret, ...safe } = task;
-  return structuredClone(safe);
+  return safe;
 }
 
-async function normalizeInput(rawUrl: string) {
+function normalizeInput(rawUrl: string) {
   const parsed = forwardingInputSchema.parse(rawUrl);
   const note = xhsNoteUrlSchema.safeParse(parsed);
   if (note.success)
@@ -158,11 +156,33 @@ async function normalizeInput(rawUrl: string) {
   };
 }
 
+function interrupt(task: ForwardingTaskRecord, message: string) {
+  if (task.state !== "running") return;
+  const stage = knownStage(task.phase);
+  task.state = "failed";
+  task.phase = "上次解析中断";
+  task.finishedAt = now();
+  task.failureStage = stage;
+  task.diagnostic = readingDiagnostic(
+    task.source ? "processing_failed" : "unknown",
+    stage,
+    undefined,
+    !!task.source,
+  );
+  task.message = message;
+  addForwardingActivity(task, {
+    kind: "recovered",
+    summary: message,
+    occurredAt: task.finishedAt,
+  });
+}
+
 export class ForwardingPipelineService {
+  private readonly session = randomUUID();
   private drainedWorkers = new WeakSet<ForwardingWorkerHandle>();
   private active = new Map<string, ActiveEntry>();
   private closed = false;
-  private pumping?: Promise<void>;
+  private pumping = false;
   private maxActive = 2;
 
   constructor(private readonly dependencies: ForwardingServiceDependencies) {
@@ -173,27 +193,13 @@ export class ForwardingPipelineService {
   }
 
   async recover() {
-    await this.dependencies.store.update((state) => {
+    const needsCommit = this.dependencies.store.snapshot(({ tasks }) =>
+      !tasks.length || tasks.some(task => task.state === "running" ||
+        (task.state === "completed" && task.materials?.some(sourceReadingDiagnostic))),
+    );
+    if (needsCommit) await this.dependencies.store.update((state) => {
       for (const task of state.tasks) {
-        if (task.state === "running") {
-          const stage = knownStage(task.phase);
-          task.state = "failed";
-          task.phase = "上次解析中断";
-          task.finishedAt = now();
-          task.message = "应用关闭时任务中断，已保存内容可阅读";
-          task.failureStage = stage;
-          task.diagnostic = readingDiagnostic(
-            task.source ? "processing_failed" : "unknown",
-            stage,
-            undefined,
-            !!task.source,
-          );
-          addForwardingActivity(task, {
-            kind: "recovered",
-            summary: task.message,
-            occurredAt: task.finishedAt,
-          });
-        }
+        interrupt(task, "应用关闭时任务中断，已保存内容可阅读");
         if (task.state === "completed") {
           const material = task.materials?.find(sourceReadingDiagnostic);
           if (!material) continue;
@@ -209,162 +215,97 @@ export class ForwardingPipelineService {
           task.phase = "解析失败";
           task.failureStage = "source";
           task.diagnostic = sourceReadingDiagnostic(material);
-          task.message = (material.issue ?? readingDiagnosticMessage(
-            task.diagnostic!, task.outputLanguage ?? "zh-CN",
-          )).slice(0, 500);
+          task.message = (
+            material.issue ??
+            readingDiagnosticMessage(task.diagnostic!, task.outputLanguage ?? "zh-CN")
+          ).slice(0, 500);
           task.attemptStartedAt ??= task.createdAt;
           task.attemptId = randomUUID();
           addForwardingActivity(task, { kind: "recovered", summary: task.message });
         }
       }
     });
-    for (const task of this.dependencies.store.snapshot().tasks)
-      if (task.finishedAt)
-        await this.dependencies.publish?.(this.read(task.taskId));
+    if (this.dependencies.publish) {
+      for (const task of this.dependencies.store.snapshot(({ tasks }) =>
+        tasks.filter((t) => t.finishedAt),
+      ))
+        await this.dependencies.publish(this.detail(task), "restore");
+    }
     this.dependencies.changed();
     this.schedulePump();
   }
 
-  async submit(
-    rawUrl: string,
-    identity?: { taskId: string; resultId: string },
-  ) {
-    if (identity) {
-      const existing = this.dependencies.store
-        .snapshot()
-        .tasks.find((t) => t.taskId === identity.taskId);
-      if (existing) {
-        if (existing.resultId !== identity.resultId)
-          throw new Error("Forwarding identity conflict");
-        return existing.taskId;
-      }
-    }
-    const normalized = await normalizeInput(rawUrl);
+  submit(sourceUrl: string, identity?: { taskId: string; resultId: string }) {
     return this.enqueue({
       taskId: identity?.taskId ?? randomUUID(),
       resultId: identity?.resultId ?? randomUUID(),
-      ...normalized,
+      sourceUrl,
       entry: "app",
     });
   }
 
-  async submitBot(input: BotForwardingSubmission) {
-    forwardingInputSchema.parse(input.sourceUrl);
-    const normalized = await normalizeInput(input.sourceUrl);
-    const existing = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === input.taskId);
-    if (existing) {
-      const origin = existing.target.origin;
-      if (
-        existing.resultId !== input.resultId ||
-        existing.target.sourceUrl !== normalized.sourceUrl ||
-        origin?.channel !== input.origin.channel ||
-        origin.accountId !== input.origin.accountId ||
-        origin.messageKey !== input.origin.messageKey
-      )
-        throw new Error("Bot submission identity conflict");
-      this.schedulePump();
-      return input.taskId;
-    }
-    return this.enqueue({
-      taskId: input.taskId,
-      resultId: input.resultId,
-      ...normalized,
-      xhsAccessToken: input.xhsAccessToken ?? normalized.xhsAccessToken,
-      entry: "bot",
-      origin: input.origin,
-    });
+  submitBot(input: BotForwardingSubmission) {
+    return this.enqueue({ ...input, entry: "bot" });
   }
 
-  async submitTelegram(input: ForwardingTelegramSubmission) {
-    forwardingInputSchema.parse(input.sourceUrl);
-    const existing = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === input.taskId);
-    if (existing) {
-      if (
-        existing.resultId !== input.resultId ||
-        existing.target.entry !== "telegram" ||
-        existing.target.telegramMessageKey !== input.telegramMessageKey
-      )
-        throw new Error("Telegram 入站任务身份冲突");
-      if (
-        input.xhsAccessToken &&
-        !existing.xhsAccessTokenCiphertext &&
-        !existing.source &&
-        existing.state !== "completed"
-      ) {
-        const encrypted = await this.dependencies.protectSensitive(
-          input.xhsAccessToken,
-        );
-        await this.dependencies.store.update((state) => {
-          const task = state.tasks.find((item) => item.taskId === input.taskId);
-          if (
-            task &&
-            task.state !== "completed" &&
-            !task.source &&
-            !task.xhsAccessTokenCiphertext
-          )
-            task.xhsAccessTokenCiphertext = encrypted;
-        });
-      }
-      this.schedulePump();
-      return input.taskId;
-    }
-    const normalized = await normalizeInput(input.sourceUrl);
-    return this.enqueue({
-      taskId: input.taskId,
-      resultId: input.resultId,
-      ...normalized,
-      xhsAccessToken: input.xhsAccessToken ?? normalized.xhsAccessToken,
-      entry: "telegram",
-      telegramMessageKey: input.telegramMessageKey,
-    });
+  submitTelegram(input: ForwardingTelegramSubmission) {
+    return this.enqueue(input);
   }
 
-  private async enqueue(input: {
-    taskId: string;
-    resultId: string;
-    sourceUrl: string;
-    xhsAccessToken?: string;
-    entry: "app" | "telegram" | "bot";
-    origin?: BotOrigin;
-    telegramMessageKey?: string;
-  }) {
+  private async enqueue(
+    input: ForwardingTaskRecord["target"] & {
+      taskId: string;
+      resultId: string;
+      xhsAccessToken?: string;
+    },
+  ) {
     if (this.closed) throw new Error("转发服务已关闭");
-    const existing = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === input.taskId);
-    if (existing) {
+    const { taskId, resultId, entry, origin, telegramMessageKey } = input;
+    const normalized = normalizeInput(input.sourceUrl);
+    const sourceUrl = normalized.sourceUrl;
+    const token = input.xhsAccessToken ?? normalized.xhsAccessToken;
+    const needsToken = (task: ForwardingTaskRecord) => {
+      const target = task.target;
       if (
-        existing.resultId !== input.resultId ||
-        existing.target.sourceUrl !== input.sourceUrl ||
-        existing.target.entry !== input.entry ||
-        existing.target.telegramMessageKey !== input.telegramMessageKey ||
-        JSON.stringify(existing.target.origin) !== JSON.stringify(input.origin)
+        task.resultId !== resultId ||
+        target.entry !== entry ||
+        target.sourceUrl !== sourceUrl ||
+        target.telegramMessageKey !== telegramMessageKey ||
+        target.origin?.channel !== origin?.channel ||
+        target.origin?.accountId !== origin?.accountId ||
+        target.origin?.messageKey !== origin?.messageKey
       )
         throw new Error("转发任务身份冲突");
+      return token && !task.xhsAccessTokenCiphertext && !task.source && task.state !== "completed";
+    };
+    const alreadySubmitted = this.dependencies.store.snapshot(({ tasks }) => {
+      const existing = tasks.find((task) => task.taskId === taskId);
+      return existing && !needsToken(existing);
+    });
+    if (alreadySubmitted) {
       this.schedulePump();
-      return input.taskId;
+      return taskId;
     }
-    const xhsAccessTokenCiphertext = input.xhsAccessToken
-      ? await this.dependencies.protectSensitive(input.xhsAccessToken)
+    const xhsAccessTokenCiphertext = token
+      ? await this.dependencies.protectSensitive(token)
       : undefined;
     const createdAt = now();
     await this.dependencies.store.update((state) => {
-      if (state.tasks.some((task) => task.taskId === input.taskId)) return;
+      // Recheck in the commit queue. A concurrent delivery may have won the race.
+      const previous = state.tasks.find((task) => task.taskId === taskId);
+      if (previous) {
+        if (needsToken(previous)) previous.xhsAccessTokenCiphertext = xhsAccessTokenCiphertext;
+        return;
+      }
       const task: ForwardingTaskRecord = {
-        taskId: input.taskId,
+        taskId,
         materialId: randomUUID(),
-        resultId: input.resultId,
+        resultId,
         target: {
-          sourceUrl: input.sourceUrl,
-          entry: input.entry,
-          ...(input.origin ? { origin: input.origin } : {}),
-          ...(input.telegramMessageKey
-            ? { telegramMessageKey: input.telegramMessageKey }
-            : {}),
+          sourceUrl,
+          entry,
+          ...(origin ? { origin } : {}),
+          ...(telegramMessageKey ? { telegramMessageKey } : {}),
         },
         state: "queued",
         phase: "等待处理",
@@ -393,7 +334,6 @@ export class ForwardingPipelineService {
 
   async retry(taskId: string) {
     if (this.closed) throw new Error("转发服务已关闭");
-    let retryable = false;
     await this.dependencies.store.update((state) => {
       const task = state.tasks.find((item) => item.taskId === taskId);
       if (!task) throw new Error("转发任务不存在");
@@ -419,45 +359,34 @@ export class ForwardingPipelineService {
         kind: "phase",
         summary: "任务已重试，继续使用已保存的阶段结果",
       });
-      retryable = true;
     });
-    if (retryable) {
-      this.dependencies.changed();
-      this.schedulePump();
-    }
+    this.dependencies.changed();
+    this.schedulePump();
   }
 
   async cancel(taskId: string) {
     const entry = this.active.get(taskId);
-    if (entry) {
-      this.active.delete(taskId);
-      clearTimeout(entry.timer);
-      entry.controller?.abort();
-      await this.stopWorker(entry.worker);
-    }
+    entry?.controller.abort();
     let changed = false;
-    await this.dependencies.store.update((state) => {
-      const task = state.tasks.find((item) => item.taskId === taskId);
-      if (task && ["queued", "running"].includes(task.state)) {
-        task.state = "cancelled";
-        task.phase = "已取消";
-        task.finishedAt = now();
-        addForwardingActivity(task, {
-          kind: "cancelled",
-          summary: "转发任务已取消",
-          occurredAt: task.finishedAt,
-        });
-        task.message = undefined;
-        changed = true;
-      }
-    });
-    if (entry?.lease) {
-      const lease = entry.lease;
-      entry.lease = undefined;
-      await lease.release();
+    try {
+      await this.dependencies.store.update((state) => {
+        const task = state.tasks.find((item) => item.taskId === taskId);
+        if (task && ["queued", "running"].includes(task.state)) {
+          task.state = "cancelled";
+          task.phase = "已取消";
+          task.finishedAt = now();
+          addForwardingActivity(task, {
+            kind: "cancelled",
+            summary: "转发任务已取消",
+            occurredAt: task.finishedAt,
+          });
+          task.message = undefined;
+          changed = true;
+        }
+      });
+    } finally {
+      if (entry) await this.finish(entry, "cancel");
     }
-    await entry?.preparing.catch(() => {});
-    entry?.releaseExecution?.();
     if (changed) {
       await this.dependencies.publish?.(this.read(taskId));
       this.dependencies.changed();
@@ -465,39 +394,96 @@ export class ForwardingPipelineService {
     this.schedulePump();
   }
 
+  readingTasks(known: Set<string>, hidden: (id: string) => boolean): ReadingTaskView[] {
+    return this.dependencies.store.snapshot(({ tasks }) =>
+      tasks
+        .filter((task) => !hidden(task.materialId))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((task) => {
+          const {
+            taskId,
+            materialId,
+            state,
+            phase,
+            message,
+            createdAt,
+            finishedAt,
+            target,
+            report,
+          } = task;
+          const version =
+            finishedAt && state !== "running" && state !== "queued"
+              ? bodyVersion(
+                  this.session,
+                  taskId,
+                  materialId,
+                  task.attemptId ?? task.resultId,
+                  state,
+                  task.updatedAt,
+                )
+              : undefined;
+          const source = report?.source ?? task.source;
+          return {
+            taskId,
+            materialId,
+            state,
+            phase,
+            message,
+            createdAt,
+            finishedAt,
+            sourceUrl: target.sourceUrl,
+            ...projectContent(known, version, {
+              hasReport: !!report,
+              outputLanguage: task.outputLanguage,
+              materials: report?.materials ?? task.materials,
+              title: source?.title,
+              platform: source?.platform,
+              sourceIdentity: source?.sourceIdentity,
+            }),
+          };
+        }),
+    );
+  }
+
   list(): ForwardingTaskSummary[] {
-    return this.dependencies.store
-      .snapshot()
-      .tasks.slice()
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((task) => ({
-        taskId: task.taskId,
-        materialId: task.materialId,
-        resultId: task.resultId,
-        target: task.target,
-        state: task.state,
-        phase: task.phase,
-        progress: {
-          evaluated:
-            task.materials?.filter((m) => m.state === "completed" && !sourceReadingDiagnostic(m)).length ?? 0,
-          total: task.materials?.length ?? 0,
-        },
-        hasSource: !!task.source,
-        hasMaterials: Boolean(task.materials?.length),
-        activities: task.activities.slice(-10),
-        createdAt: task.createdAt,
-        ...(task.finishedAt ? { finishedAt: task.finishedAt } : {}),
-        updatedAt: task.updatedAt,
-        ...(task.message ? { message: task.message } : {}),
-        ...(task.diagnostic ? { diagnostic: task.diagnostic } : {}),
-      }));
+    return this.dependencies.store.snapshot(({ tasks }) =>
+      tasks
+        .map((task) => ({
+          taskId: task.taskId,
+          materialId: task.materialId,
+          resultId: task.resultId,
+          target: task.target,
+          state: task.state,
+          phase: task.phase,
+          progress: {
+            evaluated:
+              task.materials?.filter((m) => m.state === "completed" && !sourceReadingDiagnostic(m))
+                .length ?? 0,
+            total: task.materials?.length ?? 0,
+          },
+          hasSource: !!task.source,
+          hasReport: !!task.report,
+          reportTitle: task.report?.source.title,
+          failureStage: task.failureStage,
+          hasMaterials: Boolean(task.materials?.length),
+          activities: task.activities.slice(-10),
+          createdAt: task.createdAt,
+          ...(task.finishedAt ? { finishedAt: task.finishedAt } : {}),
+          updatedAt: task.updatedAt,
+          ...(task.message ? { message: task.message } : {}),
+          ...(task.diagnostic ? { diagnostic: task.diagnostic } : {}),
+        }))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    );
   }
 
   read(taskId: string): ForwardingTaskDetail {
-    const task = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === taskId);
+    const task = this.dependencies.store.task(taskId);
     if (!task) throw new Error("转发任务不存在");
+    return this.detail(task);
+  }
+
+  private detail(task: ForwardingTaskRecord): ForwardingTaskDetail {
     return {
       task: withoutSecret(task),
       partial: {
@@ -508,30 +494,30 @@ export class ForwardingPipelineService {
   }
 
   private schedulePump() {
-    void this.pump().catch(() => {});
-  }
-
-  private async pump() {
-    if (this.pumping) return this.pumping;
-    this.pumping = (async () => {
+    if (this.pumping) return;
+    this.pumping = true;
+    try {
       while (
         !this.closed &&
         !this.dependencies.executionGate?.paused &&
         this.active.size < this.maxActive
       ) {
-        const task = this.dependencies.store
-          .snapshot()
-          .tasks.find(
-            (item) => item.state === "queued" && !this.active.has(item.taskId),
+        const task = this.dependencies.store.snapshot(({ tasks }) => {
+          const item = tasks.find(
+            (task) => task.state === "queued" && !this.active.has(task.taskId),
           );
+          return item && { taskId: item.taskId, label: item.target.sourceUrl };
+        });
         if (!task) break;
         const releaseExecution = this.dependencies.executionGate?.tryEnter({
           id: task.taskId,
           kind: "parsing",
-          label: task.target.sourceUrl,
+          label: task.label,
         });
         if (this.dependencies.executionGate && !releaseExecution) break;
         const entry: ActiveEntry = {
+          taskId: task.taskId,
+          controller: new AbortController(),
           releaseExecution,
           chain: Promise.resolve(),
           preparing: Promise.resolve(),
@@ -540,10 +526,15 @@ export class ForwardingPipelineService {
         entry.preparing = this.prepare(task.taskId, entry);
         void entry.preparing.catch(() => {});
       }
-    })().finally(() => {
-      this.pumping = undefined;
-    });
-    return this.pumping;
+    } finally {
+      this.pumping = false;
+    }
+  }
+
+  private current(entry: ActiveEntry) {
+    return (
+      !this.closed && !entry.controller.signal.aborted && this.active.get(entry.taskId) === entry
+    );
   }
 
   private async prepare(taskId: string, entry: ActiveEntry) {
@@ -551,44 +542,39 @@ export class ForwardingPipelineService {
     let browserReading = false;
     try {
       entry.lease = await this.dependencies.acquire();
-      const task = this.dependencies.store
-        .snapshot()
-        .tasks.find((item) => item.taskId === taskId);
-      if (!task || this.closed || this.active.get(taskId) !== entry) {
-        await entry.lease.release();
-        return;
-      }
-      const needsSource = !task.materials || task.materials.some(
-        (material) => !material.source || sourceReadingDiagnostic(material),
-      );
+      const task = this.dependencies.store.task(taskId);
+      if (!this.current(entry)) return;
+      if (!task || task.state !== "queued") return this.finish(entry, "error");
+      const needsSource =
+        !task.materials ||
+        task.materials.some((material) => !material.source || sourceReadingDiagnostic(material));
       stage = needsSource ? "source" : "translation";
+      let admitted = false;
       await this.dependencies.store.update((state) => {
         const current = state.tasks.find((item) => item.taskId === taskId);
         if (!current || current.state !== "queued") return;
+        admitted = true;
         current.state = "running";
         current.phase = needsSource ? "读取来源" : "翻译材料";
         addForwardingActivity(current, {
           kind: "phase",
-          summary:
-            current.phase === "读取来源" ? "开始读取来源内容" : "开始翻译材料",
+          summary: current.phase === "读取来源" ? "开始读取来源内容" : "开始翻译材料",
         });
       });
+      if (!this.current(entry)) return;
+      if (!admitted) return this.finish(entry, "error");
       if (this.dependencies.collectMaterials) {
         browserReading = true;
-        entry.controller = new AbortController();
-        if (
-          !task.materials ||
-          (task.materials.length === 1 && !task.materials[0].source)
-        ) {
+        if (!task.materials || (task.materials.length === 1 && !task.materials[0].source)) {
           const materials = await this.dependencies.collectMaterials(
             taskId,
             task.target.sourceUrl,
             entry.lease.config,
             entry.controller.signal,
             async (materials, changedId) => {
-              if (this.active.get(taskId) !== entry || this.closed) return;
+              if (!this.current(entry)) return;
               await this.receive(
-                taskId,
+                entry,
                 changedId
                   ? {
                       type: "material",
@@ -606,19 +592,13 @@ export class ForwardingPipelineService {
             },
             true,
             task.xhsAccessTokenCiphertext
-              ? await this.dependencies.revealSensitive(
-                  task.xhsAccessTokenCiphertext,
-                )
+              ? await this.dependencies.revealSensitive(task.xhsAccessTokenCiphertext)
               : undefined,
             task.attemptId ?? task.resultId,
           );
-          if (this.active.get(taskId) !== entry || this.closed) return;
-          if (
-            !this.dependencies.store
-              .snapshot()
-              .tasks.find((t) => t.taskId === taskId)?.materials
-          )
-            await this.receive(taskId, {
+          if (!this.current(entry)) return;
+          if (!this.dependencies.store.task(taskId)?.materials)
+            await this.receive(entry, {
               type: "materials",
               taskId,
               resultId: task.resultId,
@@ -627,23 +607,26 @@ export class ForwardingPipelineService {
           task.materials = materials;
           task.source = materials[0].source;
         } else {
-          for (const material of task.materials.filter((m) => !m.source || sourceReadingDiagnostic(m))) {
+          for (const material of task.materials.filter(
+            (m) => !m.source || sourceReadingDiagnostic(m),
+          )) {
+            if (!this.current(entry)) return;
             try {
-              const collected = readingMaterialsSchema.parse(await this.dependencies.collectMaterials(
-                taskId,
-                material.url,
-                entry.lease.config,
-                entry.controller.signal,
-                undefined,
-                false,
-                material.role === "main" && task.xhsAccessTokenCiphertext
-                  ? await this.dependencies.revealSensitive(
-                      task.xhsAccessTokenCiphertext,
-                    )
-                  : undefined,
-                task.attemptId ?? task.resultId,
-              ));
-              if (this.active.get(taskId) !== entry || this.closed) return;
+              const collected = readingMaterialsSchema.parse(
+                await this.dependencies.collectMaterials(
+                  taskId,
+                  material.url,
+                  entry.lease.config,
+                  entry.controller.signal,
+                  undefined,
+                  false,
+                  material.role === "main" && task.xhsAccessTokenCiphertext
+                    ? await this.dependencies.revealSensitive(task.xhsAccessTokenCiphertext)
+                    : undefined,
+                  task.attemptId ?? task.resultId,
+                ),
+              );
+              if (!this.current(entry)) return;
               const refreshed = collected[0];
               if (refreshed.url !== material.url)
                 throw new Error("Collected source identity mismatch");
@@ -659,8 +642,11 @@ export class ForwardingPipelineService {
                   material.summary = "";
                 }
               } else {
-                material.diagnostic = refreshed.diagnostic ?? readingDiagnostic("capture_incomplete", "source");
-                material.issue = refreshed.issue ?? readingDiagnosticMessage(material.diagnostic, task.outputLanguage ?? "zh-CN");
+                material.diagnostic =
+                  refreshed.diagnostic ?? readingDiagnostic("capture_incomplete", "source");
+                material.issue =
+                  refreshed.issue ??
+                  readingDiagnosticMessage(material.diagnostic, task.outputLanguage ?? "zh-CN");
                 material.state = material.source ? "partial" : "failed";
               }
               await this.saveRecollectedMaterial(taskId, entry, material);
@@ -680,48 +666,33 @@ export class ForwardingPipelineService {
       }
       browserReading = false;
       stage = "translation";
-      const worker = (entry.worker = this.dependencies.spawn(
-        entry.lease.config,
-      ));
+      if (!this.current(entry)) return;
+      const worker = (entry.worker = this.dependencies.spawn(entry.lease.config));
       worker.on("message", (raw) => {
         if ((raw as { type?: string })?.type === "logs_saved") {
           this.drainedWorkers.add(worker);
           return;
         }
         entry.chain = entry.chain
-          .then(() => this.receive(taskId, raw))
-          .catch(() => this.failTask(taskId, "summary", "转发结果校验未通过"));
+          .then(() => this.receive(entry, raw))
+          .catch(() => this.failTask(entry, "summary", "转发结果校验未通过"));
       });
+      const failWorker = (message: string) => {
+        if (!this.current(entry)) return;
+        const current = this.dependencies.store.task(taskId);
+        return this.failTask(entry, current ? knownStage(current.phase) : stage, message);
+      };
       worker.on("exit", () => {
+        this.drainedWorkers.add(worker);
         entry.chain = entry.chain
-          .then(async () => {
-            if (this.active.get(taskId) === entry) {
-              const current = this.dependencies.store
-                .snapshot()
-                .tasks.find((item) => item.taskId === taskId);
-              await this.failTask(
-                taskId,
-                current ? knownStage(current.phase) : stage,
-                "工作进程意外退出，已保存内容可阅读",
-              );
-            }
-          })
+          .then(() => failWorker("工作进程意外退出，已保存内容可阅读"))
           .catch(() => {});
       });
       entry.timer = setTimeout(() => {
-        const current = this.dependencies.store
-          .snapshot()
-          .tasks.find((item) => item.taskId === taskId);
-        void this.failTask(
-          taskId,
-          current ? knownStage(current.phase) : stage,
-          "转发任务超时，已保存内容可阅读",
-        );
+        void failWorker("转发任务超时，已保存内容可阅读");
       }, 600_000);
       const command = {
-        ...(this.dependencies.traceRoot
-          ? { traceRoot: this.dependencies.traceRoot }
-          : {}),
+        ...(this.dependencies.traceRoot ? { traceRoot: this.dependencies.traceRoot } : {}),
         taskId: task.taskId,
         resultId: task.resultId,
         sourceUrl: task.target.sourceUrl,
@@ -731,27 +702,17 @@ export class ForwardingPipelineService {
         },
         config: entry.lease.config,
       };
-      if (this.closed || this.active.get(taskId) !== entry) {
-        await entry.lease.release();
-        return;
-      }
       worker.postMessage(command);
       command.config.credential = "";
       this.dependencies.changed();
     } catch (error) {
-      const current = this.dependencies.store
-        .snapshot()
-        .tasks.find((task) => task.taskId === taskId);
-      const failureStage = browserReading
-        ? "source"
-        : stage === "source"
-          ? "translation"
-          : stage;
+      const current = this.dependencies.store.task(taskId);
+      const failureStage = browserReading ? "source" : stage === "source" ? "translation" : stage;
       const diagnostic = !entry.lease
         ? readingDiagnostic("model_not_ready", "readiness")
         : diagnoseReadingError(error, failureStage, !!current?.source);
       await this.failTask(
-        taskId,
+        entry,
         failureStage,
         readingDiagnosticMessage(
           diagnostic,
@@ -762,14 +723,22 @@ export class ForwardingPipelineService {
     }
   }
 
-  private async saveRecollectedMaterial(taskId: string, entry: ActiveEntry, material: ReadingMaterial) {
-    if (this.active.get(taskId) !== entry || this.closed) return;
+  private async saveRecollectedMaterial(
+    taskId: string,
+    entry: ActiveEntry,
+    material: ReadingMaterial,
+  ) {
+    if (!this.current(entry)) return;
     const parsed = readingMaterialSchema.parse(material);
     await this.dependencies.store.update((state) => {
       const task = state.tasks.find((item) => item.taskId === taskId);
-      if (!task || task.state !== "running" || this.active.get(taskId) !== entry) return;
+      if (!task || task.state !== "running" || !this.current(entry)) return;
       const index = task.materials?.findIndex((item) => item.id === parsed.id) ?? -1;
-      if (index < 0 || task.materials![index].url !== parsed.url || task.materials![index].role !== parsed.role)
+      if (
+        index < 0 ||
+        task.materials![index].url !== parsed.url ||
+        task.materials![index].role !== parsed.role
+      )
         throw new Error("Collected material identity mismatch");
       task.materials![index] = parsed;
       if (index === 0) task.source = parsed.source;
@@ -782,21 +751,19 @@ export class ForwardingPipelineService {
     this.dependencies.changed();
   }
 
-  private async receive(taskId: string, raw: unknown) {
-    const entry = this.active.get(taskId);
-    if (!entry) return;
+  private async receive(entry: ActiveEntry, raw: unknown) {
+    if (!this.current(entry)) return;
+    const { taskId } = entry;
     const parsed = forwardingJobEventSchema.safeParse(raw);
     if (!parsed.success || parsed.data.taskId !== taskId) {
-      await this.failTask(taskId, "summary", "工作进程返回了无效结果");
+      await this.failTask(entry, "summary", "工作进程返回了无效结果");
       return;
     }
     const event = parsed.data;
-    const snapshotTask = this.dependencies.store
-      .snapshot()
-      .tasks.find((item) => item.taskId === taskId);
+    const snapshotTask = this.dependencies.store.task(taskId);
     if (!snapshotTask || snapshotTask.state !== "running") return;
     if ("resultId" in event && event.resultId !== snapshotTask.resultId) {
-      await this.failTask(taskId, "summary", "工作进程返回了不匹配的结果身份");
+      await this.failTask(entry, "summary", "工作进程返回了不匹配的结果身份");
       return;
     }
     if (event.type === "materials" || event.type === "material") {
@@ -815,8 +782,7 @@ export class ForwardingPipelineService {
           task.materials = readingMaterialsSchema.parse(event.materials);
           task.source = task.materials[0].source;
         } else {
-          const index =
-            task.materials?.findIndex((m) => m.id === event.material.id) ?? -1;
+          const index = task.materials?.findIndex((m) => m.id === event.material.id) ?? -1;
           if (
             index < 0 ||
             task.materials![index].url !== event.material.url ||
@@ -826,19 +792,14 @@ export class ForwardingPipelineService {
           const saved = task.materials![index];
           if (saved.source && !sameJson(saved.source, event.material.source))
             throw new Error("Saved source changed");
-          if (
-            saved.chunks.some(
-              (c, i) => c.complete && !sameJson(c, event.material.chunks[i]),
-            )
-          )
+          if (saved.chunks.some((c, i) => c.complete && !sameJson(c, event.material.chunks[i])))
             throw new Error("Completed translation changed");
           task.materials![index] = readingMaterialSchema.parse(event.material);
           if (index === 0) task.source = event.material.source;
         }
         task.phase =
           event.type === "materials" ||
-          (event.material.chunks.length === 0 &&
-            event.material.state !== "processing")
+          (event.material.chunks.length === 0 && event.material.state !== "processing")
             ? "读取来源"
             : "翻译材料";
         addForwardingActivity(task, {
@@ -854,23 +815,17 @@ export class ForwardingPipelineService {
     }
     if (event.type === "execution") {
       if (event.execution.taskId !== taskId) {
-        await this.failTask(taskId, "source", "工作进程返回了不匹配的执行身份");
+        await this.failTask(entry, "source", "工作进程返回了不匹配的执行身份");
         return;
       }
       await this.dependencies.store.update((state) => {
         const task = state.tasks.find((item) => item.taskId === taskId);
-        if (task)
-          task.executionAttempts = [
-            ...(task.executionAttempts ?? []),
-            event.execution,
-          ];
+        if (task) task.executionAttempts = [...(task.executionAttempts ?? []), event.execution];
       });
       return;
     }
     if (event.type === "model_attempt") {
-      const material = snapshotTask.materials?.find(
-        (m) => m.id === event.materialId,
-      );
+      const material = snapshotTask.materials?.find((m) => m.id === event.materialId);
       if (!material || event.attempt > event.total)
         throw new Error("Model attempt identity mismatch");
       entry.timer?.refresh();
@@ -883,9 +838,7 @@ export class ForwardingPipelineService {
         );
         const diagnostic = [
           event.failureCode,
-          event.diagnostic?.httpStatus
-            ? `HTTP ${event.diagnostic.httpStatus}`
-            : undefined,
+          event.diagnostic?.httpStatus ? `HTTP ${event.diagnostic.httpStatus}` : undefined,
           event.diagnostic?.transportCode,
           event.diagnostic?.providerCode,
         ]
@@ -909,8 +862,7 @@ export class ForwardingPipelineService {
                 : "Request started",
         );
         addForwardingActivity(task, {
-          kind:
-            event.outcome === "retrying" ? "model_recovery" : "model_attempt",
+          kind: event.outcome === "retrying" ? "model_recovery" : "model_attempt",
           summary:
             `${stage} · ${material.title}: ${event.attempt}/${event.total} · ${status}${diagnostic ? ` (${diagnostic})` : ""}`.slice(
               0,
@@ -922,12 +874,7 @@ export class ForwardingPipelineService {
       return;
     }
     if (event.type === "failed") {
-      await this.failTask(
-        taskId,
-        event.stage,
-        event.message,
-        event.readingDiagnostic,
-      );
+      await this.failTask(entry, event.stage, event.message, event.readingDiagnostic);
       return;
     }
     if (event.type === "phase") {
@@ -960,10 +907,7 @@ export class ForwardingPipelineService {
       const incomplete = snapshotTask.materials!.filter(
         (m) => m.state !== "completed" || sourceReadingDiagnostic(m),
       );
-      if (
-        event.failure &&
-        !incomplete.some((m) => m.id === event.failure!.materialId)
-      )
+      if (event.failure && !incomplete.some((m) => m.id === event.failure!.materialId))
         throw new Error("Reading failure differs from saved materials");
       await this.dependencies.store.update((state) => {
         const task = state.tasks.find((t) => t.taskId === taskId)!;
@@ -997,27 +941,25 @@ export class ForwardingPipelineService {
           kind: incomplete.length ? "failed" : "completed",
           summary:
             task.message ??
-            localizedText(
-              task.outputLanguage,
-              "阅读材料已保存",
-              "Reading material saved",
-            ),
+            localizedText(task.outputLanguage, "阅读材料已保存", "Reading material saved"),
           occurredAt: task.finishedAt,
         });
       });
       await this.dependencies.publish?.(this.read(taskId));
       this.dependencies.changed();
-      await this.finish(taskId, entry, false);
+      if (this.current(entry)) await this.finish(entry, "complete");
       return;
     }
   }
 
   private async failTask(
-    taskId: string,
+    entry: ActiveEntry,
     stage: "source" | "translation" | "summary",
     message: string,
     diagnostic?: ReadingDiagnostic,
   ) {
+    if (!this.current(entry)) return;
+    const { taskId } = entry;
     let changed = false;
     await this.dependencies.store.update((state) => {
       const task = state.tasks.find((item) => item.taskId === taskId);
@@ -1036,9 +978,7 @@ export class ForwardingPipelineService {
           !!task.source,
         );
       if (task.materials) {
-        const material = task.materials.find(
-          (item) => item.state !== "completed",
-        );
+        const material = task.materials.find((item) => item.state !== "completed");
         if (material && !material.diagnostic) {
           material.diagnostic = task.diagnostic;
           material.issue ??= task.message;
@@ -1051,8 +991,7 @@ export class ForwardingPipelineService {
       });
       changed = true;
     });
-    const entry = this.active.get(taskId);
-    if (entry) await this.finish(taskId, entry, true);
+    if (this.current(entry)) await this.finish(entry, "error");
     if (changed) {
       await this.dependencies.publish?.(this.read(taskId));
       this.dependencies.changed();
@@ -1079,66 +1018,46 @@ export class ForwardingPipelineService {
       worker.on("message", (raw) => {
         if ((raw as { type?: string })?.type === "logs_saved") finish();
       });
-      worker.postMessage({ type: "cancel" });
+      try {
+        worker.postMessage({ type: "cancel" });
+      } catch {
+        finish();
+      }
     });
   }
 
-  private async finish(taskId: string, entry: ActiveEntry, kill: boolean) {
-    if (this.active.get(taskId) !== entry) return;
-    this.active.delete(taskId);
-    clearTimeout(entry.timer);
-    entry.controller?.abort();
-    if (kill || this.dependencies.traceRoot)
-      await this.stopWorker(entry.worker);
-    if (entry.lease) {
-      const lease = entry.lease;
-      entry.lease = undefined;
-      await lease.release();
-    }
-    entry.releaseExecution?.();
-    this.schedulePump();
+  // Stop and shutdown can overlap. Keep the slot occupied until the owner
+  // has drained its worker and released the model exactly once.
+  private finish(entry: ActiveEntry, mode: "cancel" | "error" | "complete") {
+    return (entry.cleanup ??= (async () => {
+      clearTimeout(entry.timer);
+      entry.controller.abort();
+      try {
+        if (mode !== "complete" || this.dependencies.traceRoot) await this.stopWorker(entry.worker);
+        if (mode === "cancel") await Promise.allSettled([entry.preparing, entry.chain]);
+      } finally {
+        try {
+          await entry.lease?.release();
+        } finally {
+          if (this.active.get(entry.taskId) === entry) this.active.delete(entry.taskId);
+          entry.releaseExecution?.();
+          this.schedulePump();
+        }
+      }
+    })());
   }
 
   async shutdown() {
     this.closed = true;
-    const active = [...this.active.entries()];
-    await Promise.all(
-      active.map(async ([taskId, entry]) => {
-        this.active.delete(taskId);
-        clearTimeout(entry.timer);
-        entry.controller?.abort();
-        await this.stopWorker(entry.worker);
-        await entry.preparing.catch(() => {});
-        if (entry.lease) {
-          const lease = entry.lease;
-          entry.lease = undefined;
-          await lease.release();
-        }
-        entry.releaseExecution?.();
-        await this.dependencies.store.update((state) => {
-          const task = state.tasks.find((item) => item.taskId === taskId);
-          if (task && task.state === "running") {
-            const stage = knownStage(task.phase);
-            task.state = "failed";
-            task.phase = "上次解析中断";
-            task.finishedAt = now();
-            task.failureStage = stage;
-            task.diagnostic = readingDiagnostic(
-              task.source ? "processing_failed" : "unknown",
-              stage,
-              undefined,
-              !!task.source,
-            );
-            task.message = "应用退出时任务中断；已保存阶段可用于重试";
-            addForwardingActivity(task, {
-              kind: "recovered",
-              summary: task.message,
-              occurredAt: task.finishedAt,
-            });
-          }
-        });
-      }),
-    );
+    const active = [...this.active.values()];
+    await Promise.all(active.map((entry) => this.finish(entry, "cancel")));
+    if (active.length) {
+      const ids = new Set(active.map((entry) => entry.taskId));
+      await this.dependencies.store.update(({ tasks }) => {
+        for (const task of tasks)
+          if (ids.has(task.taskId)) interrupt(task, "应用退出时任务中断；已保存阶段可用于重试");
+      });
+    }
     this.dependencies.changed();
   }
 }

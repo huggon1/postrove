@@ -1,0 +1,83 @@
+.thread-toolbar {
+  display: flex; align-items: center; gap: 3px; min-height: 54px; padding: 8px 12px;
+  flex: none; border-bottom: var(--hairline);
+}
+.thread-toolbar .icon-button, .reply-author .icon-button { width: 34px; padding: 0; border-radius: 10px }
+.thread-spacer { flex: 1 }
+.sample-label { white-space: nowrap; font-size: 13px; margin-right: 8px }
+.thread-progress { min-height: 32px; padding-inline: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); border-radius: 10px }
+.thread-progress:hover, .thread-progress[aria-expanded=true] { background: var(--soft); color: var(--ink) }
+.thread-toolbar .compare-mode[aria-pressed=true], .reply-author .showing-original { background: var(--tint); color: var(--ember) }
+.reply-jump-nav { display: flex; min-width: 0; overflow-x: auto; padding: 3px; scrollbar-width: none }
+.thread-toolbar .reply-jump-nav button {
+  flex: none; position: relative; overflow: hidden; width: 32px; height: 32px;
+  display: grid; place-items: center; border-radius: 10px; background: none; outline-offset: -2px;
+}
+.thread-toolbar .reply-jump-nav button:hover { background: var(--soft) }
+.reply-jump-nav button[aria-busy=true]::after {
+  content: ""; position: absolute; bottom: 0; left: 0; width: 55%; height: 2px;
+  background: var(--hue,var(--accent)); animation: transmitting 1.25s ease-in-out infinite alternate;
+}
+@keyframes transmitting { from { transform: translateX(-45%) } to { transform: translateX(130%) } }
+
+.thread-scroll { padding: 0 max(calc(50% - 360px), 5cqi) 48px }
+.thread-question { padding-block: clamp(22px, 5cqi, 44px) 24px; border-bottom: var(--hairline) }
+.thread-question .topic-meta { color: var(--muted); font-size: 12px }
+.thread-scroll .thread-question h1 { margin-top: 8px; font-size: clamp(23px,3.6cqi,31px); line-height: 1.32; white-space: pre-wrap; text-wrap: pretty }
+.full-reply { padding: 25px 0 28px; min-width: 0 }
+.full-reply + .full-reply { border-top: var(--hairline) }
+.full-reply:focus { outline: none }
+.full-reply:focus .reply-author > .avatar { box-shadow: 0 0 0 2px var(--paper),0 0 0 4px var(--orange) }
+.full-reply .reply-author { gap: 3px }
+.reply-byline { display: grid; min-width: 0; flex: 1; margin-left: 9px; overflow-wrap: anywhere }
+.reply-byline strong { font-size: 14px; font-weight: 610 }
+.reply-byline > span { color: var(--muted); font-size: 12px }
+.reply-body { margin-top: 14px; padding-left: 47px; overflow-wrap: anywhere }
+.reply-sources { margin-top: 16px }
+.source-tile { padding: 6px 9px 6px 13px; margin-top: 5px; border-radius: 11px; background: var(--soft) }
+.source-tile.selected { background: var(--tint) }
+.source-mark { flex: none; color: var(--muted) }
+.source-tile svg { width: 16px; height: 16px }
+.source-tile .tiny-button { padding: 0; min-width: 34px; color: var(--muted) }
+.source-title.ready > svg { color: var(--ember) }
+.extra-sources summary { cursor: pointer; font-size: 12px; padding: 9px 5px; width: fit-content; color: var(--muted) }
+.extra-sources summary:hover { color: var(--ink) }
+.source-tile .tiny-button:enabled:hover { background: var(--surface); color: var(--ember) }
+.source-title { text-align: left; flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 1px 5px; font-size: 13px; align-items: center; min-height: 34px; overflow-wrap: anywhere }
+.source-title strong { font-weight: 550 }
+.source-title:hover { color: var(--ember) }
+.source-title small { color: var(--muted); font-size: 12px; grid-row: 2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.source-title > svg { color: var(--muted); grid-area: 1/2 }
+.selection-bar { justify-content: space-between; flex: none; padding: 10px 12px; background: var(--surface); border-top: var(--hairline); flex-wrap: wrap; font-size: 13px }
+.selection-bar .inline-error { flex: 1 }
+
+/* Keep the next contributor in view when their column is offscreen. */
+.comparing .thread-scroll { padding-inline: clamp(16px, 3cqi, 38px) }
+.comparing .thread-question { border-bottom: none }
+.comparing .reply-list {
+  display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 16px)/2);
+  gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 10px;
+}
+.comparing .reply-list:has(> :nth-child(3)) { grid-auto-columns: calc((100% - 70px)/2) }
+.comparing .full-reply {
+  scroll-snap-align: start; border: var(--hairline); border-radius: 14px; padding: 16px;
+  max-height: max(320px,calc(100dvh - 234px)); overflow-y: auto; scrollbar-width: thin;
+}
+.comparing .reply-body { padding-left: 0 }
+.comparing .source-mark { display: none }
+.comparing .full-reply:focus-within { border-color: var(--focus-edge) }
+@container (min-width: 1130px) {
+  .comparing .reply-list:has(> :nth-child(3)) { grid-auto-columns: calc((100% - 32px)/3) }
+  .comparing .reply-list:has(> :nth-child(4)) { grid-auto-columns: calc((100% - 84px)/3) }
+}
+@container (max-width: 710px) {
+  .comparing .reply-list, .comparing .reply-list:has(> :nth-child(3)) { grid-auto-columns: 91% }
+  .comparing .full-reply { padding: 13px }
+  .reply-body { padding-left: 0 }
+  .source-mark { display: none }
+}
+@container (max-width: 390px) {
+  .thread-toolbar { gap: 0; padding-inline: 6px }
+  .thread-toolbar .reply-jump-nav button { width: 28px }
+  .thread-progress { padding-inline: 4px }
+}

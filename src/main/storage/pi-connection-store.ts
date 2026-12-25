@@ -1,6 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { writePrivateJson } from "./json-store";
 import { z } from "zod";
 import { piOptionsSchema } from "../../shared/model-contracts";
 
@@ -33,15 +32,6 @@ const storeSchema = z
   );
 export type PiConnection = z.infer<typeof connectionSchema>;
 export type PiConnections = z.infer<typeof storeSchema>;
-export async function writePrivateJson(file: string, value: unknown) {
-  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  await writeFile(temporary, JSON.stringify(value, null, 2), {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await rename(temporary, file);
-}
 export class PiConnectionStore {
   constructor(private readonly file: string) {}
   async load(): Promise<PiConnections> {

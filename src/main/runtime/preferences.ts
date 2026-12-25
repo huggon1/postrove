@@ -1,6 +1,6 @@
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { renameWithRetry } from "../storage/rename-with-retry";
+import { writePrivateJson } from "../storage/json-store";
 import {
   initialLanguage,
   languageSchema,
@@ -66,12 +66,7 @@ export class Preferences {
   private update(patch: Partial<ApplicationPreferences>): Promise<void> {
     const operation = this.queue.then(async () => {
       const value = { ...this.view(), ...patch };
-      await mkdir(this.directory, { recursive: true, mode: 0o700 });
-      const path = join(this.directory, "preferences.json");
-      await writeFile(path + ".tmp", JSON.stringify(value), {
-        mode: 0o600,
-      });
-      await renameWithRetry(path + ".tmp", path);
+      await writePrivateJson(join(this.directory, "preferences.json"), value);
       this.language = value.language;
       this.readingLanguage = value.readingLanguage;
       this.taskBrowserVisible = value.taskBrowserVisible;

@@ -3,8 +3,8 @@ import type {
   BotStatus,
   BotForwardingSubmission,
 } from "../../../shared/bot-contracts";
-import type { BotMessage } from "./contracts";
-import { BotInbox } from "./inbox";
+import { emptyBotInbox, type BotMessage } from "./contracts";
+import { BotInbox, botView } from "./inbox";
 import { BotAccountStore, botIdentitySchema } from "./account-store";
 import type { z } from "zod";
 export type BotIdentity = z.infer<typeof botIdentitySchema>;
@@ -53,6 +53,7 @@ interface ConnectionOptions<C> {
 export class BotConnection<C> {
   private readonly lifetime = new AbortController();
   private mutation: Promise<unknown> = Promise.resolve();
+  private startup?: AbortController;
   private active?: {
     identity: BotIdentity;
     adapter: BotAdapter;
@@ -110,23 +111,38 @@ export class BotConnection<C> {
     });
   }
   start() {
-    return this.exclusive(() => this.restore());
+    if (this.startup || this.active || this.lifetime.signal.aborted) return;
+    const startup = (this.startup = new AbortController());
+    // The mutation queue owns the background work so shutdown still waits for it.
+    void this.exclusive(async () => {
+      try {
+        await this.restore(
+          AbortSignal.any([startup.signal, this.lifetime.signal]),
+        );
+      } finally {
+        this.startup = undefined;
+      }
+    });
   }
-  private async restore() {
+  private async restore(signal = this.lifetime.signal) {
     const credentials = this.options.credentials.get();
-    if (!credentials || this.active) return;
-    const adapter = this.options.adapter(credentials);
+    if (!credentials || this.active || signal.aborted) return;
+    this.connection = "connecting";
+    this.error = undefined;
+    this.options.changed();
     try {
-      const identity = botIdentitySchema.parse(
-        await adapter.verify(this.lifetime.signal),
-      );
-      this.lifetime.signal.throwIfAborted();
+      const adapter = this.options.adapter(credentials);
+      const identity = botIdentitySchema.parse(await adapter.verify(signal));
+      signal.throwIfAborted();
       await this.options.store.identity(identity);
-      this.lifetime.signal.throwIfAborted();
+      signal.throwIfAborted();
       this.accountId = identity.accountId;
       this.activate(adapter, identity);
     } catch {
-      if (this.lifetime.signal.aborted) return;
+      if (signal.aborted) {
+        this.connection = "disconnected";
+        return;
+      }
       this.connection = "failed";
       this.error = "机器人连接失败，请验证凭据后重试";
       this.options.changed();
@@ -151,7 +167,6 @@ export class BotConnection<C> {
       lastScan: 0,
       pendingReceives: new Set<Promise<void>>(),
     } as NonNullable<typeof this.active>;
-    this.active = active;
     this.error = undefined;
     active.close = adapter.connect(
       (value) => {
@@ -178,18 +193,29 @@ export class BotConnection<C> {
       },
       controller.signal,
     );
+    this.active = active;
     active.timer = setInterval(() => this.tick(active), 5000);
     this.tick(active);
   }
   private tick(active: NonNullable<typeof this.active>) {
     if (active.controller.signal.aborted || active.tick) return;
+    if (
+      Date.now() - active.lastScan < 60_000 &&
+      !this.options.store.snapshot(({ accounts }) => {
+        const { queued, ready } = botView(
+          accounts[active.identity.accountId].inbox,
+        ).deliveries;
+        return queued.length || ready.length;
+      })
+    )
+      return;
     active.tick = (async () => {
       try {
         await active.inbox.drain();
         if (Date.now() - active.lastScan >= 60_000) {
           await this.reconcile(active);
           active.lastScan = Date.now();
-          this.error = undefined;
+          if (this.connection !== "failed") this.error = undefined;
         }
         await active.inbox.drain();
       } catch {
@@ -207,15 +233,16 @@ export class BotConnection<C> {
     if (!history) return;
     const { store } = this.options;
     const accountId = active.identity.accountId;
-    for (const chatId of store.snapshot().accounts[accountId].inbox
-      .authorizedChatIds) {
-      const account = store.snapshot().accounts[accountId];
-      const since = account.inbox.grants[chatId]?.since ?? Date.now();
+    const chats = store.snapshot(
+      ({ accounts }) => accounts[accountId].inbox.authorizedChatIds,
+    );
+    for (const chatId of chats) {
+      const start = store.snapshot(({ accounts }) => {
+        const { inbox, checkpoints } = accounts[accountId];
+        const since = inbox.grants[chatId]?.since ?? Date.now();
+        return Math.max(since, (checkpoints[chatId] ?? since) - 1000);
+      });
       const end = Date.now();
-      const start = Math.max(
-        since,
-        (account.checkpoints[chatId] ?? since) - 1000,
-      );
       let page: string | undefined;
       const pages = new Set<string>();
       do {
@@ -267,6 +294,7 @@ export class BotConnection<C> {
     await this.save(credentials);
   }
   async clear() {
+    this.startup?.abort();
     return this.exclusive(async () => {
       await this.stop();
       await this.options.credentials.save(null);
@@ -276,25 +304,19 @@ export class BotConnection<C> {
   }
   status(accountId?: string): BotStatus {
     const configured = !!this.options.credentials.get();
-    const account =
-      this.options.store.snapshot().accounts[accountId ?? this.accountId ?? ""];
-    const inbox = account?.inbox;
-    return {
-      channel: this.options.channel,
-      configured,
-      accountId: configured ? account?.identity.accountId : undefined,
-      botName: configured ? account?.identity.name : undefined,
-      status: configured ? this.connection : "disconnected",
-      authorizedChatIds: inbox?.authorizedChatIds ?? [],
-      pendingChats: inbox?.pendingChats ?? [],
-      queued:
-        inbox?.queuedForwarding.filter((q) => q.state === "queued").length ?? 0,
-      pendingAcknowledgements:
-        inbox?.inbound.filter((r) => r.acknowledgement?.state === "pending")
-          .length ?? 0,
-      lastSyncAt: account?.lastSyncAt,
-      lastError: configured ? this.error : undefined,
-    };
+    return this.options.store.snapshot(({ accounts }) => {
+      const account = accounts[accountId ?? this.accountId ?? ""];
+      return {
+        ...botView(account?.inbox ?? emptyBotInbox()).status,
+        channel: this.options.channel,
+        configured,
+        accountId: configured ? account?.identity.accountId : undefined,
+        botName: configured ? account?.identity.name : undefined,
+        status: configured ? this.connection : "disconnected",
+        lastSyncAt: account?.lastSyncAt,
+        lastError: configured ? this.error : undefined,
+      };
+    });
   }
   async shutdown() {
     this.lifetime.abort();

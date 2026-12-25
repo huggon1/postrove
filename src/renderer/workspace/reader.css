@@ -1,0 +1,44 @@
+.reader-modal .reader-toolbar {
+  position: relative; flex: none; display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: nowrap; min-height: 54px; gap: 0; padding: 8px 12px; border-bottom: var(--hairline);
+}
+.reader-tools { display: flex; align-items: center; gap: 2px }
+.reader-toolbar .icon-button { width: 34px; padding: 0; border-radius: 10px }
+.reader-toolbar .reader-original { color: var(--ember); background: var(--tint) }
+.reader-controls:empty { display: none }
+.reader-receipt > .icon-button { float: right; min-height: 24px; padding: 2px }
+.reader-copied {
+  position: absolute; right: 12px; top: calc(100% + 8px); z-index: 1;
+  display: flex; align-items: center; gap: 6px; background: var(--accent); color: var(--on-accent);
+  border-radius: 10px; padding: 8px 12px; font-size: 13px; pointer-events: none;
+}
+
+.reader-modal .reader-scroll { container-type: inline-size }
+.reader-scroll .reader-article {
+  margin: auto; overflow-wrap: anywhere; max-width: min(100%, 780px); padding: clamp(24px, 6cqi, 54px) clamp(20px, 7cqi, 58px) 90px;
+}
+.reader-scroll .reader-meta { flex-wrap: wrap; margin-bottom: 14px; gap: 5px 12px; font-size: 13px }
+.reader-scroll .reader-article > h1 {
+  font-size: clamp(24px, 5cqi, 38px); line-height: 1.28; text-wrap: pretty; margin-bottom: 20px;
+}
+.reader-scroll .reader-introduction {
+  font-size: clamp(15px, 2.4cqi, 18px); line-height: 1.7; color: var(--muted);
+  border: 0; padding: 0; margin-bottom: 26px;
+}
+.reader-scroll .markdown { font-size: clamp(16px, 2.2cqi, 17px); line-height: 1.84 }
+.reader-scroll .markdown img { border-radius: 13px; margin-block: 1.6em }
+.reader-scroll .markdown :is(h2,h3) { margin-top: 1.8em; text-wrap: pretty }
+.reader-scroll .markdown > :first-child { margin-top: 0 }
+.reader-scroll .markdown blockquote { border-color: var(--orange); margin-block: 1.6em }
+.reader-scroll .markdown blockquote > :last-child { margin-bottom: 0 }
+
+@supports (animation-timeline: scroll()) {
+  .reader-modal .dialog-frame { timeline-scope: --read }
+  .reader-modal .reader-scroll { scroll-timeline: --read block }
+  .reader-toolbar::after {
+    content: ""; position: absolute; inset: auto 0 -1px; height: 2px; pointer-events: none;
+    background: var(--orange); transform: scaleX(0); transform-origin: left;
+    animation: read-progress auto linear both; animation-timeline: --read;
+  }
+}
+@keyframes read-progress { to { transform: scaleX(1) } }

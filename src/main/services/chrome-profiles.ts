@@ -1,15 +1,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  readFile,
-  writeFile,
-  rename,
-  rm,
-  realpath,
-} from "node:fs/promises";
+import { mkdir, readFile, rm, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { createServer } from "node:net";
+import { loopbackPort } from "./loopback-port";
+import {
+  nativeChromeAllowed,
+  nativeChromeProfile,
+} from "../runtime/platform-profile";
+import { writePrivateJson } from "../storage/json-store";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -69,49 +67,10 @@ export class ChromeProfiles {
   private children = new Map<string, ChildProcess>();
   private identities = new WeakMap<Browser, ChromeIdentity>();
 
-  private async previousSession(
-    directory: string,
-    headless: boolean,
-  ): Promise<Cookie[] | undefined> {
-    if (
-      existsSync(join(directory, "native-chrome-profile.json")) ||
-      !existsSync(join(directory, "postrove-session-status.json"))
-    )
-      return;
-    const backup = join(directory, "previous-browser-session.json");
-    if (existsSync(backup)) return JSON.parse(await readFile(backup, "utf8"));
-    // The previous launcher used Chrome's mock keychain. Let that browser read
-    // its own cookies once before opening the profile with native encryption.
-    const previous = await chromium.launchPersistentContext(directory, {
-      channel: "chrome",
-      headless: true,
-      viewport: null,
-      timeout: 20000,
-    });
-    try {
-      const cookies = await previous.cookies();
-      await writeFile(backup, JSON.stringify(cookies), {
-        mode: 0o600,
-        flag: "wx",
-      });
-      return cookies;
-    } finally {
-      await previous.close();
-    }
-  }
-
-  private async finish(
-    directory: string,
-    browser: Browser,
-    cookies?: Cookie[],
-  ) {
+  private async finish(marker: string, browser: Browser, cookies?: Cookie[]) {
     try {
       if (cookies?.length) await browser.contexts()[0].addCookies(cookies);
-      const marker = join(directory, "native-chrome-profile.json");
-      await writeFile(marker + ".tmp", JSON.stringify({ version: 1 }), {
-        mode: 0o600,
-      });
-      await rename(marker + ".tmp", marker);
+      if (!existsSync(marker)) await writePrivateJson(marker, { version: 1 });
       return browser;
     } catch (error) {
       await browser.close().catch(() => {});
@@ -122,6 +81,7 @@ export class ChromeProfiles {
   private async attach(
     directory: string,
   ): Promise<{ browser: Browser; headless: boolean } | undefined> {
+    let browser: Browser | undefined;
     try {
       let port: string, path: string;
       try {
@@ -142,11 +102,12 @@ export class ChromeProfiles {
         !/^\/devtools\/browser\/[a-f0-9-]+$/i.test(path)
       )
         return;
-      const browser = await chromium.connectOverCDP(
-        `ws://127.0.0.1:${port}${path}`,
-        { timeout: 1000, noDefaults: true },
-      );
+      browser = await chromium.connectOverCDP(`ws://127.0.0.1:${port}${path}`, {
+        timeout: 1000,
+        noDefaults: true,
+      });
       const probe = await browser.contexts()[0].newPage();
+      probe.setDefaultTimeout(3000);
       let headless: boolean;
       try {
         await probe.goto("chrome://version");
@@ -189,6 +150,7 @@ export class ChromeProfiles {
       }
       return { browser, headless };
     } catch {
+      await browser?.close().catch(() => {});
       return;
     }
   }
@@ -226,32 +188,34 @@ export class ChromeProfiles {
   async connect(directory: string, headless = true): Promise<Browser> {
     directory = resolve(directory);
     await mkdir(directory, { recursive: true, mode: 0o700 });
+    // Keep the storage backend of existing native profiles. Fresh macOS profiles
+    // and the old Playwright launcher share Chrome's local credential backend.
+    const native = join(directory, "native-chrome-profile.json");
+    const local =
+      process.platform === "darwin" && !nativeChromeProfile(directory);
+    if (process.platform === "darwin" && !local && !nativeChromeAllowed())
+      throw new Error("Native browser session was not selected");
+    const marker = local
+      ? join(directory, "local-chrome-profile.json")
+      : native;
     const existing = await this.attach(directory);
     let cookies: Cookie[] | undefined;
     if (existing) {
       if (existing.headless === headless)
-        return this.finish(directory, existing.browser);
+        return this.finish(marker, existing.browser);
       cookies = await existing.browser.contexts()[0].cookies();
       await this.close(directory, existing.browser);
     }
     const executable = chromeExecutable();
     if (!executable) throw new Error("Google Chrome is unavailable");
-    cookies ??= await this.previousSession(directory, headless);
-    const port = await new Promise<number>((resolve, reject) => {
-      const server = createServer();
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        if (!address || typeof address === "string") {
-          server.close();
-          reject(new Error("Browser port unavailable"));
-          return;
-        }
-        server.close((error) =>
-          error ? reject(error) : resolve(address.port),
-        );
-      });
-    });
+    // Complete an interrupted migration without exporting another cookie copy.
+    const backup = join(directory, "previous-browser-session.json");
+    if (!cookies && !existsSync(marker) && existsSync(backup))
+      cookies = JSON.parse(await readFile(backup, "utf8"));
+    // A crash between recording the endpoint and attaching must retain local mode.
+    if (local && !existsSync(marker))
+      await writePrivateJson(marker, { version: 1 });
+    const port = await loopbackPort();
     const child = spawn(
       executable,
       [
@@ -260,6 +224,7 @@ export class ChromeProfiles {
         `--remote-debugging-port=${port}`,
         "--no-first-run",
         "--no-default-browser-check",
+        ...(local ? ["--use-mock-keychain"] : []),
         ...(headless ? ["--headless=new"] : []),
         ...(process.platform === "win32"
           ? ["about:blank"]
@@ -268,18 +233,18 @@ export class ChromeProfiles {
       { stdio: ["ignore", "ignore", "pipe"], windowsHide: headless },
     );
     let output = "";
-    let endpointSaved = Promise.resolve();
+    let endpointSaved: Promise<void> | undefined;
     child.stderr?.on("data", (chunk) => {
+      if (endpointSaved) return;
       output = (output + chunk.toString()).slice(-4096);
       const endpoint = output.match(
-        /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)(\/devtools\/browser\/[a-f0-9-]+)/i,
+        /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)(\/devtools\/browser\/[a-f0-9-]+)\s/i,
       );
       if (!endpoint || Number(endpoint[1]) !== port) return;
       output = "";
-      endpointSaved = writeFile(
+      endpointSaved = writePrivateJson(
         join(directory, "postrove-cdp-endpoint.json"),
-        JSON.stringify({ port: endpoint[1], path: endpoint[2] }),
-        { mode: 0o600 },
+        { port: endpoint[1], path: endpoint[2] },
       );
       void endpointSaved.catch(() => {});
     });
@@ -292,24 +257,34 @@ export class ChromeProfiles {
       if (this.children.get(directory) === child)
         this.children.delete(directory);
     });
-    for (let attempt = 0; attempt < 100; attempt++) {
-      await endpointSaved;
-      const attached = await this.attach(directory);
-      if (attached) {
-        if (attached.headless !== headless) {
-          await attached.browser.close();
-          await this.stop(child);
-          throw new Error("Platform browser opened in an unexpected mode");
+    try {
+      const deadline = Date.now() + 20_000;
+      while (
+        !failed &&
+        child.exitCode === null &&
+        child.signalCode === null &&
+        Date.now() < deadline
+      ) {
+        if (endpointSaved) {
+          await endpointSaved;
+          const attached = await this.attach(directory);
+          if (attached) {
+            if (attached.headless !== headless) {
+              await attached.browser.close();
+              throw new Error("Platform browser opened in an unexpected mode");
+            }
+            return await this.finish(marker, attached.browser, cookies);
+          }
         }
-        return this.finish(directory, attached.browser, cookies);
+        await delay(100);
       }
-      if (failed || child.exitCode !== null || child.signalCode !== null) break;
-      await delay(200);
+      throw new Error(
+        "Platform browser could not start; close its window and try again",
+      );
+    } catch (error) {
+      await this.stop(child);
+      throw error;
     }
-    await this.stop(child);
-    throw new Error(
-      "Platform browser could not start; close its window and try again",
-    );
   }
 
   async close(directory: string, browser: Browser) {
@@ -322,9 +297,9 @@ export class ChromeProfiles {
     const session = await browser.newBrowserCDPSession();
     await Promise.race([
       session.send("Browser.close").catch(() => {}),
-      delay(5000),
+      delay(5000, undefined, { ref: false }),
     ]);
-    await Promise.race([disconnected, delay(5000)]);
+    await Promise.race([disconnected, delay(5000, undefined, { ref: false })]);
     const child = this.children.get(resolve(directory));
     if (child) await this.stop(child, true);
     if (browser.isConnected())
@@ -339,10 +314,11 @@ export class ChromeProfiles {
     );
     // Browser.close disconnects CDP before Chrome finishes writing its profile.
     // Windows SIGTERM terminates immediately, so allow that write to finish.
-    if (graceful) await Promise.race([exited, delay(5000)]);
+    if (graceful)
+      await Promise.race([exited, delay(5000, undefined, { ref: false })]);
     if (child.exitCode !== null || child.signalCode !== null) return;
     child.kill("SIGTERM");
-    await Promise.race([exited, delay(5000)]);
+    await Promise.race([exited, delay(5000, undefined, { ref: false })]);
   }
 
   async shutdown() {

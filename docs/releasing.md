@@ -27,7 +27,7 @@ Both platforms share one stable version and one GitHub Release:
 
 Release attachments also include generated blockmaps, `signing-requirement.txt`, per-platform build manifests, a combined `build-manifest.json`, and `SHA256SUMS.txt`. The draft job checks each platform's required files, version, committed revision, and hashes before combining assets. Missing packages, mixed revisions, duplicate filenames, or altered bytes fail draft creation.
 
-Manual runs can reuse the macOS signed pair through `package_run_id` after source validation confirms matching production inputs. Application code, dependencies, assets, and packaging changes select a fresh pair. The separate macOS verification runner uses a clean signing environment. Windows builds a fresh NSIS pair and tests the installed production updater against a loopback feed. Both verifiers record replacement, restart, retained records, and a session-directory marker; actual website login belongs to live acceptance.
+Manual runs can reuse the macOS signed pair through `package_run_id`. The original Release run must have finished in this repository on main or the matching version tag. Its macOS package job must have succeeded and the source must be in main history. Changes to production code, dependencies, assets, build configuration, the upgrade verifier or the Release workflow require a fresh pair. The separate macOS verification runner uses a clean signing environment. Windows builds a fresh NSIS pair and tests the installed production updater against a loopback feed. Both verifiers record replacement, restart, retained records, and a session-directory marker; actual website login belongs to live acceptance.
 
 ## Acceptance and publication
 

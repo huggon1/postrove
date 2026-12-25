@@ -4,7 +4,8 @@ directories:
   output: release
   buildResources: assets
 files:
-  - dist/**/*
+  - dist/{main,renderer,assets,worker,platforms}/**/*
+  - dist/build-identity.json
   - package.json
 extraResources:
   - from: .runtime

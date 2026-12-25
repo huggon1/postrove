@@ -1,4 +1,4 @@
-declare module "*.md" {
-  const text: string;
-  export default text;
+declare module "*/SKILL.md" {
+  const skill: { name: string; description: string; content: string };
+  export default skill;
 }

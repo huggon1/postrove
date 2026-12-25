@@ -18,17 +18,20 @@ export class TaskService {
   ) {}
 
   snapshots(): TaskSnapshot[] {
-    return this.store.snapshot().tasks;
+    return this.store.snapshot(({ tasks }) => tasks);
   }
 
   read(taskId: string): TaskSnapshot | undefined {
-    return this.store.snapshot().tasks.find((task) => task.taskId === taskId);
+    return this.store.snapshot(({ tasks }) =>
+      tasks.find((task) => task.taskId === taskId),
+    );
   }
 
   activities(taskId: string): TaskActivity[] {
     return this.store
-      .snapshot()
-      .activities.filter((activity) => activity.taskId === taskId)
+      .snapshot(({ activities }) =>
+        activities.filter((activity) => activity.taskId === taskId),
+      )
       .sort((a, b) => a.sequence - b.sequence);
   }
 
@@ -141,11 +144,13 @@ export class TaskService {
   }
 
   async recover(): Promise<void> {
+    const interrupted = (task: TaskSnapshot) =>
+      task.state === "running" || (task.state === "queued" && task.kind !== "focus_search");
+    if (this.store.snapshot(({ tasks }) => tasks.length && !tasks.some(interrupted))) return;
     let recovered = false;
     await this.store.update((state) => {
       for (const task of state.tasks) {
-        if (task.state !== "queued" && task.state !== "running") continue;
-        if (task.kind === "focus_search" && task.state === "queued") continue;
+        if (!interrupted(task)) continue;
         const timestamp = now();
         task.state = "failed";
         task.phase = "interrupted";

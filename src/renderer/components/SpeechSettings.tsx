@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSnapshot } from "../use-snapshot";
+import { useEffect, useRef, useState } from "react";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
 import type { SpeechInstallView } from "../../shared/capability-contracts";
@@ -32,30 +33,26 @@ export function SpeechInstallCard() {
   const alive = useRef(true);
   const revision = useRef(0);
   const [reading, setReading] = useState(true);
-  const load = useCallback(async () => {
+  const load = useSnapshot(async (signal) => {
     const current = ++revision.current;
     setReading(true);
     setReadError("");
     try {
       const next = await bridge.speechInstallView();
-      if (alive.current && current === revision.current) setView(next);
+      if (!signal.aborted && current === revision.current) setView(next);
     } catch {
-      if (alive.current && current === revision.current)
+      if (!signal.aborted && current === revision.current)
         setReadError(t("状态读取失败"));
     } finally {
-      if (alive.current && current === revision.current) setReading(false);
+      if (!signal.aborted && current === revision.current) setReading(false);
     }
   }, []);
   useEffect(() => {
     alive.current = true;
-    void load();
-    const off = bridge.onChanged(() => void load());
     return () => {
       alive.current = false;
-      revision.current++;
-      off();
     };
-  }, [load]);
+  }, []);
   async function act(cancel: boolean) {
     setPending(true);
     setError("");
@@ -63,7 +60,11 @@ export function SpeechInstallCard() {
       const next = await (cancel
         ? bridge.cancelSpeechInstall()
         : bridge.installSpeech());
-      if (alive.current) setView(next);
+      if (alive.current) {
+        revision.current++;
+        setReading(false);
+        setView(next);
+      }
     } catch {
       if (alive.current) setError(t("操作未完成，请重试"));
     } finally {

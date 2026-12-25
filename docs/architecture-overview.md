@@ -23,6 +23,8 @@ The diagram includes Gemini/YouTube, Reddit AI, source profiles, and platform re
 
 `FocusSearchStore` saves topics and schedules in `focus-search.json`. `AdvisorStore` saves enabled language experts in `advisors.json`. Website connections share login across route-and-language experts. The advisor registry binds each route to a source platform and search Skill. Reddit also admits guest use. `ForwardingStore` saves reading tasks and materials in `forwarding.json`; `TaskStore` saves execution events in `tasks.json`. Main validates every update before notifying React. [Data contracts](data-contracts.md) own exact fields and ordering.
 
+Main coalesces workspace change notifications for 100 ms from the first event. Progress remains visible during a continuous stream. The renderer asks once for visible reading tasks and sends its known terminal versions. [The reading projection](../src/renderer/product-ui.ts) reuses matching material, refreshes changed items and drops hidden records. Active tasks always carry their latest content. Update installation uses a separate notification channel.
+
 ## Topic execution
 
 A manual or scheduled send resolves enabled experts and freezes role, connection, question language, reading language, run identity, and prompt/Skill revisions. Main acquires an execution lease and owns a [question preparation pool](../src/main/services/focus-search/question-preparation.ts) for that topic. Each target language shares one in-flight preparation and saved outcome. Each expert appends its route source profile’s enhancement sentence to that language version. Main saves the actual question before browser execution.
@@ -41,7 +43,11 @@ Platform reading tools provide specific retrieval operations within the capture 
 
 The reading worker uses the same translation and introduction implementations with its chunk/progress channel. Markdown fidelity checks preserve links, executable code, and identifiers. One correction attempt repairs fidelity failures. Original captures survive processing failures.
 
+The [caption reader](../src/main/services/caption-reader.ts) and [runtime helper](../src/main/services/video-runtime.ts) share evidence formatting and bounded execution across video providers. Platform adapters retain their own identity, part selection, page access and track discovery.
+
 ## Browser, model, and integration boundaries
+
+Route registration derives experts and connection choices from [advisor contracts](../src/shared/advisor-contracts.ts). [Platform IPC](../src/main/services/platform-ipc.ts) isolates browser operations from presentation. Account names come from an explicit login or refresh. Ordinary view changes read the saved observation.
 
 `PlatformBrowser` owns Chrome, sessions, constrained operations, and `BrowserTaskQueue`. Search jobs use connection lanes; collection, login, logout, and explicit mode changes form global barriers. A queued barrier waits for active lanes and holds later jobs. Queued cancellation releases its waiting entry immediately. Active pages retain one browser mode until they drain. Shutdown rejects queued jobs and waits for active page cleanup. Session-status writes use a separate serial queue. `BrowserAgent` maps worker calls to validated operations and current-task captures. `PlatformAccess` validates source identity and caches images. Both browser Agent types use explicit `load_platform_skill`; automatic project instruction and extension discovery stays disabled in the Pi session factory.
 
@@ -56,5 +62,7 @@ Worker environments inherit explicit proxy policy. On macOS and Windows, GUI sta
 ## Recovery, files, and profiles
 
 Main persists the submitted checkpoint and observed conversation URL before continuing. Recovery of submitted work inspects the existing conversation; it retains captured answers when later stages fail. Queued work keeps its admitted input. Terminal runs publish an atomic, immutable result directory; latest follows the newest admitted terminal run. [Result packages](data-contracts.md#result-packages) define files and retry identities.
+
+The build reads registered Skill headers with the Pi SDK once. The desktop, tests and offline diagram share that catalog. An unconfigured workspace loads the model runtime when the user opens Background models. Existing connections still restore before use.
 
 Profiles isolate business records, connections, platform sessions, cached media, results, and traces. The topic upgrade preserves those stores and maps legacy platform sections to language experts. Profile copying validates regular local files and includes credentials only through its explicit option. The current startup keeps historical business-generation markers as inert migration evidence.

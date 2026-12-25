@@ -1,20 +1,16 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
 import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+  searchFixture,
+  searchWait,
+  type SearchRun,
+  type SearchOptions,
+} from "./search-fixtures";
+import assert from "node:assert/strict";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { scratch } from "./fixtures";
 import { randomUUID } from "node:crypto";
 import { FocusSearchStore } from "../../src/main/storage/focus-search-store";
-import { FocusSearchService } from "../../src/main/services/focus-search/service";
-import { TaskStore } from "../../src/main/storage/task-store";
-import { TaskService } from "../../src/main/services/tasks/task-service";
 import { AdvisorStore } from "../../src/main/storage/advisor-store";
 import { ResultPublisher } from "../../src/main/services/result-publisher";
 import { executeContent } from "../../src/worker/content/capabilities";
@@ -26,38 +22,15 @@ import type {
 } from "../../src/shared/focus-search-contracts";
 import type { ForwardingTaskDetail } from "../../src/shared/forwarding-view-contracts";
 
-async function until(check: () => boolean) {
-  for (let index = 0; index < 400 && !check(); index++)
-    await new Promise((done) => setTimeout(done, 5));
-  assert.ok(check(), "operation reaches its terminal state");
-}
-async function fixture(
-  execute: (section: SearchSection, signal: AbortSignal) => Promise<any>,
-  options: any = {},
-  content?: any,
+const until = searchWait(400, "operation reaches its terminal state");
+
+function fixture(
+  t: TestContext,
+  execute: SearchRun["execute"],
+  options: SearchOptions = {},
+  content?: SearchRun["content"],
 ) {
-  const root = await mkdtemp(join(tmpdir(), "postrove-topic-rule-"));
-  const store = new FocusSearchStore(join(root, "focus-search.json"));
-  await store.open();
-  const taskStore = new TaskStore(join(root, "tasks.json"));
-  await taskStore.open();
-  const service = new FocusSearchService(
-    store,
-    new TaskService(taskStore),
-    {} as any,
-    async () => ({ execute, content, release: async () => {} }),
-    () => {},
-    { schedulerIntervalMs: 0, ...options },
-  );
-  return {
-    root,
-    store,
-    service,
-    cleanup: async () => {
-      await service.shutdown();
-      await rm(root, { recursive: true, force: true });
-    },
-  };
+  return searchFixture(t, { execute, content }, options);
 }
 const reply = {
   rawReply: "# Original\n\n[Source](https://x.com/person/status/123)",
@@ -70,16 +43,14 @@ const send = {
   advisorIds: ["x-grok-zh", "x-grok-en"] as AdvisorId[],
 };
 
-test("language experts share a connection and freeze identity, language and exact submitted text", async () => {
+test("language experts share a connection and freeze identity, language and exact submitted text", async (t) => {
   let enabled: AdvisorId[] = [...send.advisorIds];
   let language: "zh-CN" | "en" = "zh-CN";
-  let resume!: () => void;
-  const gate = new Promise<void>((done) => {
-    resume = done;
-  });
+  const { promise: gate, resolve: resume } = Promise.withResolvers<void>();
   const seen: SearchSection[] = [];
   const calls: string[] = [];
   const f = await fixture(
+    t,
     async (section) => {
       seen.push(structuredClone(section));
       if (seen.length === 1) await gate;
@@ -93,7 +64,7 @@ test("language experts share a connection and freeze identity, language and exac
         promptRevision: "prompt-v1",
       }),
     },
-    async (input: any) => {
+    async (input) => {
       calls.push(input.operation + ":" + input.targetLanguage);
       return input.operation === "translate_question" &&
         input.text === send.question
@@ -141,13 +112,12 @@ test("language experts share a connection and freeze identity, language and exac
     await assert.rejects(f.service.start(send), /member|advisor|enabled/i);
   } finally {
     resume();
-    await f.cleanup();
   }
 });
 
-test("stopping one expert preserves its answer and continues the other expert", async () => {
+test("stopping one expert preserves its answer and continues the other expert", async (t) => {
   let entered = false;
-  const f = await fixture(async (section, signal) => {
+  const f = await fixture(t, async (section, signal) => {
     if (section.advisorId === "x-grok-zh") {
       entered = true;
       await new Promise<void>((_, reject) =>
@@ -158,23 +128,20 @@ test("stopping one expert preserves its answer and continues the other expert", 
     }
     return reply;
   });
-  try {
-    const id = await f.service.start(send);
-    await until(() => entered);
-    const first = f.service.readTask(id).sections[0];
-    await f.service.cancelSection(id, first.sectionId);
-    await until(() => !!f.service.readTask(id).finishedAt);
-    assert.equal(f.service.readTask(id).sections[0].cancelled, true);
-    assert.equal(f.service.readTask(id).sections[1].rawReply, reply.rawReply);
-    assert.equal(f.service.readTask(id).status, "partial");
-  } finally {
-    await f.cleanup();
-  }
+  const id = await f.service.start(send);
+  await until(() => entered);
+  const first = f.service.readTask(id).sections[0];
+  await f.service.cancelSection(id, first.sectionId);
+  await until(() => !!f.service.readTask(id).finishedAt);
+  assert.equal(f.service.readTask(id).sections[0].cancelled, true);
+  assert.equal(f.service.readTask(id).sections[1].rawReply, reply.rawReply);
+  assert.equal(f.service.readTask(id).status, "partial");
 });
 
-test("submitted recovery observes the saved conversation without preparing a second question", async () => {
+test("submitted recovery observes the saved conversation without preparing a second question", async (t) => {
   const seen: SearchSection[] = [];
   const f = await fixture(
+    t,
     async (section) => {
       seen.push(section);
       return reply;
@@ -184,59 +151,52 @@ test("submitted recovery observes the saved conversation without preparing a sec
       throw new Error("unexpected question translation");
     },
   );
-  try {
-    const id = randomUUID();
-    await f.store.update((state) =>
-      state.reports.push({
-        reportId: randomUUID(),
-        taskId: id,
-        question: "Question",
-        createdAt: new Date().toISOString(),
-        outputLanguage: "en",
-        period: "all",
-        platforms: ["x"],
-        submissions: [],
-        status: "running",
-        sections: [
-          {
-            sectionId: randomUUID(),
-            runId: randomUUID(),
-            advisorId: "x-grok-en",
-            connectionId: "x-grok",
-            platform: "x",
-            promptLanguage: "en",
-            prompt: "Already sent",
-            rawReply: "",
-            candidates: [],
-            state: "running",
-            checkpoint: {
-              state: "submitted",
-              conversationUrl: "https://x.com/i/grok/conversation/abc",
-            },
+  const id = randomUUID();
+  await f.store.update((state) =>
+    state.reports.push({
+      reportId: randomUUID(),
+      taskId: id,
+      question: "Question",
+      createdAt: new Date().toISOString(),
+      outputLanguage: "en",
+      period: "all",
+      platforms: ["x"],
+      submissions: [],
+      status: "running",
+      sections: [
+        {
+          sectionId: randomUUID(),
+          runId: randomUUID(),
+          advisorId: "x-grok-en",
+          connectionId: "x-grok",
+          platform: "x",
+          promptLanguage: "en",
+          prompt: "Already sent",
+          rawReply: "",
+          candidates: [],
+          state: "running",
+          checkpoint: {
+            state: "submitted",
+            conversationUrl: "https://x.com/i/grok/conversation/abc",
           },
-        ],
-      }),
-    );
-    await f.service.recover();
-    await until(() => !!f.service.readTask(id).finishedAt);
-    assert.equal(seen[0].prompt, "Already sent");
-    assert.equal(
-      seen[0].checkpoint?.conversationUrl,
-      "https://x.com/i/grok/conversation/abc",
-    );
-    assert.equal(f.service.readTask(id).sections[0].rawReply, reply.rawReply);
-  } finally {
-    await f.cleanup();
-  }
+        },
+      ],
+    }),
+  );
+  await f.service.recover();
+  await until(() => !!f.service.readTask(id).finishedAt);
+  assert.equal(seen[0].prompt, "Already sent");
+  assert.equal(
+    seen[0].checkpoint?.conversationUrl,
+    "https://x.com/i/grok/conversation/abc",
+  );
+  assert.equal(f.service.readTask(id).sections[0].rawReply, reply.rawReply);
 });
 
-test("stopping a queued expert skips its execution and stopping processing preserves its original answer", async () => {
+test("stopping a queued expert skips its execution and stopping processing preserves its original answer", async (t) => {
   const entered: string[] = [];
-  let release!: () => void;
-  const wait = new Promise<void>((done) => {
-    release = done;
-  });
-  const f = await fixture(async (section) => {
+  const { promise: wait, resolve: release } = Promise.withResolvers<void>();
+  const f = await fixture(t, async (section) => {
     entered.push(section.advisorId!);
     await wait;
     return { ...reply, citationExtraction: { state: "completed" } };
@@ -254,14 +214,15 @@ test("stopping a queued expert skips its execution and stopping processing prese
     assert.equal(f.service.readTask(id).status, "partial");
   } finally {
     release();
-    await f.cleanup();
+    await f.service.shutdown();
   }
 
   let processing = false;
   const g = await fixture(
+    t,
     async () => ({ ...reply, citationExtraction: { state: "completed" } }),
     {},
-    async (input: any, signal: AbortSignal) => {
+    async (input, signal) => {
       if (input.operation !== "prepare_reading") return input.text;
       processing = true;
       await new Promise<void>((_, reject) =>
@@ -272,20 +233,16 @@ test("stopping a queued expert skips its execution and stopping processing prese
       return input.text;
     },
   );
-  try {
-    const id = await g.service.start({ ...send, advisorIds: ["x-grok-en"] });
-    await until(() => processing);
-    await g.service.cancelSection(
-      id,
-      g.service.readTask(id).sections[0].sectionId,
-    );
-    await until(() => !!g.service.readTask(id).finishedAt);
-    assert.equal(g.service.readTask(id).sections[0].rawReply, reply.rawReply);
-    assert.equal(g.service.readTask(id).sections[0].readingReply, undefined);
-    assert.equal(g.service.readTask(id).status, "partial");
-  } finally {
-    await g.cleanup();
-  }
+  const id = await g.service.start({ ...send, advisorIds: ["x-grok-en"] });
+  await until(() => processing);
+  await g.service.cancelSection(
+    id,
+    g.service.readTask(id).sections[0].sectionId,
+  );
+  await until(() => !!g.service.readTask(id).finishedAt);
+  assert.equal(g.service.readTask(id).sections[0].rawReply, reply.rawReply);
+  assert.equal(g.service.readTask(id).sections[0].readingReply, undefined);
+  assert.equal(g.service.readTask(id).status, "partial");
 });
 
 test("shared text capabilities repair links once, preserve code and reject invented citations", async () => {
@@ -381,215 +338,230 @@ test("cross-language question translation preserves the request, URLs and code",
   );
 });
 
-test("result packages remain immutable and latest follows admission order across restart", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-results-rule-"));
-  try {
-    const publisher = new ResultPublisher(root);
-    const report = (createdAt: string): FocusSearchReport => ({
-      reportId: randomUUID(),
-      taskId: randomUUID(),
-      createdAt,
-      question: "Question",
-      period: "all",
-      platforms: ["x"],
-      sections: [
-        {
-          sectionId: randomUUID(),
-          platform: "x",
-          promptLanguage: "en",
-          prompt: "Question",
-          state: "completed",
-          finishedAt: createdAt,
-          rawReply: "Original answer",
-          candidates: [],
-        },
-      ],
-      submissions: [],
-      finishedAt: createdAt,
-      status: "partial",
-    });
-    const older = report("2026-10-01T00:00:00.000Z"),
-      newer = report("2026-10-02T00:00:00.000Z");
-    const path = await publisher.publishSearch(newer);
-    const original = await readFile(path!, "utf8");
-    await new ResultPublisher(root).publishSearch({
-      ...newer,
-      question: "Changed",
-    });
-    assert.equal(await readFile(path!, "utf8"), original);
-    await publisher.publishSearch(older);
-    assert.match(
-      await readFile(join(root, "search/latest.md"), "utf8"),
-      new RegExp(newer.taskId),
-    );
-    assert.equal(
-      JSON.parse(
-        await readFile(
-          join(root, "search", newer.taskId, "manifest.json"),
-          "utf8",
-        ),
-      ).status,
-      "partial",
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+test("result packages remain immutable and latest follows admission order across restart", async (t) => {
+  const root = await scratch(t);
+  const publisher = new ResultPublisher(root);
+  const report = (createdAt: string): FocusSearchReport => ({
+    reportId: randomUUID(),
+    taskId: randomUUID(),
+    createdAt,
+    question: "Question",
+    period: "all",
+    platforms: ["x"],
+    sections: [
+      {
+        sectionId: randomUUID(),
+        platform: "x",
+        promptLanguage: "en",
+        prompt: "Question",
+        state: "completed",
+        finishedAt: createdAt,
+        rawReply: "Original answer",
+        candidates: [],
+      },
+    ],
+    submissions: [],
+    finishedAt: createdAt,
+    status: "partial",
+  });
+  const older = report("2026-10-01T00:00:00.000Z"),
+    newer = report("2026-10-02T00:00:00.000Z");
+  // Reopening a library must not touch every export before the first window.
+  await publisher.publishSearch(older, "restore");
+  await publisher.publishSearch(newer, "restore");
+  await assert.rejects(readFile(publisher.path("search", older.taskId)), {
+    code: "ENOENT",
+  });
+  const restoring = publisher.repairHistory();
+  const path = await publisher.publishSearch(newer);
+  await restoring;
+  assert.match(
+    await readFile(publisher.path("search", older.taskId), "utf8"),
+    /Original answer/,
+  );
+  const pending = report("2026-10-03T00:00:00.000Z");
+  await publisher.publishSearch(pending, "restore");
+  await publisher.drain();
+  await publisher.repairHistory();
+  await assert.rejects(readFile(publisher.path("search", pending.taskId)), {
+    code: "ENOENT",
+  });
+  const original = await readFile(path!, "utf8");
+  await new ResultPublisher(root).publishSearch({
+    ...newer,
+    question: "Changed",
+  });
+  assert.equal(await readFile(path!, "utf8"), original);
+  // A warm launch must reuse the published package without traversing its body.
+  await publisher.publishSearch({
+    ...newer,
+    get sections(): SearchSection[] {
+      throw new Error("unexpected render");
+    },
+  });
+  await rm(path!);
+  assert.equal(
+    await publisher.publishSearch({ ...newer, question: "Changed" }),
+    undefined,
+  );
+  await publisher.publishSearch(newer);
+  assert.equal(await readFile(path!, "utf8"), original);
+  await publisher.publishSearch(older);
+  assert.match(
+    await readFile(join(root, "search/latest.md"), "utf8"),
+    new RegExp(newer.taskId),
+  );
+  assert.equal(
+    JSON.parse(
+      await readFile(
+        join(root, "search", newer.taskId, "manifest.json"),
+        "utf8",
+      ),
+    ).status,
+    "partial",
+  );
 });
 
-test("reading result packages retain original bodies and portable cached images", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-reading-result-"));
+test("reading result packages retain original bodies and portable cached images", async (t) => {
+  const root = await scratch(t);
   const runId = randomUUID();
   const imageId = "a".repeat(64);
   const markdown = `# Source\n\n![Diagram](<https://example.org/diagram.png>)`;
-  try {
-    await mkdir(join(root, "images"));
-    await writeFile(join(root, "images", imageId), "captured image bytes");
-    await writeFile(join(root, "images", imageId + ".type"), "image/png");
-    const detail: ForwardingTaskDetail = {
-      task: {
-        taskId: randomUUID(),
-        materialId: randomUUID(),
-        resultId: runId,
-        target: { sourceUrl: "https://example.org/post", entry: "app" },
-        state: "failed",
-        phase: "Translation failed",
-        activities: [],
-        createdAt: "2026-10-01T00:00:00.000Z",
-        updatedAt: "2026-10-01T00:01:00.000Z",
-        finishedAt: "2026-10-01T00:01:00.000Z",
-      },
-      partial: {
-        materials: [
-          {
-            id: "main",
-            role: "main",
-            url: "https://example.org/post",
+  await mkdir(join(root, "images"));
+  await writeFile(join(root, "images", imageId), "captured image bytes");
+  await writeFile(join(root, "images", imageId + ".type"), "image/png");
+  const detail: ForwardingTaskDetail = {
+    task: {
+      taskId: randomUUID(),
+      materialId: randomUUID(),
+      resultId: runId,
+      target: { sourceUrl: "https://example.org/post", entry: "app" },
+      state: "failed",
+      phase: "Translation failed",
+      activities: [],
+      createdAt: "2026-10-01T00:00:00.000Z",
+      updatedAt: "2026-10-01T00:01:00.000Z",
+      finishedAt: "2026-10-01T00:01:00.000Z",
+    },
+    partial: {
+      materials: [
+        {
+          id: "main",
+          role: "main",
+          url: "https://example.org/post",
+          title: "Source",
+          state: "failed",
+          summary: "",
+          chunks: [],
+          source: {
+            sourceUrl: "https://example.org/post",
+            platform: "web",
             title: "Source",
-            state: "failed",
-            summary: "",
-            chunks: [],
-            source: {
-              sourceUrl: "https://example.org/post",
-              platform: "web",
-              title: "Source",
-              sourceIdentity: "Author",
-              fetchedAt: "2026-10-01T00:00:00.000Z",
-              markdown,
-              contentBlocks: [{ type: "text", text: markdown }],
-              images: [
-                {
-                  imageId: "image-1",
-                  url: "https://example.org/diagram.png",
-                  alt: "Diagram",
-                  cachedUrl: `postrove-image://${imageId}`,
-                },
-              ],
-              completeness: "complete",
-              completenessNote: "",
-            },
+            sourceIdentity: "Author",
+            fetchedAt: "2026-10-01T00:00:00.000Z",
+            markdown,
+            contentBlocks: [{ type: "text", text: markdown }],
+            images: [
+              {
+                imageId: "image-1",
+                url: "https://example.org/diagram.png",
+                alt: "Diagram",
+                cachedUrl: `postrove-image://${imageId}`,
+              },
+            ],
+            completeness: "complete",
+            completenessNote: "",
           },
-        ],
-      },
-    };
-    const publisher = new ResultPublisher(
-      join(root, "results"),
-      join(root, "images"),
-    );
-    const path = await publisher.publishReading(detail);
-    assert.match(
-      await readFile(path!, "utf8"),
-      new RegExp(`!\\[Diagram\\]\\(<assets/${imageId}\\.png>\\)`),
-    );
-    assert.match(
-      await readFile(
-        join(root, "results/reading", runId, "sources/material-1.md"),
-        "utf8",
-      ),
-      new RegExp(`\\(<../assets/${imageId}\\.png>\\)`),
-    );
-    assert.match(
-      await readFile(join(root, "results/reading/latest.md"), "utf8"),
-      new RegExp(`\\(<${runId}/assets/${imageId}\\.png>\\)`),
-    );
-    assert.equal(
-      await readFile(
-        join(root, "results/reading", runId, "assets", imageId + ".png"),
-        "utf8",
-      ),
-      "captured image bytes",
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+        },
+      ],
+    },
+  };
+  const publisher = new ResultPublisher(
+    join(root, "results"),
+    join(root, "images"),
+  );
+  const path = await publisher.publishReading(detail);
+  assert.match(
+    await readFile(path!, "utf8"),
+    new RegExp(`!\\[Diagram\\]\\(<assets/${imageId}\\.png>\\)`),
+  );
+  assert.match(
+    await readFile(
+      join(root, "results/reading", runId, "sources/material-1.md"),
+      "utf8",
+    ),
+    new RegExp(`\\(<../assets/${imageId}\\.png>\\)`),
+  );
+  assert.match(
+    await readFile(join(root, "results/reading/latest.md"), "utf8"),
+    new RegExp(`\\(<${runId}/assets/${imageId}\\.png>\\)`),
+  );
+  assert.equal(
+    await readFile(
+      join(root, "results/reading", runId, "assets", imageId + ".png"),
+      "utf8",
+    ),
+    "captured image bytes",
+  );
 });
 
-test("profile migration retains old business records, language experts, results and credential boundaries", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-preserve-rule-"));
+test("profile migration retains old business records, language experts, results and credential boundaries", async (t) => {
+  const root = await scratch(t);
   const source = join(root, "source");
-  try {
-    await mkdir(join(source, "results/search/run/sources"), {
-      recursive: true,
-    });
-    await writeFile(
-      join(source, "results/search/run/result.md"),
-      "Saved result",
-    );
-    await writeFile(
-      join(source, "preferences.json"),
-      JSON.stringify({ language: "en" }),
-    );
-    await writeFile(
-      join(source, "focus-search.json"),
-      JSON.stringify({
-        version: 1,
-        reports: [],
-        follows: [
-          {
-            followId: randomUUID(),
-            name: "Saved schedule",
-            question: "Saved question",
-            platforms: ["x"],
-            period: "month",
-            schedule: { cadence: "daily", time: "09:00" },
-            paused: true,
-            revision: 1,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-            nextRunAt: new Date().toISOString(),
-          },
-        ],
-      }),
-    );
-    await writeFile(
-      join(source, "model-connection.json"),
-      JSON.stringify({ secret: "fictional" }),
-    );
-    const members = new AdvisorStore(join(source, "advisors.json"));
-    await members.open(["x-grok-en"]);
-    await members.save({ enabled: ["x-grok-zh", "x-grok-en"] });
-    await prepareProfile(join(root, "copy"), source);
-    const copied = new FocusSearchStore(join(root, "copy/focus-search.json"));
-    await copied.open();
-    assert.deepEqual(copied.snapshot().follows[0].advisorIds, ["x-grok-en"]);
-    assert.equal(copied.snapshot().follows[0].period, "month");
-    assert.equal(
-      await readFile(join(root, "copy/results/search/run/result.md"), "utf8"),
-      "Saved result",
-    );
-    assert.equal(
-      JSON.parse(await readFile(join(root, "copy/preferences.json"), "utf8"))
-        .language,
-      "en",
-    );
-    await assert.rejects(readFile(join(root, "copy/model-connection.json")), {
-      code: "ENOENT",
-    });
-    await symlink(join(root, "copy"), join(source, "results/escape"));
-    await assert.rejects(
-      prepareProfile(join(root, "unsafe"), source),
-      /regular/,
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  await mkdir(join(source, "results/search/run/sources"), {
+    recursive: true,
+  });
+  await writeFile(join(source, "results/search/run/result.md"), "Saved result");
+  await writeFile(
+    join(source, "preferences.json"),
+    JSON.stringify({ language: "en" }),
+  );
+  await writeFile(
+    join(source, "focus-search.json"),
+    JSON.stringify({
+      version: 1,
+      reports: [],
+      follows: [
+        {
+          followId: randomUUID(),
+          name: "Saved schedule",
+          question: "Saved question",
+          platforms: ["x"],
+          period: "month",
+          schedule: { cadence: "daily", time: "09:00" },
+          paused: true,
+          revision: 1,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          nextRunAt: new Date().toISOString(),
+        },
+      ],
+    }),
+  );
+  await writeFile(
+    join(source, "model-connection.json"),
+    JSON.stringify({ secret: "fictional" }),
+  );
+  const members = new AdvisorStore(join(source, "advisors.json"));
+  await members.open(["x-grok-en"]);
+  await members.save({ enabled: ["x-grok-zh", "x-grok-en"] });
+  await prepareProfile(join(root, "copy"), source);
+  const copied = new FocusSearchStore(join(root, "copy/focus-search.json"));
+  await copied.open();
+  assert.deepEqual(copied.snapshot().follows[0].advisorIds, ["x-grok-en"]);
+  assert.equal(copied.snapshot().follows[0].period, "month");
+  assert.equal(
+    await readFile(join(root, "copy/results/search/run/result.md"), "utf8"),
+    "Saved result",
+  );
+  assert.equal(
+    JSON.parse(await readFile(join(root, "copy/preferences.json"), "utf8"))
+      .language,
+    "en",
+  );
+  await assert.rejects(readFile(join(root, "copy/model-connection.json")), {
+    code: "ENOENT",
+  });
+  await symlink(join(root, "copy"), join(source, "results/escape"));
+  await assert.rejects(prepareProfile(join(root, "unsafe"), source), /regular/);
 });

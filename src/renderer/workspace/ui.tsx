@@ -6,10 +6,10 @@ import {
   type Ref,
   type ReactNode,
 } from "react";
-import { User, X } from "@phosphor-icons/react";
+import { usePopover } from "./use-popover";
+import { DotsThree, User, X } from "@phosphor-icons/react";
 import { advisorById, type AdvisorId } from "../../shared/advisor-contracts";
 import { t, useLanguage } from "../i18n";
-import "./ui-overlays.css";
 
 export function Avatar({
   id,
@@ -75,6 +75,123 @@ export function IconButton({
     </button>
   );
 }
+// Non-modal work panes keep the history and adjacent reading surface reachable.
+export function DocumentPane({
+  label,
+  className,
+  children,
+  onClose,
+}: {
+  label: string;
+  className: string;
+  children: ReactNode;
+  onClose(): void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const pane = ref.current!;
+    const trigger = document.activeElement as HTMLElement | null;
+    pane.focus({ preventScroll: true });
+    return () => {
+      if (trigger?.isConnected && !trigger.closest("[inert]"))
+        trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        document.querySelector("dialog[open], :popover-open") ||
+        ref.current !== document.querySelector(".desk-panes > :last-child")
+      )
+        return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [onClose]);
+  return (
+    <section
+      role="dialog"
+      ref={ref}
+      aria-label={label}
+      tabIndex={-1}
+      className={`modal pane ${className}`}
+    >
+      <div className="dialog-frame">{children}</div>
+    </section>
+  );
+}
+
+export function MoreMenu({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  const menu = usePopover();
+  const id = useId();
+  return (
+    <div className="more-menu" ref={menu.root}>
+      <IconButton
+        ref={menu.trigger}
+        aria-expanded={menu.open}
+        aria-controls={menu.open ? id : undefined}
+        label={label}
+        onClick={() => menu.setOpen(!menu.open)}
+      >
+        <DotsThree weight="bold" />
+      </IconButton>
+      {menu.open && (
+        <div
+          role="group"
+          aria-label={label}
+          id={id}
+          popover="manual"
+          className="more-options"
+          ref={(node) => {
+            menu.panel.current = node;
+            if (node?.isConnected && !node.matches(":popover-open"))
+              node.showPopover();
+          }}
+          style={menu.style}
+          onClick={(e) => {
+            if ((e.target as Element).closest("button:enabled"))
+              menu.close(true);
+          }}
+          onKeyDown={(e) => {
+            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key))
+              return;
+            const choices = Array.from(
+              e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                "button:enabled",
+              ),
+            );
+            const i = choices.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
+            choices[
+              e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? choices.length - 1
+                  : (i + (e.key === "ArrowDown" ? 1 : -1) + choices.length) %
+                    choices.length
+            ]?.focus();
+            e.preventDefault();
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const openModals = new Set<HTMLDialogElement>();
 let savedBodyOverflow = "";
 export function Modal({
@@ -169,6 +286,28 @@ export function ModalHeader({
     </header>
   );
 }
+// Share the locale formatters for list rows. Explicit schedule zones stay distinct.
+function timeFormats(language: string, timeZone?: string) {
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, { timeZone, ...options }).format;
+  return {
+    title: format({
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }),
+    date: format({ month: "short", day: "numeric" }),
+    clock: format({
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: timeZone ? "h23" : undefined,
+    }),
+  };
+}
+const formats = new Map<string, ReturnType<typeof timeFormats>>();
 export function Time({
   value,
   timeZone,
@@ -177,21 +316,13 @@ export function Time({
   timeZone?: string;
 }) {
   const language = useLanguage();
+  const key = language + ":" + (timeZone ?? "");
+  if (!formats.has(key)) formats.set(key, timeFormats(language, timeZone));
+  const fmt = formats.get(key)!;
   const date = new Date(value);
   return (
-    <time dateTime={value} title={date.toLocaleString(language, { timeZone })}>
-      {date.toLocaleDateString(language, {
-        month: "short",
-        day: "numeric",
-        timeZone,
-      })}{" "}
-      ·{" "}
-      {date.toLocaleTimeString(language, {
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone,
-        hourCycle: timeZone ? "h23" : undefined,
-      })}
+    <time dateTime={value} title={fmt.title(date)}>
+      {fmt.date(date)} · {fmt.clock(date)}
     </time>
   );
 }

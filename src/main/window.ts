@@ -1,5 +1,5 @@
 import { buildIdentity } from "../shared/build-identity";
-import { BrowserWindow } from "electron";
+import { BrowserWindow, nativeTheme } from "electron";
 import { join } from "node:path";
 export const applicationIcon = join(__dirname, "../assets/postrove.png");
 export function createWindow(mode = "installed") {
@@ -8,7 +8,7 @@ export function createWindow(mode = "installed") {
     height: 760,
     minWidth: 640,
     minHeight: 480,
-    backgroundColor: "#ffffff",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#212121" : "#ffffff",
     title:
       mode === "installed"
         ? "Postrove"
@@ -19,6 +19,10 @@ export function createWindow(mode = "installed") {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      additionalArguments:
+        mode === "review" && process.env.POSTROVE_DEMO === "1"
+          ? ["--postrove-demo"]
+          : [],
     },
   });
   if (mode !== "installed")

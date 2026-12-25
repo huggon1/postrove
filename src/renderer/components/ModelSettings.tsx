@@ -1,3 +1,4 @@
+import { useSnapshot } from "../use-snapshot";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowClockwise,
@@ -199,6 +200,7 @@ export function ModelSettings({
   onReauthorizeHandled?(): void;
 } = {}) {
   const [view, setView] = useState<ModelView>();
+  const observed = useRef(0);
   const [editingConnectionId, setEditingConnectionId] = useState<string>();
   const [editing, setEditing] = useState(false),
     [step, setStep] = useState(0),
@@ -256,26 +258,17 @@ export function ModelSettings({
       input?.focus();
       input?.scrollIntoView({ block: "nearest" });
     });
-  useEffect(() => {
-    let active = true,
-      version = 0;
-    const load = async () => {
-      const revision = ++version;
-      try {
-        const reply = await bridge.modelView();
-        if (!active || revision !== version) return;
-        if (reply.ok) setView(reply.value);
-        else setError(t(reply.message));
-      } catch {
-        if (active) setError(t("无法读取模型连接"));
-      }
-    };
-    void load();
-    const off = bridge.onChanged(() => void load());
-    return () => {
-      active = false;
-      off();
-    };
+  const reload = useSnapshot(async (signal) => {
+    const revision = ++observed.current;
+    try {
+      const reply = await bridge.modelView();
+      if (signal.aborted || revision !== observed.current) return;
+      if (reply.ok) setView(reply.value);
+      else setError(t(reply.message));
+    } catch {
+      if (!signal.aborted && revision === observed.current)
+        setError(t("无法读取模型连接"));
+    }
   }, []);
   useEffect(() => {
     if (!view?.selected) return;
@@ -291,7 +284,7 @@ export function ModelSettings({
     const pendingNew = editorDrafts.get("new");
     if (
       !editingConnectionId &&
-      pendingNew?.candidateId &&
+      pendingNew?.candidateId === view.selected.id &&
       pendingNew.providerId === view.selected.providerId &&
       !view.connections.some(
         (connection) => connection.id === view.selected!.id,
@@ -327,6 +320,38 @@ export function ModelSettings({
     } finally {
       setBusy(false);
     }
+  }
+  async function chooseProvider() {
+    const custom = connectionMode === "custom";
+    if (custom) {
+      try {
+        jsonObject(customJson);
+      } catch {
+        const message = t("请填写有效的 JSON 对象");
+        setError(message);
+        setFieldErrors({ customJson: message });
+        focusField("customJson");
+        return;
+      }
+    }
+    await action(async () => {
+      const reply = await (custom
+        ? bridge.configureModelCatalog({
+            providerId: customProvider,
+            modelsJson: customJson,
+          })
+        : bridge.selectModelConnection({ providerId }));
+      if (!reply.ok) return reply;
+      // Never display the previous provider's authentication methods while
+      // waiting for a batched workspace notification.
+      const next = await bridge.modelView();
+      if (!next.ok) return next;
+      if (!next.value.selected) throw new Error("Missing model candidate");
+      observed.current++;
+      setView(next.value);
+      setStep(1);
+      return reply;
+    });
   }
   const selected = view?.selected;
   const selectedMatchesEditor =
@@ -507,7 +532,7 @@ export function ModelSettings({
         action={
           <button
             className="primary small-primary"
-            disabled={busy}
+            disabled={busy || !view}
             onClick={() => {
               setEditingConnectionId(undefined);
               setEditing(true);
@@ -523,6 +548,23 @@ export function ModelSettings({
           </button>
         }
       />
+      {!view &&
+        (error ? (
+          <button
+            className="secondary"
+            onClick={() => {
+              setError("");
+              void reload();
+            }}
+          >
+            {t("重试")}
+          </button>
+        ) : (
+          <div className="loading-state" role="status">
+            <CircleNotch className="spin" />
+            {t("载入中…")}
+          </div>
+        ))}
       <div className="model-connection-list" aria-busy={busy}>
         {view?.connections.map((connection) => {
           const current =
@@ -545,11 +587,27 @@ export function ModelSettings({
                     {!current && ` · ${connection.modelId}`}
                   </p>
                 </div>
-                {current && (
+                {current ? (
                   <span className="connection-pill model-current-pill">
                     <i />
                     {t("正在使用")}
                   </span>
+                ) : (
+                  <button
+                    className="secondary model-use-button"
+                    disabled={busy}
+                    onClick={() =>
+                      void action(
+                        () =>
+                          bridge.activateModelConnection({
+                            connectionId: connection.id,
+                          }),
+                        connection.id,
+                      )
+                    }
+                  >
+                    {t("使用此连接")}
+                  </button>
                 )}
                 <ConnectionMenu
                   busy={busy}
@@ -560,7 +618,7 @@ export function ModelSettings({
                   }}
                 />
               </div>
-              {current ? (
+              {current && (
                 <>
                   <label className="config-field model-current-model">
                     <span>{t("当前模型")}</span>
@@ -630,24 +688,6 @@ export function ModelSettings({
                       ))}
                   </div>
                 </>
-              ) : (
-                <div className="model-connection-actions">
-                  <button
-                    className="secondary model-use-button"
-                    disabled={busy}
-                    onClick={() =>
-                      void action(
-                        () =>
-                          bridge.activateModelConnection({
-                            connectionId: connection.id,
-                          }),
-                        connection.id,
-                      )
-                    }
-                  >
-                    {t("使用此连接")}
-                  </button>
-                </div>
               )}
               {error &&
                 errorConnectionId === connection.id &&
@@ -785,34 +825,7 @@ export function ModelSettings({
                       ? !providerId
                       : !customProvider.trim() || !customJson.trim())
                   }
-                  onClick={async () => {
-                    if (connectionMode === "custom") {
-                      try {
-                        jsonObject(customJson);
-                      } catch {
-                        setError(t("请填写有效的 JSON 对象"));
-                        setFieldErrors({
-                          customJson: t("请填写有效的 JSON 对象"),
-                        });
-                        focusField("customJson");
-                        return;
-                      }
-                      if (
-                        await action(() =>
-                          bridge.configureModelCatalog({
-                            providerId: customProvider,
-                            modelsJson: customJson,
-                          }),
-                        )
-                      )
-                        setStep(1);
-                    } else if (
-                      await action(() =>
-                        bridge.selectModelConnection({ providerId }),
-                      )
-                    )
-                      setStep(1);
-                  }}
+                  onClick={() => void chooseProvider()}
                 >
                   {t("继续")}
                   <ArrowRight />

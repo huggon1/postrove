@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { scratch } from "./fixtures";
 import {
-  mkdtemp,
   mkdir,
   writeFile,
   readFile,
   copyFile,
   readdir,
-  rm,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -29,6 +27,10 @@ const ready = async () =>
   ({ backend: "whisper.cpp", runtime: "ready", model: "ready" }) as const;
 const sha = (value: Buffer | string) =>
   createHash("sha256").update(value).digest("hex");
+function transcript(from: number, to: number, text: string) {
+  return JSON.stringify({ transcription: [{ offsets: { from, to }, text }] });
+}
+
 function wave(seconds: number, silent = false) {
   const pcm = Buffer.alloc(Math.round(seconds * 32_000));
   if (!silent)
@@ -49,13 +51,8 @@ function wave(seconds: number, silent = false) {
   head.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([head, pcm]);
 }
-async function fixture(
-  t: { after(fn: () => Promise<void>): void },
-  seconds = 3,
-  silent = false,
-) {
-  const directory = await mkdtemp(join(tmpdir(), "postrove-speech-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+async function fixture(t: TestContext, seconds = 3, silent = false) {
+  const directory = await scratch(t);
   const input = join(directory, "input.wav");
   await writeFile(input, wave(seconds, silent));
   const calls: string[][] = [];
@@ -69,14 +66,7 @@ async function fixture(
       const path = args[args.indexOf("-of") + 1];
       await writeFile(
         `${path}.json`,
-        JSON.stringify({
-          transcription: [
-            {
-              offsets: { from: 0, to: 1000 },
-              text: ` 原文${recognition}，你好。 `,
-            },
-          ],
-        }),
+        transcript(0, 1000, ` 原文${recognition}，你好。 `),
       );
     }
   };
@@ -91,13 +81,15 @@ async function fixture(
       budget: { chunkSeconds: 1 },
       ...override,
     });
+  const signal = new AbortController().signal;
   return {
     directory,
     input,
     calls,
     run,
     create,
-    signal: new AbortController().signal,
+    signal,
+    request: { mediaPath: input, signal },
   };
 }
 
@@ -112,17 +104,13 @@ test("speech preserves recognized bytes and original timestamps across chunks an
     },
     budget: { chunkSeconds: 1, retries: 0 },
   });
-  const partial = await service.transcribe({
-    mediaPath: f.input,
-    language: "zh",
-    signal: f.signal,
-  });
+  const partial = await service.transcribe({ ...f.request, language: "zh" });
   assert.equal(partial.status, "partial");
   assert.deepEqual(partial.issue, { code: "process_failed", chunkIndex: 1 });
   assert.equal(partial.segments[0].text, " 原文1，你好。 ");
   const completed = await f
     .create()
-    .transcribe({ mediaPath: f.input, language: "zh", signal: f.signal });
+    .transcribe({ ...f.request, language: "zh" });
   assert.equal(completed.status, "completed");
   assert.equal(completed.provenance, "application_asr");
   assert.equal(completed.segments[0].text, partial.segments[0].text);
@@ -151,9 +139,7 @@ test("speech preserves recognized bytes and original timestamps across chunks an
 
 test("digital silence completes with timed no_speech chunks and skips recognition", async (t) => {
   const f = await fixture(t, 2, true);
-  const result = await f
-    .create()
-    .transcribe({ mediaPath: f.input, signal: f.signal });
+  const result = await f.create().transcribe(f.request);
   assert.equal(result.status, "completed");
   assert.equal(result.chunks.length, 2);
   assert(result.chunks.every((chunk) => chunk.state === "no_speech"));
@@ -163,9 +149,7 @@ test("digital silence completes with timed no_speech chunks and skips recognitio
 
 test("long audio uses bounded chunks including the final short chunk", async (t) => {
   const f = await fixture(t, 601);
-  const result = await f
-    .create({ budget: {} })
-    .transcribe({ mediaPath: f.input, signal: f.signal });
+  const result = await f.create({ budget: {} }).transcribe(f.request);
   assert.equal(result.status, "completed");
   assert.deepEqual(
     result.chunks.map(({ start, end }) => [start, end]),
@@ -191,9 +175,7 @@ test("Stop preserves completed chunks and a later call resumes them", async (t) 
   });
   assert.equal(result.status, "cancelled");
   assert.equal(result.chunks.length, 1);
-  const recovered = await f
-    .create()
-    .transcribe({ mediaPath: f.input, signal: f.signal });
+  const recovered = await f.create().transcribe(f.request);
   assert.equal(recovered.status, "completed");
   assert.equal(
     recovered.chunks[0].segments[0].text,
@@ -216,41 +198,28 @@ test("missing resources report dependency states before media processing", async
         issue: "model_missing",
       }),
     })
-    .transcribe({ mediaPath: f.input, signal: f.signal });
+    .transcribe(f.request);
   assert.equal(result.issue?.code, "model_missing");
   assert.equal(f.calls.length, 0);
 });
 
 test("media, duration, decode and total-time budgets retain their failure stages", async (t) => {
   const f = await fixture(t);
-  assert.equal(
-    (
-      await f
-        .create({ budget: { maxMediaBytes: 10 } })
-        .transcribe({ mediaPath: f.input, signal: f.signal })
-    ).issue?.code,
-    "media_budget",
-  );
-  assert.equal(
-    (
-      await f
-        .create({ budget: { maxDurationSeconds: 2 } })
-        .transcribe({ mediaPath: f.input, signal: f.signal })
-    ).issue?.code,
-    "duration_budget",
-  );
-  assert.equal(
-    (
-      await f
-        .create({
-          run: async () => {
-            throw new Error("raw private diagnostic");
-          },
-        })
-        .transcribe({ mediaPath: f.input, signal: f.signal })
-    ).issue?.code,
-    "decode_failed",
-  );
+  for (const [options, expected] of [
+    [{ budget: { maxMediaBytes: 10 } }, "media_budget"],
+    [{ budget: { maxDurationSeconds: 2 } }, "duration_budget"],
+    [
+      {
+        run: async () => {
+          throw new Error("raw private diagnostic");
+        },
+      },
+      "decode_failed",
+    ],
+  ] as const) {
+    const result = await f.create(options).transcribe(f.request);
+    assert.equal(result.issue?.code, expected);
+  }
   const result = await f
     .create({
       budget: { totalTimeoutMs: 10 },
@@ -263,7 +232,7 @@ test("media, duration, decode and total-time budgets retain their failure stages
         throw new SpeechError("cancelled");
       },
     })
-    .transcribe({ mediaPath: f.input, signal: f.signal });
+    .transcribe(f.request);
   assert.equal(result.issue?.code, "timeout");
 });
 
@@ -281,10 +250,7 @@ test("bounded process retries discard stale JSON and retain completed evidence",
       // A successful exit with missing output must not admit the prior failed attempt.
     },
   });
-  const result = await service.transcribe({
-    mediaPath: f.input,
-    signal: f.signal,
-  });
+  const result = await service.transcribe(f.request);
   assert.equal(attempts, 2);
   assert.equal(result.status, "unavailable");
   assert.deepEqual(result.segments, []);
@@ -292,9 +258,7 @@ test("bounded process retries discard stale JSON and retain completed evidence",
 
 test("fractional tail timing preserves the recognizer end while clipping to original media", () => {
   const result = parseWhisperOutput(
-    JSON.stringify({
-      transcription: [{ offsets: { from: 0, to: 2000 }, text: "下午五點" }],
-    }),
+    transcript(0, 2000, "下午五點"),
     2,
     4,
     5.592,
@@ -312,11 +276,7 @@ test("fractional tail timing preserves the recognizer end while clipping to orig
 
 test("native timestamp overrun keeps the backend estimate and the bounded chunk end", () => {
   const chunk = parseWhisperOutput(
-    JSON.stringify({
-      transcription: [
-        { offsets: { from: 26000, to: 31000 }, text: "開放時間" },
-      ],
-    }),
+    transcript(26000, 31000, "開放時間"),
     1,
     30,
     60,
@@ -333,14 +293,7 @@ test("native timestamp overrun keeps the backend estimate and the bounded chunk 
   assert.throws(
     () =>
       parseWhisperOutput(
-        JSON.stringify({
-          transcription: [
-            {
-              offsets: { from: 26000, to: 60001 },
-              text: "outside timing budget",
-            },
-          ],
-        }),
+        transcript(26000, 60001, "outside timing budget"),
         1,
         30,
         60,
@@ -401,11 +354,7 @@ test("native overrun completes all source chunks and checkpoint replay preserves
       );
     },
   });
-  const result = await service.transcribe({
-    mediaPath: f.input,
-    language: "zh",
-    signal: f.signal,
-  });
+  const result = await service.transcribe({ ...f.request, language: "zh" });
   assert.equal(result.status, "completed");
   assert.equal(result.issue, undefined);
   assert.deepEqual(
@@ -417,33 +366,17 @@ test("native overrun completes all source chunks and checkpoint replay preserves
     ],
   );
   assert.equal(result.chunks[1].segments.at(-1)?.recognizerEnd, 61.5);
-  const replay = await service.transcribe({
-    mediaPath: f.input,
-    language: "zh",
-    signal: f.signal,
-  });
+  const replay = await service.transcribe({ ...f.request, language: "zh" });
   assert.equal(replay.status, "completed");
   assert.deepEqual(replay.chunks, result.chunks);
   assert.equal(recognized, 3);
 });
 
 test("recognized text starting beyond real audio returns invalid_output instead of no_speech", async (t) => {
-  const raw = JSON.stringify({
-    transcription: [{ offsets: { from: 45000, to: 50000 }, text: "nonempty" }],
-  });
+  const raw = transcript(45000, 50000, "nonempty");
   assert.throws(() => parseWhisperOutput(raw, 0, 0, 30), /invalid_output/);
   assert.throws(
-    () =>
-      parseWhisperOutput(
-        JSON.stringify({
-          transcription: [
-            { offsets: { from: 30000, to: 30500 }, text: "boundary" },
-          ],
-        }),
-        0,
-        0,
-        30,
-      ),
+    () => parseWhisperOutput(transcript(30000, 30500, "boundary"), 0, 0, 30),
     /invalid_output/,
   );
   const f = await fixture(t, 30);
@@ -457,10 +390,7 @@ test("recognized text starting beyond real audio returns invalid_output instead 
       );
     },
   });
-  const result = await service.transcribe({
-    mediaPath: f.input,
-    signal: f.signal,
-  });
+  const result = await service.transcribe(f.request);
   assert.equal(result.status, "unavailable");
   assert.equal(result.issue?.code, "invalid_output");
   assert.deepEqual(result.chunks, []);
@@ -475,31 +405,13 @@ test("invalid timestamps and unordered output fail validation; empty transcripti
       { offsets: { from: 50, to: 250 }, text: "unordered" },
     ],
     [{ offsets: { from: 0, to: null }, text: "invalid number" }],
+    [{ offsets: { from: 0, to: 999999 }, text: "bad" }],
+    [{ offsets: { from: -1, to: 0 }, text: "bad" }],
   ])
     assert.throws(
       () => parseWhisperOutput(JSON.stringify({ transcription }), 0, 0, 1),
       /invalid_output/,
     );
-  assert.throws(
-    () =>
-      parseWhisperOutput(
-        '{"transcription":[{"offsets":{"from":0,"to":999999},"text":"bad"}]}',
-        0,
-        0,
-        1,
-      ),
-    /invalid_output/,
-  );
-  assert.throws(
-    () =>
-      parseWhisperOutput(
-        '{"transcription":[{"offsets":{"from":-1,"to":0},"text":"bad"}]}',
-        0,
-        0,
-        1,
-      ),
-    /invalid_output/,
-  );
   assert.throws(() => parseWhisperOutput("{}", 0, 0, 1), /invalid_output/);
   assert.equal(
     parseWhisperOutput('{"transcription":[]}', 0, 0, 1).state,
@@ -509,30 +421,20 @@ test("invalid timestamps and unordered output fail validation; empty transcripti
 
 test("a shared profile has one active speech job", async (t) => {
   const f = await fixture(t, 1);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let admitted!: () => void;
-  const entered = new Promise<void>((resolve) => {
-    admitted = resolve;
-  });
+  const held = Promise.withResolvers<void>(),
+    entered = Promise.withResolvers<void>();
   const first = f
     .create({
       readiness: async () => {
-        admitted();
-        await held;
+        entered.resolve();
+        await held.promise;
         return ready();
       },
     })
-    .transcribe({ mediaPath: f.input, signal: f.signal });
-  await entered;
-  assert.equal(
-    (await f.create().transcribe({ mediaPath: f.input, signal: f.signal }))
-      .issue?.code,
-    "busy",
-  );
-  release();
+    .transcribe(f.request);
+  await entered.promise;
+  assert.equal((await f.create().transcribe(f.request)).issue?.code, "busy");
+  held.resolve();
   assert.equal((await first).status, "completed");
 });
 
@@ -544,17 +446,14 @@ test("native process boundary handles exit, failure, timeout, cancellation and o
     signal: f.signal,
     timeoutMs: 10_000,
   };
-  await runSpeechProcess({ ...request, args: ["-e", "process.exit(0)"] });
+  const run = (
+    script: string,
+    limits?: { timeoutMs?: number; maxOutputBytes?: number },
+  ) => runSpeechProcess({ ...request, args: ["-e", script], ...limits });
+  await run("process.exit(0)");
+  await assert.rejects(run("process.exit(7)"), /process_failed/);
   await assert.rejects(
-    runSpeechProcess({ ...request, args: ["-e", "process.exit(7)"] }),
-    /process_failed/,
-  );
-  await assert.rejects(
-    runSpeechProcess({
-      ...request,
-      args: ["-e", "setInterval(()=>{},100)"],
-      timeoutMs: 20,
-    }),
+    run("setInterval(()=>{},100)", { timeoutMs: 20 }),
     /timeout/,
   );
   const controller = new AbortController();
@@ -566,11 +465,7 @@ test("native process boundary handles exit, failure, timeout, cancellation and o
   controller.abort();
   await assert.rejects(job, /cancelled/);
   await assert.rejects(
-    runSpeechProcess({
-      ...request,
-      args: ["-e", "process.stdout.write('x'.repeat(10000))"],
-      maxOutputBytes: 100,
-    }),
+    run("process.stdout.write('x'.repeat(10000))", { maxOutputBytes: 100 }),
     /output_budget/,
   );
   await assert.rejects(
@@ -659,36 +554,29 @@ test("download limits, HTTP failures and blocked addresses retain observed cause
     directory: join(f.directory, "media"),
     signal: f.signal,
   };
-  await assert.rejects(
-    acquireSpeechMedia({
-      ...options,
-      maxBytes: 2,
-      fetch: async () => new Response("large"),
-    }),
-    /media_budget/,
-  );
-  await assert.rejects(
-    acquireSpeechMedia({
-      ...options,
-      fetch: async () => new Response("access restricted", { status: 403 }),
-    }),
-    /download_failed/,
-  );
-  await assert.rejects(
-    acquireSpeechMedia({ ...options, url: "http://media.example/audio" }),
-    /media_unavailable/,
-  );
-  await assert.rejects(
-    acquireSpeechMedia({
-      ...options,
-      fetch: async () =>
-        new Response(null, {
-          status: 302,
-          headers: { location: "https://127.0.0.1/private" },
-        }),
-    }),
-    /media_unavailable/,
-  );
+  for (const [request, expected] of [
+    [{ maxBytes: 2, fetch: async () => new Response("large") }, /media_budget/],
+    [
+      { fetch: async () => new Response("access restricted", { status: 403 }) },
+      /download_failed/,
+    ],
+    [{ url: "http://media.example/audio" }, /media_unavailable/],
+    [
+      {
+        fetch: async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://127.0.0.1/private" },
+          }),
+      },
+      /media_unavailable/,
+    ],
+  ] as const) {
+    await assert.rejects(
+      acquireSpeechMedia({ ...options, ...request }),
+      expected,
+    );
+  }
   assert.deepEqual(await readdir(options.directory), []);
 });
 

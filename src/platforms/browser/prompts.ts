@@ -1,4 +1,8 @@
-import { advisorRoutes } from "../../shared/advisor-contracts";
+import {
+  advisorById,
+  advisorRoutes,
+  legacyAdvisor,
+} from "../../shared/advisor-contracts";
 import { sourceEnhancement } from "../../shared/source-profiles";
 import type {
   SearchPeriod,
@@ -8,7 +12,7 @@ export function searchInstruction(
   platform: SearchPlatform,
   content: string,
   _period: SearchPeriod,
-  language: "zh-CN" | "en" = platform === "x" ? "en" : "zh-CN",
+  language: "zh-CN" | "en" = advisorById(legacyAdvisor(platform)).language,
 ) {
   return `${content}\n\n${sourceEnhancement(platform, language)}`;
 }

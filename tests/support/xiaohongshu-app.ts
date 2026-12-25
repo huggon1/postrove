@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app } from "electron";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,11 +13,7 @@ import {
 import { XiaohongshuVideoReader } from "../../src/main/services/xiaohongshu-video";
 import { youtubeRuntimeVersion } from "../../src/main/services/youtube-transcript";
 
-app.setPath("userData", process.env.POSTROVE_BROWSER_FIXTURE_ROOT!);
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({ show: false });
-  await window.loadURL("about:blank");
-});
+app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
 (globalThis as any).collectXhsVideo = async (input: {
   endpoint: string;
   short: boolean;

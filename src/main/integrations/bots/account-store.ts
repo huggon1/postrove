@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { BotStore } from "./atomic-store";
+import { botView } from "./inbox";
+import { JsonStore } from "../../storage/json-store";
 import {
   botInboxSchema,
   emptyBotInbox,
@@ -29,11 +30,16 @@ export const botAccountStateSchema = z
     ),
   })
   .strict();
-export class BotAccountStore extends BotStore<
+export class BotAccountStore extends JsonStore<
   z.infer<typeof botAccountStateSchema>
 > {
   constructor(file: string) {
-    super(file, botAccountStateSchema, { version: 1, accounts: {} });
+    super(
+      file,
+      botAccountStateSchema,
+      { version: 1, accounts: {} },
+      "机器人收件记录读取失败，原文件已保留",
+    );
   }
   async identity(identity: z.infer<typeof botIdentitySchema>) {
     await this.update((state) => {
@@ -49,7 +55,10 @@ export class BotAccountStore extends BotStore<
   }
   inbox(accountId: string): InboxRepository {
     return {
-      snapshot: () => this.snapshot().accounts[accountId].inbox,
+      deliveries: () =>
+        this.snapshot(
+          ({ accounts }) => botView(accounts[accountId].inbox).deliveries,
+        ),
       update: (change) =>
         this.update((state) => change(state.accounts[accountId].inbox)),
     };

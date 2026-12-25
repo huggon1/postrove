@@ -186,7 +186,7 @@ export class FocusSearchService {
         platform: SearchSection["platform"],
         routeId?: string,
       ) => Promise<{ skillRevision: string; promptRevision: string }>;
-      publish?: (report: FocusSearchReport) => Promise<unknown>;
+      publish?: (report: FocusSearchReport, history?: "restore") => Promise<unknown>;
     } = {},
   ) {}
   private clock() {
@@ -204,13 +204,20 @@ export class FocusSearchService {
     return nextFollowRun(follow.schedule, new Date(after));
   }
   reports() {
-    return this.store.snapshot().reports;
+    return this.store.snapshot(({ reports }) => reports);
   }
   follows() {
-    return this.store.snapshot().follows;
+    return this.store.snapshot(({ follows }) => follows);
+  }
+  findReport(reportId: string) {
+    return this.store.snapshot(({ reports }) =>
+      reports.find((r) => r.reportId === reportId),
+    );
   }
   readTask(taskId: string) {
-    const report = this.reports().find((r) => r.taskId === taskId);
+    const report = this.store.snapshot(({ reports }) =>
+      reports.find((r) => r.taskId === taskId),
+    );
     if (!report) throw new Error("Search report not found");
     return report;
   }
@@ -288,7 +295,11 @@ export class FocusSearchService {
         ).toISOString();
       }
     });
-    for (const report of this.reports()) {
+    const tasks = new Map(
+      this.tasks.snapshots().map((task) => [task.taskId, task]),
+    );
+    const reports = this.reports();
+    for (const report of reports) {
       if (report.status === "queued") {
         await this.tasks.create({
           taskId: report.taskId,
@@ -299,24 +310,27 @@ export class FocusSearchService {
         if (!this.active.has(report.taskId)) this.enqueue(report.taskId);
         continue;
       }
-      const task = this.tasks.read(report.taskId);
+      const task = tasks.get(report.taskId);
       if (
         task &&
         report.finishedAt &&
         report.status &&
         ["completed", "partial", "failed", "stopped"].includes(report.status)
       ) {
-        await this.tasks.reconcileSearchOutcome(
-          report.taskId,
+        const outcome =
           report.taskOutcome ??
-            (report.status === "completed"
-              ? "completed"
-              : report.status === "stopped"
-                ? "cancelled"
-                : "failed"),
-          report.reportId,
-          report.finishedAt,
-        );
+          (report.status === "completed"
+            ? "completed"
+            : report.status === "stopped"
+              ? "cancelled"
+              : "failed");
+        if (task.state !== outcome)
+          await this.tasks.reconcileSearchOutcome(
+            report.taskId,
+            outcome,
+            report.reportId,
+            report.finishedAt,
+          );
       } else if (task && ["queued", "running"].includes(task.state))
         await this.tasks.receive(report.taskId, {
           type: "failed",
@@ -329,8 +343,8 @@ export class FocusSearchService {
           ),
         });
     }
-    for (const report of this.reports())
-      if (report.finishedAt) await this.options.publish?.(report);
+    for (const report of reports)
+      if (report.finishedAt) await this.options.publish?.(report, "restore");
     if (this.timer) clearInterval(this.timer);
     const interval = this.options.schedulerIntervalMs ?? 1000;
     if (interval > 0) {
@@ -497,11 +511,9 @@ export class FocusSearchService {
         }
         const late =
           timestamp.getTime() - new Date(follow.nextRunAt).getTime() >= 60_000;
-        const outstanding = this.reports().some(
-          (r) =>
-            r.followId === follow.followId &&
-            (r.status === "queued" || r.status === "running"),
-        );
+        const outstanding = this.store.snapshot(({reports}) => reports.some(
+          r => r.followId === follow.followId && (r.status === "queued" || r.status === "running"),
+        ));
         // Advance before admitting work; replay after crash expires this occurrence.
         await this.store.update((state) => {
           const current = state.follows.find(
@@ -641,12 +653,12 @@ export class FocusSearchService {
   private async run(taskId: string, controller: AbortController) {
     let execution: SearchExecution | undefined;
     let release: (() => void) | undefined;
-    const language = this.readTask(taskId).outputLanguage;
+    const { outputLanguage: language, question } = this.readTask(taskId);
     try {
       if (controller.signal.aborted) return;
       if (this.options.executionGate) {
         release = await this.options.executionGate.enter(
-          { id: taskId, kind: "search", label: this.readTask(taskId).question },
+          { id: taskId, kind: "search", label: question },
           controller.signal,
         );
         if (!release || controller.signal.aborted) return;
@@ -678,19 +690,15 @@ export class FocusSearchService {
             ? bound.content(
                 {
                   operation: "translate_question",
-                  text: this.readTask(taskId).question,
+                  text: question,
                   targetLanguage: target,
                 },
                 signal,
                 taskId,
               )
             : this.options.prepareQuestion
-              ? this.options.prepareQuestion(
-                  this.readTask(taskId).question,
-                  target,
-                  signal,
-                )
-              : Promise.resolve(this.readTask(taskId).question),
+              ? this.options.prepareQuestion(question, target, signal)
+              : Promise.resolve(question),
       );
       this.preparations.set(taskId, preparations);
       const connections = new Map<string, Promise<void>>();
@@ -817,8 +825,8 @@ export class FocusSearchService {
     preparations: QuestionPreparationPool,
     onBridgeFinished: () => void,
   ) {
-    const language = this.readTask(taskId).outputLanguage;
-    const initial = this.readTask(taskId).sections.find(
+    const { outputLanguage: language, sections } = this.readTask(taskId);
+    const initial = sections.find(
       (section) => section.sectionId === sectionId,
     )!;
     if (
@@ -1141,7 +1149,7 @@ export class FocusSearchService {
         const reply: SearchAddition[] = [];
         for (const candidateId of new Set(candidateIds)) {
           try {
-            const report = this.reports().find((r) => r.reportId === reportId);
+            const report = this.findReport(reportId);
             if (!report) throw new Error("Report unavailable");
             const candidate = report.sections
               .flatMap((s) => s.candidates)

@@ -1,3 +1,4 @@
+import { readingMatch, revealMatch, type SearchTarget } from "./Find";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sourceProfiles } from "../../shared/source-profiles";
 import { forwardingInputSchema } from "../../shared/source-contracts";
@@ -5,7 +6,11 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
-  CaretDown,
+  ArrowLeft,
+  ArrowsOutSimple,
+  ArrowsInSimple,
+  Translate,
+  Pulse,
   Check,
   Copy,
   CircleNotch,
@@ -18,22 +23,24 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { bridge } from "../bridge";
+import { bridge, demo } from "../bridge";
 import { Markdown } from "../components/Primitives";
 import type { UiForwardingReport } from "../product-ui";
 import { t, tf } from "../i18n";
 import {
   IconButton,
+  DocumentPane,
+  MoreMenu,
   Modal,
   ModalHeader,
   Time,
   isRunning,
   stateLabel,
 } from "./ui";
-import type { Workspace } from "./use-workspace";
-import type { ModelReply } from "../../shared/model-contracts";
+import { useTaskActions, type Workspace } from "./use-workspace";
 import { Feedback } from "./forms";
 import { useSessionDraft } from "./use-session-draft";
+import "./reader.css";
 
 export function CollectLink({
   initial = "",
@@ -118,7 +125,7 @@ export function CollectLink({
           {workspace.pending(linkScope) ? (
             <CircleNotch className="spin" />
           ) : (
-            <BookmarkIcon />
+            <BookOpen />
           )}
           {t("加入阅读")}
         </button>
@@ -136,7 +143,6 @@ export function CollectLink({
     </Modal>
   );
 }
-const BookmarkIcon = () => <BookOpen />;
 
 export function ReadingLibrary({
   workspace,
@@ -146,21 +152,19 @@ export function ReadingLibrary({
   onQuery,
 }: {
   workspace: Workspace;
-  onOpen(taskId: string): void;
+  onOpen(taskId: string, target?: SearchTarget): void;
   onDelete(id: string): void;
   query: string;
   onQuery(value: string): void;
 }) {
-  const items = [
-    ...workspace.content.reports,
-    ...(workspace.content.partialReports ?? []),
-  ]
-    .sort((a, b) => b.fetchedAt.localeCompare(a.fetchedAt))
-    .filter((item) =>
-      `${item.title} ${item.sourceUrl} ${item.summary}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-    );
+  const tasks = new Map(
+    workspace.content.tasks.map((task) => [task.taskId, task]),
+  );
+  const needle = query.trim().toLowerCase();
+  const items = workspace.library.flatMap((item) => {
+    const target = readingMatch(item, needle);
+    return target ? [{ item, target: needle ? target : undefined }] : [];
+  });
   return (
     <>
       <label className="library-search">
@@ -178,26 +182,26 @@ export function ReadingLibrary({
         )}
       </label>
       <div className="library-grid">
-        {items.map((item) => {
+        {items.map(({ item, target }) => {
           const image = item.materials?.[0]?.source?.images[0];
-          const task = workspace.content.tasks.find(
-            (task) => task.taskId === item.taskId,
-          );
+          const task = tasks.get(item.taskId);
           return (
             <article className="reading-card" key={item.taskId}>
               <button
                 className={`reading-cover ${item.platform}`}
-                onClick={() => onOpen(item.taskId)}
+                onClick={() => onOpen(item.taskId, target)}
                 aria-label={tf("阅读：{0}", item.title)}
               >
-                {image ? (
+                {image && (
                   <img
+                    key={image.cachedUrl || image.url}
+                    onError={(event) => {
+                      event.currentTarget.hidden = true;
+                    }}
                     src={image.cachedUrl || image.url}
                     alt=""
                     loading="lazy"
                   />
-                ) : (
-                  <BookOpen weight="duotone" />
                 )}
                 <span className="reading-origin">
                   {item.platform === "web" ||
@@ -210,22 +214,25 @@ export function ReadingLibrary({
               <div className="reading-card-body">
                 <button
                   className="reading-card-title"
-                  onClick={() => onOpen(item.taskId)}
+                  onClick={() => onOpen(item.taskId, target)}
                 >
                   <h2>{item.title}</h2>
                 </button>
                 {item.summary && <p>{item.summary}</p>}
                 <div className="reading-card-footer">
-                  <span>
-                    {stateLabel(
-                      task?.status ||
-                        (item.reportState === "complete"
-                          ? "completed"
-                          : item.reportState === "processing"
+                  <Time value={item.fetchedAt} />
+                  {(task?.status
+                    ? task.status !== "completed"
+                    : item.reportState !== "complete") && (
+                    <span>
+                      {stateLabel(
+                        task?.status ??
+                          (item.reportState === "processing"
                             ? "running"
                             : "partial"),
-                    )}
-                  </span>
+                      )}
+                    </span>
+                  )}
                   <IconButton
                     label={t("删除内容")}
                     onClick={() => onDelete(item.materialId)}
@@ -256,12 +263,20 @@ type ReaderSession = {
 const readerSessions = new Map<string, ReaderSession>();
 
 export function ReadingView({
+  sample = false,
+  target,
   workspace,
   report,
   onClose,
+  expanded,
+  onExpand,
 }: {
+  expanded?: boolean;
+  onExpand?(): void;
   workspace: Workspace;
   report: UiForwardingReport;
+  sample?: boolean;
+  target?: SearchTarget;
   onClose(): void;
 }) {
   const session = useRef<ReaderSession>(
@@ -271,25 +286,20 @@ export function ReadingView({
       positions: {},
     },
   ).current;
-  const [materialId, setMaterialId] = useState(session.materialId),
-    [original, setOriginal] = useState(session.original),
+  const [materialId, setMaterialId] = useState(
+      target?.anchor ?? session.materialId,
+    ),
+    [original, setOriginal] = useState(target?.original ?? session.original),
     [receipts, setReceipts] = useState(false),
     [copiedPath, setCopiedPath] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const restoringPosition = useRef(false);
-  const scope = (action: string) => `reading:${report.taskId}:${action}`;
-  const [lastAction, setLastAction] = useState<string>();
-  const actionError =
-    (lastAction && workspace.errorFor(scope(lastAction))) || workspace.error;
-  const executionPending =
-    workspace.pending(scope("stop")) || workspace.pending(scope("retry"));
-  function runAction<T>(
-    action: string,
-    operation: () => Promise<ModelReply<T>>,
-  ) {
-    setLastAction(action);
-    return workspace.run(operation, scope(action));
-  }
+  const jumpPending = useRef(target?.needle ? target : undefined);
+  const { runAction, pending, actionError } = useTaskActions(
+    workspace,
+    `reading:${report.taskId}`,
+  );
+  const executionPending = pending("stop") || pending("retry");
   useEffect(() => {
     if (!copiedPath) return;
     const timer = setTimeout(() => setCopiedPath(false), 2_000);
@@ -343,17 +353,20 @@ export function ReadingView({
     const element = scroll.current;
     if (!element) return;
     const position = session.positions[positionKey] ?? 0;
-    let restoring = position > 0;
+    const match = jumpPending.current;
+    let restoring = !!match || position > 0;
     restoringPosition.current = restoring;
     const restore = () => {
       if (!restoring) return;
       for (const image of element.querySelectorAll("img"))
         image.loading = "eager";
-      element.scrollTop = position;
+      if (match) revealMatch(element, match);
+      else element.scrollTop = position;
     };
     const observer = new ResizeObserver(restore);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
     const stopRestoring = () => {
+      jumpPending.current = undefined;
       restoring = false;
       restoringPosition.current = false;
       observer.disconnect();
@@ -366,10 +379,14 @@ export function ReadingView({
     document.addEventListener("keydown", stopRestoring, true);
     if (!restoring) element.scrollTop = 0;
     restore();
-    const frame = requestAnimationFrame(restore);
+    const frame = requestAnimationFrame(() => {
+      restore();
+      jumpPending.current = undefined;
+    });
     return () => {
       cancelAnimationFrame(frame);
-      stopRestoring();
+      observer.disconnect();
+      if (match) CSS.highlights.delete("found");
       element.removeEventListener("load", restore, true);
       element.removeEventListener("error", restore, true);
       element.removeEventListener("wheel", stopRestoring);
@@ -379,76 +396,18 @@ export function ReadingView({
     };
   }, [report.taskId, material?.id, original]);
   return (
-    <Modal label={t("阅读内容")} className="reader-modal" onClose={close}>
-      <ModalHeader title={t("阅读")} onClose={close}>
-        <IconButton
-          label={t("打开原链接")}
-          disabled={workspace.pending(scope("open"))}
-          onClick={() =>
-            void runAction("open", () =>
-              bridge.openRepositoryLink(material?.url || report.sourceUrl),
-            )
-          }
-        >
-          <ArrowUpRight />
+    <DocumentPane
+      label={t("阅读内容")}
+      className="reader-modal"
+      onClose={close}
+    >
+      <header className="reader-toolbar">
+        <IconButton label={t("关闭")} data-modal-close onClick={close}>
+          <ArrowLeft />
         </IconButton>
-        {!active && (
-          <IconButton
-            label={t(copiedPath ? "已复制路径" : "复制结果文件路径")}
-            tooltip
-            disabled={workspace.pending(scope("copy"))}
-            onClick={async () => {
-              setCopiedPath(false);
-              const path = await runAction("copy", () =>
-                bridge.copyResultPath("reading", report.taskId),
-              );
-              if (path) setCopiedPath(true);
-            }}
-          >
-            {workspace.pending(scope("copy")) ? (
-              <CircleNotch className="spin" />
-            ) : copiedPath ? (
-              <Check />
-            ) : (
-              <Copy />
-            )}
-          </IconButton>
-        )}
-        {!active && (
-          <IconButton
-            label={t("结果文件")}
-            disabled={workspace.pending(scope("files"))}
-            onClick={() =>
-              void runAction("files", () =>
-                bridge.revealResult("reading", report.taskId),
-              )
-            }
-          >
-            <FileText />
-          </IconButton>
-        )}
-      </ModalHeader>
-      <div className="reader-controls">
-        <div className="reader-toolbar">
-          <div className="content-language-modes">
-            <button
-              className={!original && hasReading ? "on" : ""}
-              aria-pressed={!original && !!hasReading}
-              disabled={!hasReading}
-              onClick={() => selectVersion(false)}
-            >
-              {t("阅读版本")}
-            </button>
-            <button
-              className={original || !hasReading ? "on" : ""}
-              aria-pressed={original || !hasReading}
-              onClick={() => selectVersion(true)}
-            >
-              {t("原文")}
-            </button>
-          </div>
-          <div className="reader-task-actions">
-            {active ? (
+        <div className="reader-tools">
+          {!sample &&
+            (active ? (
               <button
                 className="text-button danger-text"
                 disabled={executionPending}
@@ -480,17 +439,88 @@ export function ReadingView({
                   {t("重试")}
                 </button>
               )
-            )}
-            <button
-              className="text-button"
-              aria-expanded={receipts}
-              onClick={() => setReceipts(!receipts)}
+            ))}
+          {hasReading && (
+            <IconButton
+              label={t(original ? "阅读版本" : "原文")}
+              className={
+                original ? "reader-language reader-original" : "reader-language"
+              }
+              onClick={() => selectVersion(!original)}
             >
-              {t("处理状态")}
-              <CaretDown className="disclosure-caret" />
-            </button>
-          </div>
+              <Translate weight={original ? "bold" : "regular"} />
+            </IconButton>
+          )}
+          {!sample && !demo && (
+            <IconButton
+              label={t("打开原链接")}
+              disabled={pending("open")}
+              onClick={() =>
+                void runAction("open", () =>
+                  bridge.openRepositoryLink(material?.url || report.sourceUrl),
+                )
+              }
+            >
+              <ArrowUpRight />
+            </IconButton>
+          )}
+          {onExpand && (
+            <IconButton
+              className="reader-expand"
+              label={t(expanded ? "收起阅读" : "展开阅读")}
+              onClick={onExpand}
+            >
+              {expanded ? <ArrowsInSimple /> : <ArrowsOutSimple />}
+            </IconButton>
+          )}
+          {!sample && (
+            <MoreMenu label={t("更多操作")}>
+              <button
+                aria-expanded={receipts}
+                onClick={() => setReceipts(!receipts)}
+              >
+                <Pulse />
+                {t("处理状态")}
+              </button>
+              {!active && (
+                <button
+                  disabled={pending("copy")}
+                  onClick={async () => {
+                    setCopiedPath(false);
+                    const path = await runAction("copy", () =>
+                      bridge.copyResultPath("reading", report.taskId),
+                    );
+                    if (path) setCopiedPath(true);
+                  }}
+                >
+                  <Copy />
+                  {t("复制结果文件路径")}
+                </button>
+              )}
+              {!active && (
+                <button
+                  disabled={pending("files")}
+                  onClick={() =>
+                    void runAction("files", () =>
+                      bridge.revealResult("reading", report.taskId),
+                    )
+                  }
+                >
+                  <FileText />
+                  {t("结果文件")}
+                </button>
+              )}
+            </MoreMenu>
+          )}
         </div>
+        {copiedPath && (
+          <span className="reader-copied" role="status">
+            <Check />
+            {t("已复制路径")}
+          </span>
+        )}
+      </header>
+      <div className="reader-controls">
         {materials.length > 1 && (
           <label className="material-select">
             <span>{t("材料")}</span>
@@ -514,13 +544,20 @@ export function ReadingView({
         )}
         {receipts && (
           <div className="reader-receipt">
+            <IconButton
+              label={t("处理状态")}
+              aria-expanded
+              onClick={() => setReceipts(false)}
+            >
+              <X />
+            </IconButton>
             <span>
               {stateLabel(task?.status)} · {t(task?.phase || report.stageLabel)}
             </span>
             {task?.error && <p role="status">{task.error}</p>}
             <button
               className="text-button"
-              disabled={workspace.pending(scope("logs"))}
+              disabled={pending("logs")}
               onClick={() =>
                 void runAction("logs", () =>
                   bridge.exportTaskPiLogs(report.taskId),
@@ -574,6 +611,6 @@ export function ReadingView({
           )}
         </article>
       </div>
-    </Modal>
+    </DocumentPane>
   );
 }

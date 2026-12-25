@@ -1,106 +1,94 @@
-https://github.com/user-attachments/assets/7af81a37-5655-4a79-8722-bcda63cb5bf0
+<p align="center"><img src="assets/postrove-icon.svg" width="80" alt=""></p>
+<h1 align="center">Postrove</h1>
+<p align="center"><strong>Ask across platforms. Read in one place.</strong></p>
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="https://huggon1.github.io/postrove/">Website</a> ·
+  <a href="https://github.com/huggon1/postrove/releases/latest">Download</a> ·
+  <a href="#installation-and-use">Get started</a>
+</p>
 
-<p align="center"><img src="assets/postrove-icon.svg" width="112" alt="Postrove app icon"></p>
+> **Development preview** · [Try this source tree](#try-it-before-signing-in) to use Compare and full-text search. The [0.2.5 installer](docs/releases/0.2.5.md) predates both features.
 
-# Postrove
+[![Why does this beat feel stiff? Compare four answers, check the original and hear what 20 milliseconds can change.](assets/film/teaser.webp)](assets/film/postrove.mp4)
 
-[简体中文](README.zh-CN.md)
-
-Your AI members find the posts. Postrove helps you turn them into something worth reading.
-
-Ask a question across platforms, compare independent replies, and save useful sources in one reading library. Automatic translation lets you ask and read in your own language.
-
-[Website](https://huggon1.github.io/postrove/) · [Download for macOS](https://github.com/huggon1/postrove/releases/latest) · [Download for Windows](https://github.com/huggon1/postrove/releases/latest) · [Getting started](#installation-and-use)
-
-![Ask how to make a first pixel game with AI](assets/screenshots/topics-en.png)
-
-_Screenshots show the current source interface with fictional questions, replies, sources, and reading material. Published packages follow their release notes._
+[Watch with sound · 32 seconds](assets/film/postrove.mp4) · [English captions](assets/film/captions-en.vtt) · [中文](assets/film/captions-zh-CN.vtt)
 
 ## Features
 
-### Ask your AI members
+> I want to make a pixel game with AI. Where do I start?
 
-Start a topic and choose its members. Each member answers independently with its platform's posts and sources. Open the topic to read its replies, inspect member receipts, and collect individual, selected, or all sources into Reading.
+A developer on X documents the first jump. A creator on Xiaohongshu shows the rough prototype. A YouTube tutorial explains collisions. A Reddit thread makes the case for testing movement before drawing a map.
 
-![Read independent replies and collect a pixel-game tutorial](assets/screenshots/topic-en.png)
+Postrove sends one question to the platform AIs you choose. Open **Compare** to read their answers side by side, inspect the question each received and follow the links back to the people who made the work.
 
-| Content platform | Platform AI            | Sign in to                        | Expert language  | Status       |
-| ---------------- | ---------------------- | --------------------------------- | ---------------- | ------------ |
-| X                | Grok                   | X                                 | Chinese, English | Integrated   |
-| Xiaohongshu      | 点点                   | Xiaohongshu                       | Chinese          | Integrated   |
-| YouTube          | Gemini                 | Gemini Apps with a Google account | Chinese, English | Integrated   |
-| Reddit           | Reddit AI search (Ask) | Optional: Reddit                  | English          | Integrated   |
-
-One platform sign-in can enable several language experts. Grok in Chinese and English share the same X connection; Gemini's YouTube experts share one Google sign-in.
-
-Expert language is the language Postrove uses to communicate with that platform AI. It also influences the content the AI searches for.
-
-Scheduled messages send a saved question once, daily, on selected weekdays, monthly, or at a fixed minute or hour interval while Postrove is open. Set multiple times, a time zone, and date bounds, then preview the next sends. Each occurrence creates its own topic.
-
-### Ask in your language. Read in your language.
-
-For example, ask in Chinese and choose the English Grok expert. Postrove translates your question into English, then prepares the reply in Chinese. The Chinese 点点 expert works the same way for an English-speaking reader.
-
-Choose your reading language separately from the app language. Replies and collected material get a reading version, with the original text and links retained. Switch to the original whenever you want to compare.
+![Two independent answers and their original sources in Compare](assets/screenshots/compare-en.png)
 
 ### Collect content to read later
 
-Collect posts and articles from different platforms in one place. Read their text, images, and summaries in your chosen language.
+Bookmark a tutorial, then click its title to read it beside the answer. Use **More actions** to collect a selection or every source. Paste a link directly, or forward it from an authorized Telegram or Feishu chat. **Reading** keeps the original, the reading version and a short introduction together. Switch languages without losing the source.
 
-For example, ask “I want to make a pixel game with AI. Where do I start?” Compare the members' replies, then collect a useful tutorial into Reading. You can also add its link directly or forward it to your configured Telegram or Feishu app bot. Postrove retrieves the available content and prepares a summary for later reading.
+![A saved tutorial, with a version switch and an illustrated first scene](assets/screenshots/reading-en.png)
 
-The reader’s copy icon copies the absolute `result.md` path for a coding agent. Browser addresses can be added with an omitted HTTPS prefix.
+- **Find it again.** Press ⌘ K or Ctrl K to search questions, replies, links, saved text and schedules. Use the arrow keys and Enter to jump to the passage in the matching language.
+- **Ask again on a schedule.** Choose a time zone and a one-time, calendar or interval rule. Preview the next sends. Each run creates a topic while the app is running.
+- **Take it with you.** Copy the local path to `result.md` from the reader and hand it to a coding agent. [See the saved files](docs/data-contracts.md#result-packages).
 
-Install the [Postrove Reading skill](skills/postrove-reading/) from GitHub. This example installs it in the current project for Claude Code.
+The [topic list](assets/screenshots/topics-en.png), [reply thread](assets/screenshots/topic-en.png), screenshots and film use fictional records from this source tree. On first launch, choose **Open sample topic** to compare all four replies and read their sources without an account. The sample stays out of your library. With saved topics, choose **History** to browse by month or press ⌘ K / Ctrl K to find a passage.
+
+## Try it before signing in
+
+Use Node.js 24+ in the checkout containing this README and the `demo` script. From its root, run
+
+```sh
+npm ci
+npm run demo
+```
+
+Open the pixel-game topic, choose **Compare**, then open any of the four sources locally. Press Esc to return to the topic list. Search for “horizontal speed” to jump to the exact paragraph. The demo starts with a temporary profile and removes it when you quit. It needs no account or model key to explore the example.
+
+## Installation and use
+
+| Desktop | Latest installer |
+| --- | --- |
+| macOS · Apple silicon | [DMG](https://github.com/huggon1/postrove/releases/latest) · Move Postrove to Applications |
+| Windows · x64 | [EXE](https://github.com/huggon1/postrove/releases/latest) · Choose an installation directory |
+
+The macOS build uses a project signature. First launch may require **Privacy & Security → Open Anyway**. Windows installers are currently unsigned.
+
+1. Install Google Chrome. In **Settings → Background models**, create a connection, authenticate and select a model.
+2. In **Manage members**, sign in to a platform and enable its language experts. You can start with Reddit in guest mode. **Settings → Capabilities** shows the requirements for each source.
+3. Ask in your own language. Pick recipients and press ⌘ Enter or Ctrl Enter. To read a link directly, paste it into the composer or use **Reading → Add a link**.
+4. For forwarding, connect Telegram or Feishu and authorize your chat. Feishu accepts scan-to-create registration or an existing app with direct-message, sending and history permissions.
+
+| Source | Ask a platform AI | Read a link |
+| --- | --- | --- |
+| X | Grok · Chinese or English | Posts, images and quotations |
+| Xiaohongshu | 点点 · Chinese | Notes, images and accessible video speech |
+| YouTube | Gemini · Chinese or English, via a Google account | Video metadata, captions and timestamps |
+| Reddit | Reddit AI · English, guest access supported | Posts, selected comments and context |
+| Bilibili | — | Metadata, captions and part-specific timestamps |
+| GitHub | — | Public repository README |
+| Other web pages | — | Accessible article text, images and direct references |
+
+Experts on one connection share a sign-in. Question language follows the selected expert. Reading language is independent of the app language. Source access depends on the account and the site. YouTube and Bilibili prefer captions. For speech without captions, install the local model in **Settings → Speech to text**. Transcription covers spoken audio. Partial captures retain what was available.
+
+## Your data and accounts
+
+Reports, website sessions and connection files live on this computer. Local credential files can contain plaintext. Keep the profile and backups private. On macOS this source version leaves older native Chrome sessions in place and starts a separate local session where needed. Sign in again there. [Storage details](docs/data-contracts.md#development-profiles-and-execution-identity)
+
+Questions and relevant material go to the selected platforms and configured model. Automated use can lead to verification, rate limits or account restrictions, including bans. Consider dedicated accounts.
+
+## Work with an agent
+
+Install [Postrove Reading](skills/postrove-reading/) for on-demand access to saved results.
 
 ```sh
 npx skills add huggon1/postrove --skill postrove-reading --agent claude-code --copy
 ```
 
-Use `--agent codex` or `--agent cursor` for those clients. Invoke the skill explicitly to read saved results. For an agent that cannot disable automatic invocation, save `SKILL.md` outside its skill search paths and attach it when needed.
+Substitute `codex` or `cursor` for `claude-code`. Invoke the skill explicitly. For clients without manual-only skills, keep the instructions outside auto-discovery and attach them when needed.
 
-Use the [Postrove Browser skill](skills/postrove-browser/SKILL.md) to open and read pages in Postrove's visible Chrome window with its existing site sign-ins. With Node.js 24 on the same Mac or Windows PC, open the platform from Postrove's Members screen. Install the whole Skill folder in `~/.agents/skills/` to use `$postrove-browser` across Codex projects.
+[Postrove Browser](skills/postrove-browser/SKILL.md) uses the visible Postrove Chrome session on the same computer with Node.js 24+. Install the whole folder under `~/.agents/skills/` for Codex. Open the site from Members, then invoke `$postrove-browser`.
 
-![Read a saved pixel-game tutorial with its summary, illustration, and original-text switch](assets/screenshots/reading-en.png)
-
-Reading rules define the content to capture. The Agent loads the relevant Skill for the observed page. Other pages use the general web rule, with the Agent identifying the main content and how to read it.
-
-Base setup consists of a background model and Google Chrome. The table shows capabilities and additional setup on that basis. Settings → Capabilities shows current capabilities and opens the required setup.
-
-| Platform | Reading with base setup | Capabilities added by further setup |
-| --- | --- | --- |
-| X | Publicly accessible post text, images, and quotations | Sign in for account-accessible content; enable experts for Grok |
-| Xiaohongshu | Publicly accessible note text, images, and video metadata | Sign in for account-accessible notes and 点点; install the speech model to transcribe accessible video audio |
-| YouTube | Video metadata, public captions, and timestamp links | Sign in to Google and enable experts for Gemini; install the speech model to transcribe accessible audio when captions are absent |
-| Bilibili | Video metadata, accessible native captions, and part-specific timestamps | Sign in for account-accessible captions and media; install the speech model to transcribe accessible audio when captions are absent |
-| Reddit | Public posts, selected comments, and required context; Reddit AI with an enabled English expert | Sign in for account-accessible community content |
-| GitHub | Public repository default README | — |
-| Other web pages | Accessible body, images, and directly referenced material | Use the site's session for account-accessible content |
-
-Download the model in Settings → Speech to text. The application supplies the transcription components; installation shows actual download progress and supports cancellation and retry. The verified model stays local. YouTube and Bilibili prefer captions and use local transcription when captions are absent; Xiaohongshu video uses local transcription. Transcription covers spoken audio; visual content and text within frames retain unknown coverage. Source platforms determine sign-in, verification, and media access. Partial retrieval preserves the captured content and its coverage.
-
-## Architecture
-
-![Postrove architecture](docs/architecture/overview.svg)
-
-[Interactive architecture (download and open)](docs/architecture/index.html) · [Agent prompts and tools](docs/agent-prompt-flow.md) · [Saved Markdown results](docs/data-contracts.md#result-packages)
-
-## Installation and use
-
-| Platform              | Download                                                                     |
-| --------------------- | ---------------------------------------------------------------------------- |
-| macOS · Apple silicon | [GitHub Releases](https://github.com/huggon1/postrove/releases/latest) · DMG |
-| Windows · x64         | [GitHub Releases](https://github.com/huggon1/postrove/releases/latest) · EXE |
-
-1. Install Google Chrome.
-2. Install Postrove. On macOS, open the DMG and move Postrove into Applications. Packages use a project signature; macOS may require System Settings → Privacy & Security → Open Anyway on first launch. On Windows, run the EXE installer and choose an installation directory. Windows installers are currently unsigned.
-3. In Settings → Background models, create a connection, complete authentication, and select a model. Open Members to sign in to a platform and enable its language experts.
-4. Start a topic or add a link in Reading. For bot forwarding, configure Telegram or Feishu and authorize your chat in Settings. Feishu supports official scan-to-create registration or an existing app with direct-message, sending, and history permissions.
-
-Reports and website sessions are stored locally. Tasks send related questions and materials to your configured model. Both macOS and Windows support downloading and installing application updates through Settings → About.
-
-## Account risk
-
-> ⚠️ Postrove uses your signed-in platform accounts for automated search and content retrieval. These actions may trigger platform safeguards, leading to extra verification, rate limits, account restrictions, or bans. We recommend dedicated secondary accounts for X, Xiaohongshu, and other platforms to reduce the impact of account restrictions.
-
-[Development guide](docs/development.md) · [0.2.5 release notes](docs/releases/0.2.5.md) · [Release guide](docs/releasing.md) · [MIT License](LICENSE)
+[Development](docs/development.md) · [Add a source](docs/platform-expansion-design.md) · [Interactive architecture](https://huggon1.github.io/postrove/architecture/) · [Offline copy](docs/architecture/index.html) · [Agent tools](docs/agent-prompt-flow.md) · [Contributing](docs/contributing.md) · [MIT](LICENSE)

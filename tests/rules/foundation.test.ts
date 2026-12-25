@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -7,9 +8,12 @@ import {
   rm,
   writeFile,
   symlink,
+  readdir,
+  utimes,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { claimProfile } from "../../src/main/runtime/profile-lock";
 import { prepareProfile } from "../../src/main/runtime/profile";
 import { installedStorage } from "../../src/main/runtime/storage-identity";
 import { sourceSchema } from "../../src/shared/source-contracts";
@@ -94,4 +98,35 @@ test("profile rejects active writers, existing destinations, malformed records a
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("profile startup reclaims interrupted claims without releasing a successor", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "postrove-lock-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const lock = join(root, ".postrove-profile-lock");
+  await writeFile(lock, '{"pid":');
+  assert.throws(() => claimProfile(root), /being prepared/);
+  await utimes(lock, 0, 0);
+  const release = claimProfile(root);
+  assert.throws(() => claimProfile(root), /being prepared/);
+  assert.deepEqual(await readdir(root), [".postrove-profile-lock"]);
+  release();
+  const next = claimProfile(root);
+  release();
+  assert.throws(() => claimProfile(root), /being prepared/);
+  next();
+  await mkdir(lock);
+  claimProfile(root)();
+  execFileSync(process.execPath, [
+    "--import",
+    "tsx",
+    "--input-type=module",
+    "-e",
+    'import { claimProfile } from "./src/main/runtime/profile-lock.ts"; claimProfile(process.argv[1])',
+    root,
+  ]);
+  claimProfile(root)();
+  await writeFile(lock, JSON.stringify({ pid: process.pid }));
+  assert.throws(() => claimProfile(root), /being prepared/);
+  assert.equal(JSON.parse(await readFile(lock, "utf8")).pid, process.pid);
 });

@@ -1,4 +1,5 @@
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { writePrivateJson } from "../storage/json-store";
 import { join } from "node:path";
 import type {
   ApplicationUpdateView,
@@ -22,7 +23,6 @@ interface Options {
   gate: ExecutionGate;
   driver?: UpdateDriver;
   changed(): void;
-  install(): Promise<void>;
 }
 export class ApplicationUpdates {
   private state: ApplicationUpdateView;
@@ -72,13 +72,11 @@ export class ApplicationUpdates {
         console.warn("Application update receipt could not be read");
     }
   }
-  private async saveMarker(record: object) {
-    await mkdir(this.options.root, { recursive: true });
-    const path = join(this.options.root, "application-update.json");
-    await writeFile(path + ".tmp", JSON.stringify(record) + "\n", {
-      mode: 0o600,
-    });
-    await rename(path + ".tmp", path);
+  private saveMarker(record: object) {
+    return writePrivateJson(
+      join(this.options.root, "application-update.json"),
+      record,
+    );
   }
   start() {
     if (!this.options.driver || this.startup || this.closed) return;
@@ -211,9 +209,16 @@ export class ApplicationUpdates {
         from: this.state.version,
         to: this.state.release!.version,
       });
-      await this.options.install();
+      if (this.closed) {
+        await this.saveMarker({});
+        return;
+      }
+      // The request can still throw. Keep admission paused and leave the
+      // irreversible service shutdown to Electron's before-quit event.
+      this.options.driver!.quitAndInstall();
     } catch {
       await this.saveMarker({}).catch(() => {});
+      if (this.closed) return;
       this.state.state = "failed";
       this.state.failure = "install";
       this.options.gate.resume();

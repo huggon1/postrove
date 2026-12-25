@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { load } from "js-yaml";
 import { execFileSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -17,6 +18,16 @@ import {
   verifyResults,
 } from "../../scripts/checks/ci.mjs";
 
+const workflow = (name) =>
+  load(
+    readFileSync(
+      new URL("../../.github/workflows/" + name + ".yml", import.meta.url),
+      "utf8",
+    ),
+  );
+const script = fileURLToPath(
+  new URL("../../scripts/checks/ci.mjs", import.meta.url),
+);
 const mainPR = { eventName: "pull_request", baseRef: "main" };
 const devPR = { eventName: "pull_request", baseRef: "dev" };
 const push = { eventName: "push", ref: "refs/heads/main" };
@@ -61,6 +72,13 @@ test("documentation and homepage-only changes skip all application jobs", () => 
     "website/media/demo.mp4",
     "scripts/homepage/build.mjs",
     "assets/screenshots/topic-en.png",
+    "assets/film/postrove.mp4",
+    "assets/film/postrove-zh-CN.mp4",
+    "assets/film/captions-zh-CN.vtt",
+    "assets/film/poster.jpg",
+    "assets/film/teaser.webp",
+    "assets/film/teaser-zh-CN.webp",
+    "scripts/film/render.mjs",
   ];
   for (const event of [mainPR, devPR, push, manual]) {
     for (const changedFiles of [[], files, ...files.map((file) => [file])])
@@ -73,9 +91,11 @@ test("runtime Markdown, shared artwork, tooling, tests and unknown paths keep ap
     "src/platforms/browser/skills/web-reading/SKILL.md",
     "src/platforms/browser/prompts/search.md",
     "src/renderer/App.tsx",
+    "assets/folio.webp",
     "assets/postrove-icon.svg",
     "assets/postrove-mark.svg",
     "assets/new.png",
+    ".github/actions/dependencies/action.yml",
     "package.json",
     "package-lock.json",
     "electron-builder.yml",
@@ -147,7 +167,10 @@ function repository(t) {
   const cwd = mkdtempSync(join(tmpdir(), "postrove-ci-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) =>
-    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
+      cwd,
+      encoding: "utf8",
+    }).trim();
   const write = (file, text = file) => {
     mkdirSync(dirname(join(cwd, file)), { recursive: true });
     writeFileSync(join(cwd, file), text);
@@ -264,9 +287,6 @@ test("scope CLI connects GitHub events, labels, manual choices, fallback and out
   const { cwd, write, commit, base } = repository(t);
   write("website/index.html");
   const sha = commit();
-  const script = fileURLToPath(
-    new URL("../../scripts/checks/ci.mjs", import.meta.url),
-  );
   const eventPath = join(cwd, "event.json");
   const output = join(cwd, "output");
   const summary = join(cwd, "summary");
@@ -361,4 +381,126 @@ test("CI gate rejects failed, cancelled, missing and unexpectedly skipped requir
   }
   assert.throws(() => verifyResults("", {}));
   assert.throws(() => verifyResults("full", null));
+});
+
+test("CI rejects focused desktop tests in smoke, sharded macOS and Windows runs", () => {
+  const { jobs } = workflow("checks");
+  for (const [job, expected] of [
+    [jobs.application, ["test:smoke", "test:e2e"]],
+    [jobs.windows, ["test:e2e"]],
+  ]) {
+    const runs = job.steps
+      .map(({ run }) => run)
+      .filter((run) => /^npm run test:(smoke|e2e)\b/.test(run));
+    assert.deepEqual(
+      runs.map((command) => command.split(" ")[2]),
+      expected,
+    );
+    for (const command of runs) assert.match(command, / -- .*--forbid-only\b/);
+  }
+});
+
+test("manual reuse accepts a signed pair even when a later verifier failed", (t) => {
+  const { cwd, git, write, commit } = repository(t);
+  const jobs = workflow("release").jobs;
+  const validation = jobs.validate.steps.find((step) =>
+    step.run?.includes("verify-upgrade-source"),
+  );
+  assert.equal(
+    validation?.if,
+    "github.event_name == 'workflow_dispatch' && inputs.package_run_id != ''",
+  );
+  assert.match(validation.run, /\/jobs/);
+  assert.equal(
+    jobs.package.if,
+    "github.event_name == 'push' || inputs.package_run_id == ''",
+  );
+  assert.equal(jobs.package.environment, "release-signing");
+  write("package.json", JSON.stringify({ version: "1.2.3" }));
+  const base = commit();
+  write("docs/review.md");
+  const target = commit();
+  git("update-ref", "refs/remotes/origin/main", target);
+  const repositoryName = "example/test";
+  const run = {
+    id: 123,
+    head_sha: base,
+    head_repository: { full_name: repositoryName },
+    path: ".github/workflows/release.yml",
+    status: "completed",
+    event: "workflow_dispatch",
+    head_branch: "main",
+    conclusion: "failure",
+  };
+  const signed = {
+    name: jobs.package.name,
+    conclusion: "success",
+    run_id: run.id,
+    head_sha: base,
+  };
+  const verify = (changes = {}, packages = [signed], sha = target) => {
+    const metadata = ".git/run.json";
+    write(metadata, JSON.stringify({ ...run, ...changes }));
+    execFileSync(
+      process.execPath,
+      [script, "verify-upgrade-source", metadata],
+      {
+        cwd,
+        stdio: "pipe",
+        input: JSON.stringify({ jobs: packages }),
+        env: {
+          ...process.env,
+          GITHUB_REPOSITORY: repositoryName,
+          PACKAGE_RUN_ID: String(run.id),
+          GITHUB_SHA: sha,
+        },
+      },
+    );
+  };
+  verify();
+  verify({ event: "push", head_branch: "v1.2.3", conclusion: "success" });
+  for (const change of [
+    { id: 999 },
+    { event: "pull_request" },
+    { event: "push", head_branch: "v1.2.4" },
+    { head_branch: "dev" },
+    { status: "in_progress" },
+    { path: ".github/workflows/checks.yml" },
+    { head_repository: { full_name: "other/test" } },
+  ])
+    assert.throws(() => verify(change), /Release run/);
+  for (const change of [
+    { name: jobs.windows.name },
+    { conclusion: "failure" },
+    { run_id: 999 },
+    { head_sha: target },
+  ])
+    assert.throws(
+      () => verify({}, [{ ...signed, ...change }]),
+      /signed package/,
+    );
+
+  git("checkout", "-qb", "unmerged");
+  write("docs/other.md");
+  const outside = commit();
+  assert.throws(
+    () => verify({ head_sha: outside }, [{ ...signed, head_sha: outside }]),
+    /main history/,
+  );
+  for (const path of [
+    "tsconfig.json",
+    ".github/workflows/release.yml",
+    "scripts/development/verify-upgrade.mjs",
+    "package.json",
+  ]) {
+    git("checkout", "--detach", "-q", target);
+    write(path, JSON.stringify({ version: "1.2.4" }));
+    const changed = commit();
+    git("update-ref", "refs/remotes/origin/main", changed);
+    assert.throws(
+      () => verify({}, [signed], changed),
+      /Production inputs changed/,
+      path,
+    );
+  }
 });

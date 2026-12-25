@@ -5,6 +5,7 @@ declare global {
     postrove: DesktopBridge;
   }
 }
+export const demo = "postroveDemo" in window;
 export const bridge = Object.fromEntries(
   Object.entries(window.postrove).map(([key, value]) => [
     key,

@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron } from "@playwright/test";
+import { test } from "../support/agent";
+import { expect, _electron as electron } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -178,27 +179,17 @@ for (const language of ["zh-CN", "en"] as const) {
   });
 }
 
-test("collection retains page text and an observed missing-caption diagnosis", async () => {
-  const root = await mkdtemp(join(tmpdir(), "postrove-partial-diagnostic-"));
-  const app = await electron.launch({
-    args: [join(process.cwd(), "build/test-workers/browser-app.mjs")],
-    env: { ...process.env, POSTROVE_BROWSER_FIXTURE_ROOT: root },
+test("collection retains page text and an observed missing-caption diagnosis", async ({ workerApp }) => {
+  const app = await workerApp("browser");
+  const materials = await app.evaluate(() =>
+    (globalThis as any).runDiagnosticCollectionFixture(),
+  );
+  expect(materials[0].source.markdown).toBe("Saved page description");
+  expect(materials[0].source.completeness).toBe("partial");
+  expect(materials[0].diagnostic).toMatchObject({
+    code: "captions_missing",
+    stage: "captions",
   });
-  try {
-    await app.firstWindow();
-    const materials = await app.evaluate(() =>
-      (globalThis as any).runDiagnosticCollectionFixture(),
-    );
-    expect(materials[0].source.markdown).toBe("Saved page description");
-    expect(materials[0].source.completeness).toBe("partial");
-    expect(materials[0].diagnostic).toMatchObject({
-      code: "captions_missing",
-      stage: "captions",
-    });
-  } finally {
-    await app.close();
-    await rm(root, { recursive: true, force: true });
-  }
 });
 
 for (const language of ["zh-CN", "en"] as const) {
@@ -230,6 +221,7 @@ for (const language of ["zh-CN", "en"] as const) {
       await page.getByRole("navigation").getByRole("button", { name: language === "en" ? "Reading" : "阅读", exact: true }).click();
       await page.getByRole("button", { name: source.title, exact: true }).click();
       const reader = page.getByRole("dialog");
+      await reader.getByRole("button", { name: language === "en" ? "More actions" : "更多操作", exact: true }).click();
       await reader.getByRole("button", { name: language === "en" ? "Processing status" : "处理状态", exact: true }).click();
       const retry = reader.getByRole("button", { name: language === "en" ? "Retry" : "重试", exact: true });
       await expect(retry).toBeVisible();

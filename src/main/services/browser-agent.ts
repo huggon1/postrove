@@ -7,6 +7,7 @@ import {
   type ReadingDiagnostic,
 } from "../../shared/reading-diagnostics";
 import {
+  browserAccessErrors,
   observedPageDiagnostic,
   transcriptDiagnostic,
 } from "../../shared/reading-observations";
@@ -21,7 +22,6 @@ import type { ContentRequest } from "../../shared/content-contracts";
 import { randomUUID } from "node:crypto";
 import { advisorRoutes } from "../../shared/advisor-contracts";
 import { join } from "node:path";
-import { utilityProcess } from "electron";
 import type {
   Page,
   Frame,
@@ -47,7 +47,7 @@ import {
   type CollectionIdentity,
   type SourceReaderCapture,
 } from "./captured-video-recovery";
-import { createWorkerEnvironment } from "./worker-environment";
+import { forkWorker } from "./model-worker-client";
 export interface BrowserCapture {
   text: string;
   markdown: string;
@@ -111,10 +111,11 @@ export class BrowserAgent {
       (await this.transcripts.available());
     await mkdir(this.traceRoot, { recursive: true, mode: 0o700 });
     const run = async (page: Page) => {
-      const skills = await platformSkillCatalog(purpose, routeId ?? platform);
+      const skills = platformSkillCatalog(purpose, routeId ?? platform);
+      signal.throwIfAborted();
+      if (page.isClosed()) throw new Error("browser_interaction_failed");
       const observed = new Map<string, string>();
       const captures: string[] = [];
-      const captureRecords = new Map<string, string>();
       const captureData = new Map<string, BrowserCapture>();
       const readerCaptures = new Map<string, SourceReaderCapture>();
       const navigations = new Map<string, string>();
@@ -400,7 +401,6 @@ export class BrowserAgent {
       const fills: string[] = recovery ? [recovery.prompt] : [];
       let submitted = !!recovery;
       let savedConversationUrl = recovery?.conversationUrl;
-      const capturedImages = new Map<string, { url: string; alt: string }[]>();
       const popups = new Set<Page>();
       const trackPopup = (popup: Page) => popups.add(popup);
       page.on("popup", trackPopup);
@@ -409,7 +409,6 @@ export class BrowserAgent {
         observed: Map<string, string>;
         captures: string[];
         fills: string[];
-        capturedImages: Map<string, { url: string; alt: string }[]>;
         captureData: Map<string, BrowserCapture>;
         navigations: Map<string, string>;
         sourceCaptures: Set<string>;
@@ -419,17 +418,7 @@ export class BrowserAgent {
         sourceDiagnostics: Map<string, ReadingDiagnostic>;
         diagnostic?: ReadingDiagnostic;
       }>((resolve, reject) => {
-        const worker = utilityProcess.fork(this.workerPath, [], {
-          stdio: "pipe",
-          env: createWorkerEnvironment(
-            process.env,
-            undefined,
-            undefined,
-            config.method === "pi" && config.useEnvironment,
-          ),
-        });
-        worker.stdout?.resume();
-        worker.stderr?.resume();
+        const worker = forkWorker(this.workerPath, config);
         let done = false;
         let stopReason: Error | undefined;
         let stopTimer: ReturnType<typeof setTimeout> | undefined;
@@ -449,7 +438,6 @@ export class BrowserAgent {
               observed,
               captures,
               fills,
-              capturedImages,
               captureData,
               navigations,
               sourceCaptures,
@@ -475,7 +463,30 @@ export class BrowserAgent {
         signal.addEventListener("abort", abort, { once: true });
         page.once("close", closed);
         worker.on("exit", () => finish(new Error("Browser worker stopped")));
+        const recover = () =>
+          purpose === "collect" && !signal.aborted && !stopReason
+            ? recoverCapturedVideo(
+                collection,
+                readingAttemptId,
+                readerCaptures,
+                captureData,
+                navigations,
+              )
+            : undefined;
         worker.on("message", (data) => {
+          if (done) return;
+          const respond = (reply: {
+            value?: unknown;
+            error?: string;
+            diagnostic?: ReadingDiagnostic;
+          }) => {
+            if (!done && !stopReason)
+              worker.postMessage({
+                type: "browser_result",
+                requestId: data.requestId,
+                ...reply,
+              });
+          };
           if (data?.type === "search_reply") {
             void (async () => {
               const capture = captureData.get(data.output.replyCaptureId);
@@ -500,22 +511,10 @@ export class BrowserAgent {
               });
               return { sourcePageUrl: capture.pageUrl };
             })()
-              .then((value) => {
-                if (!done)
-                  worker.postMessage({
-                    type: "browser_result",
-                    requestId: data.requestId,
-                    value,
-                  });
-              })
-              .catch(() => {
-                if (!done)
-                  worker.postMessage({
-                    type: "browser_result",
-                    requestId: data.requestId,
-                    error: "Search answer could not be saved",
-                  });
-              });
+              .then((value) => respond({ value }))
+              .catch(() =>
+                respond({ error: "Search answer could not be saved" }),
+              );
           } else if (data?.type === "browser_operation") {
             let openedDisclosure = false;
             let capturedDocument: JSHandle<Document> | undefined;
@@ -568,7 +567,7 @@ export class BrowserAgent {
               if (data.operation.action === "load_skill")
                 return {
                   skill: data.operation.value,
-                  content: await loadPlatformSkill(
+                  content: loadPlatformSkill(
                     data.operation.value,
                     purpose,
                     routeId ?? platform,
@@ -1158,14 +1157,10 @@ export class BrowserAgent {
                         value.capture.trimStart().startsWith(question.trim()),
                     )
                   ) {
-                    if (!done)
-                      worker.postMessage({
-                        type: "browser_result",
-                        requestId: data.requestId,
-                        error:
-                          "Selected container includes the user question. Capture a narrower observed reading container holding only the completed assistant reply.",
-                      });
-                    return;
+                    return respond({
+                      error:
+                        "Selected container includes the user question. Capture a narrower observed reading container holding only the completed assistant reply.",
+                    });
                   }
                   captures.push(value.capture);
                   const evidenceId: unknown = value.evidence?.captureId;
@@ -1176,53 +1171,36 @@ export class BrowserAgent {
                           readerCaptures.has(value.captureId)
                         ? String(value.captureId)
                         : `capture-${captures.length}`;
-                  captureRecords.set(captureId, value.capture);
+                  const sourceCapture = value.captureKind === "search_sources";
                   captureData.set(captureId, {
-                    ...(readerCaptures.has(captureId)
-                      ? { sourceReader: true as const }
-                      : {}),
-                    ...(value.evidence ? { evidence: value.evidence } : {}),
-                    ...(value.readerCoverage
-                      ? { readerCoverage: value.readerCoverage }
-                      : {}),
-                    ...(value.readerDiagnostic
-                      ? { readerDiagnostic: value.readerDiagnostic }
-                      : {}),
+                    sourceReader: readerCaptures.has(captureId)
+                      ? true
+                      : undefined,
+                    evidence: value.evidence,
+                    readerCoverage: value.readerCoverage,
+                    readerDiagnostic: value.readerDiagnostic,
                     pageUrl: value.sourcePageUrl ?? page.url(),
                     documentGeneration:
                       value.documentGeneration ?? documentGeneration,
                     text: value.capture,
-                    markdown:
-                      "markdown" in value
-                        ? String(value.markdown)
-                        : value.capture,
-                    url: "url" in value ? String(value.url) : page.url(),
-                    links:
-                      "links" in value
-                        ? (value.links as BrowserCapture["links"])
-                        : [],
-                    images:
-                      "images" in value
-                        ? (value.images as BrowserCapture["images"])
-                        : [],
-                    ...(value.captureKind === "search_sources"
-                      ? {
-                          sourceControls: value.sourceControls,
-                          sourceKind: value.sourceKind,
-                        }
-                      : {}),
-                    ...(value.replyControls
-                      ? {
-                          replyControls: value.replyControls,
-                          disclosureControls: value.disclosureControls,
-                        }
-                      : {}),
+                    markdown: String(value.markdown ?? value.capture),
+                    url: String(value.url ?? page.url()),
+                    links: value.links ?? [],
+                    images: value.images ?? [],
+                    sourceControls: sourceCapture
+                      ? value.sourceControls
+                      : undefined,
+                    sourceKind: sourceCapture ? value.sourceKind : undefined,
+                    replyControls: value.replyControls,
+                    disclosureControls: value.replyControls
+                      ? value.disclosureControls
+                      : undefined,
                   });
                   if (capturedDocument)
                     captureDocuments.set(captureId, capturedDocument);
                   if (capturedElement)
                     captureElements.set(captureId, capturedElement);
-                  if (value.captureKind === "search_sources") {
+                  if (sourceCapture) {
                     sourceCaptures.add(captureId);
                     if (
                       scopedPanelCapture &&
@@ -1237,7 +1215,7 @@ export class BrowserAgent {
                       inspectedDisclosures.add(openedSourcePanel.label);
                   } else if (
                     replyCaptureId &&
-                    captureRecords.get(replyCaptureId) === value.capture &&
+                    captureData.get(replyCaptureId)?.text === value.capture &&
                     value.replyControls
                   ) {
                     const reply = captureData.get(replyCaptureId)!;
@@ -1249,46 +1227,41 @@ export class BrowserAgent {
                     if (capturedElement)
                       captureElements.set(replyCaptureId, capturedElement);
                   }
-                  if ("images" in value)
-                    capturedImages.set(value.capture, value.images);
                 }
-                if (!done)
-                  worker.postMessage({
-                    type: "browser_result",
-                    requestId: data.requestId,
-                    value: {
-                      ...value,
-                      citationsPending: citationsPending(),
-                      ...(captureId ? { captureId } : {}),
-                      ...(openedLinks.length ? { openedLinks } : {}),
-                      ...(value.captureKind === "search_sources"
-                        ? {
-                            sourcePostUrls: (value.links ?? [])
-                              .map((link: { url: string }) =>
-                                purpose === "search" &&
-                                (platform === "x" || platform === "xiaohongshu")
-                                  ? canonicalPost(platform, link.url)?.url
-                                  : undefined,
-                              )
-                              .filter(Boolean),
-                          }
-                        : {}),
-                      ...(platform === "xiaohongshu" &&
-                      (
-                        value.disclosureControls ??
-                        (replyCaptureId
-                          ? captureData.get(replyCaptureId)?.disclosureControls
-                          : []) ??
-                        []
-                      ).some((ref: string) =>
-                        /ai总结\s*[1-9]\d*\s*篇笔记生成/.test(
-                          controls.get(ref) ?? "",
-                        ),
-                      )
-                        ? { sourcesExpected: true }
-                        : {}),
-                    },
-                  });
+                respond({
+                  value: {
+                    ...value,
+                    citationsPending: citationsPending(),
+                    ...(captureId ? { captureId } : {}),
+                    ...(openedLinks.length ? { openedLinks } : {}),
+                    ...(value.captureKind === "search_sources"
+                      ? {
+                          sourcePostUrls: (value.links ?? [])
+                            .map((link: { url: string }) =>
+                              purpose === "search" &&
+                              (platform === "x" || platform === "xiaohongshu")
+                                ? canonicalPost(platform, link.url)?.url
+                                : undefined,
+                            )
+                            .filter(Boolean),
+                        }
+                      : {}),
+                    ...(platform === "xiaohongshu" &&
+                    (
+                      value.disclosureControls ??
+                      (replyCaptureId
+                        ? captureData.get(replyCaptureId)?.disclosureControls
+                        : []) ??
+                      []
+                    ).some((ref: string) =>
+                      /ai总结\s*[1-9]\d*\s*篇笔记生成/.test(
+                        controls.get(ref) ?? "",
+                      ),
+                    )
+                      ? { sourcesExpected: true }
+                      : {}),
+                  },
+                });
               })
               .catch((error) => {
                 const diagnostic = diagnoseReadingError(error, "source");
@@ -1307,17 +1280,14 @@ export class BrowserAgent {
                       : diagnostic,
                   );
                 }
-                if (!done)
-                  worker.postMessage({
-                    type: "browser_result",
-                    requestId: data.requestId,
-                    error:
-                      String(error?.message).match(
-                        /(?:stale_ref|source_scope|reply_scope|reply_generating):[^\n]+/,
-                      )?.[0] ??
-                      "Browser action failed; inspect a fresh snapshot or retry the operation",
-                    diagnostic,
-                  });
+                respond({
+                  error:
+                    String(error?.message).match(
+                      /(?:stale_ref|source_scope|reply_scope|reply_generating):[^\n]+/,
+                    )?.[0] ??
+                    "Browser action failed; inspect a fresh snapshot or retry the operation",
+                  diagnostic,
+                });
               });
           } else if (data?.type === "result") {
             try {
@@ -1326,16 +1296,7 @@ export class BrowserAgent {
                 .replace(/^```(?:json)?\s*/i, "")
                 .replace(/\s*```$/, "");
               let output;
-              const recovered =
-                purpose === "collect" && !signal.aborted && !stopReason
-                  ? recoverCapturedVideo(
-                      collection,
-                      readingAttemptId,
-                      readerCaptures,
-                      captureData,
-                      navigations,
-                    )
-                  : undefined;
+              const recovered = recover();
               try {
                 output = JSON.parse(text);
               } catch (error) {
@@ -1356,13 +1317,7 @@ export class BrowserAgent {
                 output = recovered;
               output.citationsPending = citationsPending();
               if (
-                [
-                  "login_required",
-                  "verification_required",
-                  "access_limited",
-                  "action_required",
-                  "browser_interaction_failed",
-                ].includes(output.error) &&
+                browserAccessErrors.includes(output.error) &&
                 !replyCaptureId &&
                 !(
                   purpose === "collect" &&
@@ -1392,7 +1347,7 @@ export class BrowserAgent {
                 output.replyCaptureId = replyCaptureId ?? output.replyCaptureId;
                 if (submittedPlatformPrompt !== undefined)
                   output.platformPrompt = submittedPlatformPrompt;
-                const capture = captureRecords.get(output.replyCaptureId);
+                const capture = captureData.get(output.replyCaptureId)?.text;
                 if (capture === undefined)
                   throw new Error("Select a successful browser capture");
                 output.rawReply = capture;
@@ -1409,24 +1364,8 @@ export class BrowserAgent {
               );
             }
           } else if (data?.type === "failed") {
-            if (
-              purpose === "collect" &&
-              data.invalidOutput === true &&
-              !signal.aborted &&
-              !stopReason
-            ) {
-              const recovered = recoverCapturedVideo(
-                collection,
-                readingAttemptId,
-                readerCaptures,
-                captureData,
-                navigations,
-              );
-              if (recovered) {
-                finish(undefined, recovered);
-                return;
-              }
-            }
+            const recovered = data.invalidOutput === true && recover();
+            if (recovered) return finish(undefined, recovered);
             const received = readingDiagnosticSchema.safeParse(data.diagnostic);
             finish(
               new ReadingFailure(

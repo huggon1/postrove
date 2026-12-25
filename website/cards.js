@@ -1,19 +1,84 @@
-import { copy, brand, visual, escapeHTML as e } from "./content.js";
+import { copy, escapeHTML as e } from "./content.js";
+import { brand, folio, icon, manuscript, reading, topic } from "./art.js";
+import { loadNearby } from "./images.js";
+
 const query = new URLSearchParams(location.search);
 const lang = query.get("lang") === "en" ? "en" : "zh-CN";
-const c = copy[lang],
-  id = query.get("id");
-const single = c.scenes.find((scene) => scene.id === id);
+const c = copy[lang];
+const en = lang === "en";
 document.documentElement.lang = lang;
-const poster = (s, index) =>
-  `<article class="poster poster-${s.id}" id="poster-${s.id}"><div class="poster-top">${brand()}<span>${e(s.label)}</span></div><div class="poster-copy"><h1>${e(s.title).replace("\n", "<br>")}</h1><p>${e(s.description)}</p></div><div class="poster-art">${visual(s.id, lang)}</div><div class="poster-result">${e(s.result)}</div><div class="poster-bottom"><span>${e(s.id === "architecture" ? c.architectureCaption : c.sample)}</span><span>POSTROVE / ${String(index + 1).padStart(2, "0")}</span></div></article>`;
-if (single) {
-  document.body.classList.add("single-poster");
-  document.querySelector("#cards").innerHTML = poster(
-    single,
-    c.scenes.indexOf(single),
-  );
+document.title = `Postrove · ${c.gallery}`;
+
+function illustration(id) {
+  switch (id) {
+    case "cover": return folio();
+    case "ask": return topic(c);
+    case "translate": return reading(c);
+    case "local": return manuscript(c);
+    case "languages":
+      return `<div class="prompts">
+        ${Object.entries(copy).map(([language, data]) =>
+          `<div class="paper" lang="${language}"><b>Grok · ${language === "en" ? "English" : "中文"}</b><p>${e(data.question)}</p></div>`).join("")}
+      </div>`;
+    case "sources":
+      return `<div class="references">${[c.replies.youtube, c.replies.rednote].map(([member, platform, , title]) =>
+        `<div class="paper"><span>${e(member)} · ${e(platform)}</span><h3>${e(title)}</h3><small>${icon("bookmark")}${en ? "Saved to Reading" : "已收进阅读库"}</small></div>`).join("")}</div>`;
+    case "forward":
+      return `<div class="forward"><div>${icon("source")} Telegram / ${en ? "Feishu" : "飞书"}</div>${folio()}</div>`;
+    case "architecture":
+      return `<div class="flow">
+        <b>Postrove</b><span>Pi · API Key / OAuth / models.json</span>
+        <div><span>Chrome<br>${en ? "Platform AI & pages" : "平台 AI 与网页"}</span>
+          <span>${en ? "Content agents" : "内容处理 Agent"}<br>${en ? "Translation & summary" : "翻译与摘要"}</span></div>
+        <b>${en ? "Local files" : "本地文件"} · Markdown</b>
+      </div>`;
+  }
+}
+
+const index = (i) => String(i + 1).padStart(2, "0");
+const selected = c.scenes.find((s) => s.id === query.get("id"));
+const root = document.querySelector("#cards");
+if (selected) document.title = selected.title.replace("\n", " ") + " · Postrove";
+if (selected && query.has("print")) {
+  const s = selected;
+  const title = s.id === "cover" ? `${e(c.hero[0])}<br><em>${e(c.hero[1])}</em>` : e(s.title).replace("\n", "<br>");
+  const i = c.scenes.indexOf(s);
+  document.body.className = "single-poster";
+  root.innerHTML = s.id === "cover" && query.get("print") === "social"
+    ? `<article class="social"><header>${brand}<h1>${title}</h1></header>${folio()}</article>`
+    : `<article class="poster poster-${s.id} ${i % 2 ? "mist" : ""}" id="poster-${s.id}">
+    <header>${brand}<span class="label">${icon("bookmark")}${e(s.label)}</span></header>
+    <h1>${title}</h1>
+    <p>${e(s.description)}</p>
+    <div class="illustration">${illustration(s.id)}</div>
+    <footer>github.com/huggon1/postrove<span>${index(i)} / ${index(c.scenes.length - 1)}</span></footer>
+  </article>`;
 } else {
-  document.querySelector("#cards").innerHTML =
-    `<header class="gallery-head"><div>${brand()}<h1>${lang === "en" ? "Feature cards" : "宣传图片"}</h1><p>${lang === "en" ? "Eight images, shared with the homepage. Each feature stands on its own." : "与网站共用内容和视觉组件。每张图单独介绍一个功能特点。"}</p></div><div class="gallery-actions"><a class="text-link" href="./?lang=${lang}">${lang === "en" ? "Homepage" : "查看网站"} ↗</a><a class="text-link" href="?lang=${lang === "en" ? "zh-CN" : "en"}">${lang === "en" ? "中文" : "English"}</a><a class="button" href="./exports/postrove-cards-${lang}.zip" download>${lang === "en" ? "Download all" : "下载整组 PNG"}</a></div></header><main class="gallery-grid">${c.scenes.map((s, i) => `<section class="gallery-item"><a class="poster-preview" href="?id=${s.id}&lang=${lang}" target="_blank" rel="noopener noreferrer" aria-label="${e(s.label)}">${poster(s, i)}</a><div class="gallery-caption"><strong>${String(i + 1).padStart(2, "0")} · ${e(s.label)}</strong><a href="./exports/${lang}/${String(i + 1).padStart(2, "0")}-${s.id}.png" download>PNG ↓</a></div></section>`).join("")}</main>`;
+  const src = (s) => `./exports/${lang}/${index(c.scenes.indexOf(s))}-${s.id}.png`;
+  const other = en ? "zh-CN" : "en";
+  const toggle = new URL(location.href);
+  toggle.searchParams.set("lang", other);
+  const header = `<header class="site-header section-width">
+    <a href="${en ? "./" : "./zh-CN/"}">${brand}</a>
+    <a href="${e(toggle.href)}" lang="${other}">${en ? "中文" : "English"}</a>
+  </header>`;
+  const download = (scene) =>
+    `<a href="${src(scene)}" download aria-label="${e(scene.title)} PNG">PNG ${icon("download")}</a>`;
+  root.innerHTML = header + (selected ? `
+    <main class="section-width poster-view">
+      <nav><a href="?lang=${lang}#${selected.id}">← ${e(c.gallery)}</a>${download(selected)}</nav>
+      <h1><a href="${src(selected)}"><img src="${src(selected)}" width="1080" height="1440" alt="${e(selected.title)}"></a></h1>
+    </main>` : `
+    <main class="section-width">
+      <div class="gallery-head"><h1>${e(c.gallery)}</h1>
+        <a class="button" href="./exports/postrove-cards-${lang}.zip" download>${icon("download")}${en ? "Download all" : "下载整组图片"}</a>
+      </div>
+      <div class="gallery-grid">${c.scenes.map((scene) => `
+        <section id="${scene.id}">
+          <a href="?id=${scene.id}&amp;lang=${lang}"><img data-src="${src(scene)}" width="1080" height="1440" alt="${e(scene.title)}"></a>
+          <h2>${e(scene.label)}${download(scene)}</h2>
+        </section>`).join("")}
+      </div>
+    </main>`);
+  loadNearby(root.querySelectorAll("img[data-src]"));
 }

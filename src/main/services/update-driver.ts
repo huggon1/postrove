@@ -123,8 +123,20 @@ export function createUpdateDriver(
       });
     },
     quitAndInstall() {
-      if (platform === "win32") updater.quitAndInstall(true, true);
-      else updater.quitAndInstall();
+      if (platform !== "win32") return updater.quitAndInstall();
+      // BaseUpdater can emit an error and return. Let it reset its retry
+      // flag before throwing, and only observe this synchronous call.
+      let rejected = false;
+      const reject = () => {
+        rejected = true;
+      };
+      updater.on("error", reject);
+      try {
+        updater.quitAndInstall(true, true);
+      } finally {
+        updater.removeListener("error", reject);
+      }
+      if (rejected) throw Error("Windows installer rejected");
     },
   };
 }

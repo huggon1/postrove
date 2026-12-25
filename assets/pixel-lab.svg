@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="448" viewBox="0 0 630 224">
+  <defs>
+    <pattern id="graph" width="21" height="21" patternUnits="userSpaceOnUse">
+      <rect width="21" height="21" fill="#15223c"/>
+      <path d="M0 21V0H21" fill="none" stroke="#253454" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="630" height="224" fill="url(#graph)"/>
+  <text x="24" y="30" fill="#cbd3ef" font-size="9" letter-spacing="2" font-family="Arial">PIXEL LAB / FICTIONAL DEMO</text>
+  <path d="M200 144Q243 67 315 130" fill="none" stroke="#8ba3ff" stroke-width="3" stroke-dasharray="5 8"/>
+  <g fill="#a9eed2">
+    <path d="M0 192h179v12H0zm272-31h112v12H272zm178-32h86v12h-86zm113-37h67v12h-67z"/>
+  </g>
+  <path d="M0 204h179v20H0zM272 173h112v17H272zM450 141h86v17h-86zM563 104h67v17h-67z" fill="#5a806f"/>
+  <path fill="#bdb0ff" d="M81 145h37v6h5v24h-6v17h-9v-11H91v11h-9v-17h-6v-24h5z"/>
+  <path fill="#e4e0ff" d="M85 155h30v9H85z"/><path fill="#222548" d="M90 155h4v6h-4zm16 0h4v6h-4z"/>
+  <path fill="#efff9b" d="M348 99h5v7h7v5h-7v7h-5v-7h-7v-5h7zm165-30h5v7h7v5h-7v7h-5v-7h-7v-5h7z"/>
+  <text x="425" y="198" fill="#d0d8f0" font-family="Arial" font-size="10">MOVE   →   JUMP   →   COLLIDE</text>
+</svg>

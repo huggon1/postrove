@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="448" viewBox="0 0 630 224">
+  <defs>
+    <pattern id="dot" width="14" height="14" patternUnits="userSpaceOnUse">
+      <rect width="14" height="14" fill="#d7e2ee"/>
+      <circle r="1.5" fill="#8ca2bd"/>
+    </pattern>
+    <g id="runner">
+      <path fill="#29283f" d="M0 0h29v5h5v17h-6v10h-7v-7H9v7H1V21h-6V5h5z"/>
+      <path fill="#d7e2ee" d="M6 7h21v8H6z"/>
+      <path fill="#29283f" d="M15 7h3v6h-3zm8 0h3v6h-3z"/>
+    </g>
+  </defs>
+  <rect width="630" height="224" fill="url(#dot)"/>
+  <path d="M0 175h630v49H0z" fill="#273352"/>
+  <path d="M0 175h630" stroke="#637da4" stroke-width="6"/>
+  <path d="M79 143Q266 -63 465 143" stroke="#ef6528" stroke-width="2" stroke-dasharray="4 5" fill="none"/>
+  <g opacity=".25"><use href="#runner" x="65" y="143"/><use href="#runner" x="445" y="143"/></g>
+  <g opacity=".48"><use href="#runner" x="116" y="90"/><use href="#runner" x="397" y="91"/></g>
+  <g opacity=".7"><use href="#runner" x="182" y="52"/><use href="#runner" x="329" y="53"/></g>
+  <use href="#runner" x="255" y="38"/>
+  <path d="M542 172V56h3v116z" fill="#293557"/>
+  <path d="M545 56h44v29h-44z" fill="#eb5926"/>
+  <g font-family="monospace" letter-spacing="1.4" font-size="10">
+    <text x="22" y="28" fill="#38486c">MOTION / 07</text>
+    <text x="25" y="204" fill="#f6faff">LIN.DEV   /   FICTIONAL DEMO</text>
+    <text x="502" y="204" fill="#c3d5fd">FRAME BY FRAME</text>
+  </g>
+</svg>

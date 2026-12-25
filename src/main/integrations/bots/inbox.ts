@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { BotMessage, InboxDelivery, InboxRepository } from "./contracts";
+import type {
+  BotInboxState,
+  BotMessage,
+  InboxDelivery,
+  InboxRepository,
+} from "./contracts";
 const received = "已收取，正在处理。你可以在 Postrove 中查看进度。";
 const unsupported = {
   no_link: "请发送一条 HTTPS 网页链接。",
@@ -7,6 +12,53 @@ const unsupported = {
   extra_text: "请单独发送链接，每条消息只提交一个。",
   unsupported: "请使用 HTTPS 网页链接，并单独发送。",
 };
+
+type Submission = BotInboxState["queuedForwarding"][number];
+
+// JsonStore replaces the committed state on every successful write. Reuse its
+// pending deliveries and counts without copying historical receipts into a view.
+export function inboxProjection<Q extends Pick<Submission, "taskId" | "state">>(
+  convert: (item: Q) => Submission,
+) {
+  type Inbox = Pick<
+    BotInboxState,
+    "inbound" | "authorizedChatIds" | "pendingChats"
+  > & {
+    queuedForwarding: Q[];
+  };
+  const project = (inbox: Inbox) => {
+    const pending = inbox.inbound.filter(
+      (r) => r.acknowledgement?.state === "pending",
+    );
+    const waiting = new Set(pending.map((r) => r.taskId));
+    const queued: Submission[] = [];
+    for (const task of inbox.queuedForwarding) {
+      if (task.state === "queued") queued.push(convert(task));
+      else waiting.delete(task.taskId);
+    }
+    const ready = pending.filter(
+      (r) => r.outcome !== "queued" || !waiting.has(r.taskId),
+    );
+    return {
+      deliveries: { queued, ready },
+      status: {
+        authorizedChatIds: inbox.authorizedChatIds,
+        pendingChats: inbox.pendingChats,
+        queued: queued.length,
+        pendingAcknowledgements: pending.length,
+      },
+    };
+  };
+  const cache = new WeakMap<Inbox, ReturnType<typeof project>>();
+  return (state: Inbox) => {
+    const previous = cache.get(state);
+    if (previous) return previous;
+    const view = project(state);
+    cache.set(state, view);
+    return view;
+  };
+}
+export const botView = inboxProjection<Submission>((task) => task);
 
 /** Durable business receipt. Adapters acknowledge transport only after receive resolves.
  * Parsing and user-facing acknowledgements run through drain, outside event callbacks. */
@@ -16,7 +68,7 @@ export class BotInbox {
     private readonly store: InboxRepository,
     private readonly delivery: InboxDelivery,
   ) {}
-  async receive(message: BotMessage, commit?: () => Promise<void>) {
+  async receive(message: BotMessage) {
     const token =
       message.link.ok && message.link.xhsAccessToken
         ? await this.delivery.protect(message.link.xhsAccessToken)
@@ -83,8 +135,7 @@ export class BotInbox {
           queuedAt: receipt.receivedAt,
         });
       }
-    });
-    await commit?.();
+    }, message.updateId);
   }
   async authorize(chatId: string) {
     await this.store.update((state) => {
@@ -114,13 +165,17 @@ export class BotInbox {
     return this.draining;
   }
   private async deliver() {
-    for (const item of this.store
-      .snapshot()
-      .queuedForwarding.filter((q) => q.state === "queued")) {
+    for (const item of this.store.deliveries().queued) {
+      let token: string | undefined;
+      if (item.xhsAccessTokenCiphertext) {
+        try {
+          token = await this.delivery.reveal(item.xhsAccessTokenCiphertext);
+        } catch {
+          // A pending legacy credential blocks only its own receipt.
+          continue;
+        }
+      }
       try {
-        const token = item.xhsAccessTokenCiphertext
-          ? await this.delivery.reveal(item.xhsAccessTokenCiphertext)
-          : undefined;
         await this.delivery.submit({
           taskId: item.taskId,
           resultId: item.resultId,
@@ -140,17 +195,7 @@ export class BotInbox {
         break;
       }
     }
-    const snapshot = this.store.snapshot();
-    const submitted = new Set(
-      snapshot.queuedForwarding
-        .filter((q) => q.state === "submitted")
-        .map((q) => q.taskId),
-    );
-    for (const item of snapshot.inbound.filter(
-      (r) =>
-        r.acknowledgement?.state === "pending" &&
-        (r.outcome !== "queued" || submitted.has(r.taskId!)),
-    )) {
+    for (const item of this.store.deliveries().ready) {
       try {
         await this.delivery.send(
           item.chatId,

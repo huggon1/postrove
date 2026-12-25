@@ -49,13 +49,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "${PACKAGE_RUN_ID}" =~ ^[0-9]+$ ]]
-          metadata="${RUNNER_TEMP}/upgrade-source.json"
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${PACKAGE_RUN_ID}" > "${metadata}"
-          source_sha=$(jq -er 'select(.path == ".github/workflows/release.yml") | .head_sha' "${metadata}")
-          git fetch origin "${source_sha}"
-          git diff --quiet "${source_sha}" "${GITHUB_SHA}" -- \
-            src assets packaging electron-builder.yml scripts/app-build package.json package-lock.json \
-            || { echo 'Production inputs changed; prepare fresh signed packages.'; exit 1; }
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$PACKAGE_RUN_ID"
+          metadata="$RUNNER_TEMP/upgrade-source.json"
+          gh api "$run" > "$metadata"
+          gh api "$run/jobs?per_page=100" | node scripts/checks/ci.mjs verify-upgrade-source "$metadata"
 
   package:
     name: macOS arm64 package
@@ -180,11 +177,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/dependencies
       - run: npm run prepare:runtime
       - run: npm run package:windows
       - run: npm run test:package
@@ -219,11 +212,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/dependencies
       - uses: actions/download-artifact@v8
         with:
           name: signed-upgrade-packages
@@ -249,11 +238,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/dependencies
       - name: Select the published baseline
         id: baseline
         shell: bash

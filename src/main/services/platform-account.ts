@@ -2,7 +2,11 @@ import { z } from "zod";
 import type { BrowserContext, Page } from "playwright-core";
 import { createHash } from "node:crypto";
 
-export type LoginSite = "x" | "xiaohongshu" | "gemini" | "reddit" | "bilibili";
+import type { platformConnections } from "../../shared/advisor-contracts";
+import type { ReadingSiteId } from "../../shared/ipc-contracts";
+
+type SearchSite = (typeof platformConnections)[number]["site"];
+export type LoginSite = SearchSite | ReadingSiteId;
 export const accountNameSchema = z.string().trim().min(1).max(200);
 export const platformAccountSchema = z
   .object({
@@ -20,32 +24,77 @@ export const savedAccountsSchema = z.record(
     })
     .strict(),
 );
-const authenticationCookies: Record<LoginSite, string[]> = {
-  x: ["auth_token"],
-  xiaohongshu: ["web_session"],
-  gemini: ["__Secure-1PSID", "__Secure-3PSID", "SID"],
-  reddit: ["reddit_session"],
-  bilibili: ["SESSDATA"],
-};
-export const accountHomes: Record<LoginSite, string> = {
-  x: "https://x.com/home",
-  xiaohongshu: "https://www.xiaohongshu.com/explore",
-  gemini: "https://gemini.google.com/app",
-  reddit: "https://www.reddit.com/",
-  bilibili: "https://www.bilibili.com/",
-};
+// The first group identifies the account. Any further groups are also required
+// for sign-in but can rotate without invalidating the saved display name.
+export const accountSites = {
+  x: {
+    domain: /(^|\.)x\.com$/,
+    cookies: [["auth_token"], ["ct0"]],
+    home: "https://x.com/home",
+    login: "https://x.com/i/flow/login",
+    action: "https://x.com/i/grok",
+  },
+  xiaohongshu: {
+    domain: /(^|\.)xiaohongshu\.com$/,
+    cookies: [["web_session"]],
+    home: "https://www.xiaohongshu.com/explore",
+    login: "https://www.xiaohongshu.com/explore",
+    action: "https://www.xiaohongshu.com/ai_chat",
+  },
+  gemini: {
+    domain: /(^|\.)google\.com$/,
+    cookies: [["__Secure-1PSID", "__Secure-3PSID", "SID"]],
+    home: "https://gemini.google.com/app",
+    login: "https://gemini.google.com/app",
+    action: "https://gemini.google.com/app",
+  },
+  reddit: {
+    domain: /(^|\.)reddit\.com$/,
+    cookies: [["reddit_session"]],
+    home: "https://www.reddit.com/",
+    login: "https://www.reddit.com/login/",
+    action: "https://www.reddit.com/answers/",
+  },
+  bilibili: {
+    domain: /(^|\.)bilibili\.com$/,
+    cookies: [["SESSDATA"]],
+    home: "https://www.bilibili.com/",
+    login: "https://passport.bilibili.com/login",
+  },
+} satisfies Record<
+  LoginSite,
+  { domain: RegExp; cookies: string[][]; home: string; login: string }
+> &
+  Record<SearchSite, { action: string }>;
+export const loginSites = Object.keys(accountSites) as LoginSite[];
+
+export function signedIn(
+  site: LoginSite,
+  cookies: { name: string; domain?: string; expires: number }[],
+  legacyMetadata = false,
+) {
+  const profile = accountSites[site];
+  const legacy = legacyMetadata && (site === "x" || site === "xiaohongshu");
+  return profile.cookies.every((names) =>
+    cookies.some(
+      (c) =>
+        names.includes(c.name) &&
+        (c.domain ? profile.domain.test(c.domain) : legacy) &&
+        (c.expires === -1 || c.expires > Date.now() / 1000),
+    ),
+  );
+}
+
 export function accountSession(
   site: LoginSite,
   cookies: { name: string; value: string; domain: string }[],
 ) {
-  const host = new URL(accountHomes[site]).hostname.replace(/^www\./, "");
-  const domain = site === "gemini" ? "google.com" : host;
+  const profile = accountSites[site];
   const values = cookies
     .filter(
       (cookie) =>
-        authenticationCookies[site].includes(cookie.name) &&
-        (cookie.domain.replace(/^\./, "") === domain ||
-          cookie.domain.endsWith(`.${domain}`)),
+        profile.cookies[0].includes(cookie.name) &&
+        profile.domain.test(cookie.domain),
     )
     .map(({ name, value, domain }) => [name, value, domain])
     .sort();
@@ -59,15 +108,8 @@ export async function accountFromPage(
   page: Page,
 ): Promise<PlatformAccount | undefined> {
   const url = new URL(page.url());
-  const domain =
-    site === "gemini"
-      ? "google.com"
-      : new URL(accountHomes[site]).hostname.replace(/^www\./, "");
-  if (
-    url.protocol !== "https:" ||
-    !(url.hostname === domain || url.hostname.endsWith(`.${domain}`))
-  )
-    return;
+  const { domain } = accountSites[site];
+  if (url.protocol !== "https:" || !domain.test(url.hostname)) return;
   const frames = site === "gemini" ? page.frames() : [page.mainFrame()];
   for (const frame of frames) {
     let frameUrl: URL;
@@ -76,12 +118,7 @@ export async function accountFromPage(
     } catch {
       continue;
     }
-    if (
-      frameUrl.protocol !== "https:" ||
-      !(
-        frameUrl.hostname === domain || frameUrl.hostname.endsWith(`.${domain}`)
-      )
-    )
+    if (frameUrl.protocol !== "https:" || !domain.test(frameUrl.hostname))
       continue;
     const raw = await frame.evaluate((site) => {
       const text = (element: Element | null) => element?.textContent?.trim();

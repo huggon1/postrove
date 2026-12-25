@@ -1,3 +1,4 @@
+import { useSnapshot } from "../use-snapshot";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bridge } from "../bridge";
 import {
@@ -27,6 +28,13 @@ export function useWorkspace() {
     tasks: [],
     partialReports: [],
   });
+  const library = useMemo(
+    () =>
+      [...content.reports, ...(content.partialReports ?? [])].sort((a, b) =>
+        b.fetchedAt.localeCompare(a.fetchedAt),
+      ),
+    [content],
+  );
   const [settings, setSettings] = useState<UiSettings>();
   const [preferences, setPreferences] = useState<ApplicationPreferences>({
     language: "en",
@@ -38,62 +46,50 @@ export function useWorkspace() {
   );
   const [snapshotError, setSnapshotError] = useState("");
   const [loading, setLoading] = useState(true);
-  const generation = useRef(0),
-    alive = useRef(true);
+  const alive = useRef(true);
   const inFlight = useRef(new Map<string, Promise<ModelReply<unknown>>>());
   const retries = useRef(new Map<string, () => Promise<ModelReply<unknown>>>());
-  const refresh = useCallback(async () => {
-    const version = ++generation.current;
-    const results = await Promise.allSettled([
-      bridge.focusSearchReports(),
-      bridge.follows(),
-      bridge.advisorSettings(),
-      ui.uiContent(),
-      ui.uiSettings(),
-      bridge.preferences(),
-    ]);
-    if (!alive.current || version !== generation.current) return;
-    const setters = [
-      setReports,
-      setFollows,
-      setMembers,
-      setContent,
-      setSettings,
-    ] as ((value: any) => void)[];
-    let failure = "";
-    results.forEach((result, index) => {
-      if (result.status === "rejected") {
-        failure ||= t("状态读取失败");
-        return;
+  const refresh = useSnapshot(
+    async (signal) => {
+      const results = await Promise.allSettled([
+        ui.uiTopics(),
+        bridge.follows(),
+        bridge.advisorSettings(),
+        ui.uiContent(),
+        ui.uiSettings(),
+        bridge.preferences(),
+      ]);
+      if (signal.aborted) return;
+      const [topics, schedules, advisors, reading, options, language] = results;
+      let failure = "";
+      if (language.status === "fulfilled") {
+        setPreferences(language.value);
+        selectLanguage(language.value.language);
+      } else failure = t("状态读取失败");
+      function accept<T>(
+        result: PromiseSettledResult<ModelReply<T>>,
+        save: (value: T) => void,
+      ) {
+        if (result.status === "rejected") failure ||= t("状态读取失败");
+        else if (!result.value.ok) failure ||= result.value.message;
+        else save(result.value.value);
       }
-      if (index === 5) {
-        const value = result.value as ApplicationPreferences;
-        setPreferences(value);
-        selectLanguage(value.language);
-      } else {
-        const reply = result.value as ModelReply<unknown>;
-        if (reply.ok) setters[index](reply.value);
-        else failure ||= reply.message;
-      }
-    });
-    setSnapshotError(failure);
-    setLoading(false);
-  }, [ui]);
+      accept(topics, setReports);
+      accept(schedules, setFollows);
+      accept(advisors, setMembers);
+      accept(reading, setContent);
+      accept(options, setSettings);
+      setSnapshotError(failure);
+      setLoading(false);
+    },
+    [ui],
+  );
   useEffect(() => {
     alive.current = true;
-    void refresh();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = bridge.onChanged(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void refresh(), 120);
-    });
     return () => {
       alive.current = false;
-      generation.current++;
-      clearTimeout(timer);
-      off();
     };
-  }, [refresh]);
+  }, []);
   const execute = useCallback(
     async <T>(
       operation: () => Promise<ModelReply<T>>,
@@ -186,6 +182,7 @@ export function useWorkspace() {
   const errorFor = (scope: string) => operations[scope]?.error ?? "";
   return {
     reports,
+    library,
     follows,
     members,
     content,
@@ -208,3 +205,19 @@ export function useWorkspace() {
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
+
+export function useTaskActions(workspace: Workspace, task: string) {
+  const [lastAction, setLastAction] = useState("");
+  const scope = (action: string) => `${task}:${action}`;
+  const pending = (action: string) => workspace.pending(scope(action));
+  function runAction<T>(
+    action: string,
+    operation: () => Promise<ModelReply<T>>,
+  ) {
+    setLastAction(action);
+    return workspace.run(operation, scope(action));
+  }
+  const actionError =
+    (lastAction && workspace.errorFor(scope(lastAction))) || workspace.error;
+  return { runAction, pending, actionError };
+}

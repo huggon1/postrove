@@ -315,6 +315,7 @@ test("reading recovers bounded model failures and reports saved incomplete work"
       name: "Reading",
       exact: true,
     });
+    await reader.getByRole("button", { name: "More actions" }).click();
     await reader
       .getByRole("button", { name: "Processing status", exact: true })
       .click();
