@@ -1,3 +1,7 @@
+import {
+  materialReadingSkill,
+  readingGuides,
+} from "../../../platforms/browser/reading-guides";
 import { readingDiagnosticMessage } from "../../../shared/reading-diagnostic-messages";
 import {
   readingDiagnostic,
@@ -49,7 +53,9 @@ export async function runReadingJob(
 ) {
   const language = command.outputLanguage ?? "zh-CN";
   const execution = promptExecution(
-    translationSystem(language) + summarySystem(language),
+    translationSystem(language) +
+      summarySystem(language) +
+      JSON.stringify(readingGuides),
     language,
     command.config.modelId,
     { taskId: command.taskId, attemptId: randomUUID() },
@@ -71,7 +77,7 @@ export async function runReadingJob(
       operationId,
       signal,
       prompt,
-      system,
+      `${system} ${readingGuides[materialReadingSkill(material.source!)][stage]}`,
       undefined,
       undefined,
       [],
@@ -158,6 +164,16 @@ export async function runReadingJob(
       }
     },
     summarize: async (material) => {
+      const source = material.source!;
+      const summaryInput = (text: string) =>
+        JSON.stringify({
+          title: material.title,
+          coverage: material.state,
+          sourceCoverage: source.completeness,
+          transcriptCoverage: source.evidence?.transcriptCoverage,
+          visualCoverage: source.evidence?.visualCoverage,
+          text,
+        });
       let level = 0;
       let pieces = material.chunks.map((c) => c.translated).filter(Boolean);
       if (!pieces.length) throw new Error("No translated portion to summarize");
@@ -172,11 +188,7 @@ export async function runReadingJob(
               material,
               "summary",
               `${command.taskId}:${material.id}:summary:${level}:${index}`,
-              JSON.stringify({
-                title: material.title,
-                coverage: material.state,
-                text,
-              }),
+              summaryInput(text),
               summarySystem(language),
             ),
           );
@@ -190,11 +202,7 @@ export async function runReadingJob(
         {
           operation: "introduce_content",
           targetLanguage: language,
-          text: JSON.stringify({
-            title: material.title,
-            coverage: material.state,
-            text: pieces.join("\n\n"),
-          }),
+          text: summaryInput(pieces.join("\n\n")),
         },
         (text, system) =>
           callModel(
@@ -338,16 +346,20 @@ export async function runReadingJob(
             break;
           }
         }
-        material.state = !sourceDiagnostic && material.chunks.every((c) => c.complete)
-          ? "completed"
-          : "partial";
+        material.state =
+          !sourceDiagnostic && material.chunks.every((c) => c.complete)
+            ? "completed"
+            : "partial";
         emit({ type: "phase", taskId: command.taskId, phase: "生成摘要" });
         stage = "summary";
         if (!material.summary || translated)
           material.summary = await deps.summarize(material);
         if (!material.summary.trim()) throw new ExecutionFailure("model_empty");
         if (sourceDiagnostic && !failures.has(material.id)) {
-          material.issue ??= readingDiagnosticMessage(sourceDiagnostic, language);
+          material.issue ??= readingDiagnosticMessage(
+            sourceDiagnostic,
+            language,
+          );
           failures.set(material.id, {
             materialId: material.id,
             stage: "source",

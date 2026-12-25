@@ -11,6 +11,7 @@ import {
   observedPageDiagnostic,
   transcriptDiagnostic,
 } from "../../shared/reading-observations";
+import { readingSkillFor } from "../../platforms/browser/reading-guides";
 import { capturedText, isAssistantReply } from "../../platforms/browser/dom";
 import { readXhsVideoContext } from "./xiaohongshu-video-context";
 import { xiaohongshuVideoDiagnostic } from "./video-diagnostics";
@@ -1074,6 +1075,8 @@ export class BrowserAgent {
                   );
                 if (data.operation.action === "navigate") {
                   navigations.set(data.operation.value, page.url());
+                  if (purpose === "collect")
+                    value.readingSkill = readingSkillFor(page.url());
                   if (
                     purpose === "collect" &&
                     platform === "youtube" &&

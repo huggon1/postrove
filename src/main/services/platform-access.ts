@@ -1,3 +1,4 @@
+import { readingSkillFor } from "../../platforms/browser/reading-guides";
 import { videoIdentity, videoMatchesUrl } from "../../shared/video-contracts";
 import {
   readingDiagnostic,
@@ -251,6 +252,7 @@ export class PlatformAccess {
         const evidence = captures.find((c) => c.evidence)?.evidence;
         material.source = sourceSchema.parse({
           sourceUrl,
+          readingSkill: readingSkillFor(finalUrl),
           ...(bilibiliShare || (xhsSource && !submittedVideo)
             ? { resolvedSourceUrl: finalUrl }
             : {}),

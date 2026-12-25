@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, complete } from "../support/agent";
+import { test, complete, messageText } from "../support/agent";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 // Failures: translated commands or identifiers become unusable; a language link
@@ -54,6 +54,16 @@ test("production translation restores commands and repairs changed link destinat
     "https://reading.example.test/english",
   );
   expect(translations).toBe(2);
+  expect(JSON.stringify(requests[0].messages[0])).toContain(
+    "page's own structure",
+  );
+  expect(JSON.stringify(requests[1].messages[0])).toContain(
+    "page's own structure",
+  );
+  expect(JSON.stringify(requests[2].messages[0])).toContain(
+    "Infer the page's purpose",
+  );
+  expect(JSON.stringify(requests[2].messages)).toContain("sourceCoverage");
   expect(
     requests.every(
       (r) =>
@@ -94,4 +104,36 @@ test("production translation restores commands and repairs changed link destinat
     body: JSON.stringify(partial, null, 2),
     contentType: "application/json",
   });
+});
+
+test("a saved note uses its own guide for translation and introduction without browser tools", async ({
+  agent,
+}) => {
+  const calls: string[] = [];
+  const tools: unknown[] = [];
+  const { app, endpoint } = await agent("reading-fidelity", (input, res) => {
+    calls.push(JSON.stringify(input.messages[0]));
+    tools.push(...(input.tools ?? []));
+    complete(res, {
+      content:
+        calls.length === 1
+          ? messageText(input.messages.at(-1)!)
+          : "The author describes a personal example.",
+    });
+  });
+  const events = await app.evaluate(
+    async (_e, endpoint) =>
+      (globalThis as any).translateReadingFixture(
+        endpoint,
+        "https://www.xiaohongshu.com/explore/fictionalnote",
+      ),
+    endpoint,
+  );
+  expect(
+    events.find((e: any) => e.type === "result").draft.materials[0].state,
+  ).toBe("completed");
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toContain("carousel order");
+  expect(calls[1]).toContain("personal observations");
+  expect(tools).toHaveLength(0);
 });

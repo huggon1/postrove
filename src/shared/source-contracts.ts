@@ -185,6 +185,8 @@ export const platformSchema = z.enum([
   "reddit",
   "web",
 ]);
+export const readingSkillSchema = z.templateLiteral([platformSchema, "-reading"]);
+export type ReadingSkill = z.infer<typeof readingSkillSchema>;
 export const imageHosts = [
   "raw.githubusercontent.com",
   "camo.githubusercontent.com",
@@ -211,6 +213,7 @@ export const sourceSchema = z
     resolvedSourceUrl: sourceUrlSchema.optional(),
     markdown: z.string().optional(),
     platform: platformSchema,
+    readingSkill: readingSkillSchema.optional(),
     title: z.string().max(500).optional(),
     sourceIdentity: z.string().max(300),
     sourceKey: z.string().max(300).optional(),

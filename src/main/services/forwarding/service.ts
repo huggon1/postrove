@@ -1,3 +1,4 @@
+import { materialReadingSkill } from "../../../platforms/browser/reading-guides";
 import { bodyVersion, projectContent } from "../list-body";
 import {
   readingDiagnostic,
@@ -118,6 +119,7 @@ function sourceContent(material: ReadingMaterial) {
   const source = material.source;
   return source && {
     title: material.title,
+    readingSkill: materialReadingSkill(source),
     markdown: source.markdown,
     contentBlocks: source.contentBlocks,
     images: source.images.map(({ imageId, url, alt }) => ({ imageId, url, alt })),

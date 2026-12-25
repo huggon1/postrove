@@ -1,4 +1,5 @@
 import { app } from "electron";
+import { sourcePlatform } from "../../src/shared/source-profiles";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { piTraceContext } from "../../src/worker/pi-trace-context";
@@ -7,7 +8,10 @@ import type { ForwardingJobEventContract } from "../../src/worker/jobs/forwardin
 
 // Isolate the model SDK imports from Chrome's main-process test driver.
 app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
-(globalThis as any).translateReadingFixture = async (endpoint: string) => {
+(globalThis as any).translateReadingFixture = async (
+  endpoint: string,
+  sourceUrl = "https://reading.example.test/",
+) => {
   const taskId = randomUUID(),
     resultId = randomUUID();
   const body =
@@ -20,7 +24,7 @@ app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
         {
           taskId,
           resultId,
-          sourceUrl: "https://reading.example.test/",
+          sourceUrl,
           outputLanguage: "zh-CN",
           config: {
             method: "generic_api",
@@ -37,14 +41,14 @@ app.setPath("userData", process.env.POSTROVE_TEST_DATA!);
             {
               id: "main",
               role: "main",
-              url: "https://reading.example.test/",
+              url: sourceUrl,
               title: "Faithful fixture",
               state: "pending",
               summary: "",
               chunks: [],
               source: {
-                sourceUrl: "https://reading.example.test/",
-                platform: "web",
+                sourceUrl,
+                platform: sourcePlatform(sourceUrl),
                 sourceIdentity: "Fixture",
                 fetchedAt: new Date().toISOString(),
                 markdown: body,

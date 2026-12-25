@@ -1,3 +1,5 @@
+import { readingGuides } from "./reading-guides";
+import { readingSkillSchema } from "../../shared/source-contracts";
 import { advisorRoutes } from "../../shared/advisor-contracts";
 import geminiSearch from "./skills/gemini-youtube-search/SKILL.md";
 import redditSearch from "./skills/reddit-search/SKILL.md";
@@ -60,5 +62,8 @@ export function loadPlatformSkill(
     (item) => item.name === name,
   );
   if (!skill) throw new Error("Platform skill is outside this task's catalog");
-  return skill.content;
+  const reading = readingSkillSchema.safeParse(name);
+  if (!reading.success) return skill.content;
+  const guide = readingGuides[reading.data];
+  return `${skill.content}\n\n## Context needed for the reading version\n\n${guide.translation} Capture the source verbatim. The application prepares the reading version later.`;
 }
