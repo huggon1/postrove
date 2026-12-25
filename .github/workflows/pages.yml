@@ -2,6 +2,7 @@ name: Homepage
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - website/**
       - scripts/homepage/**

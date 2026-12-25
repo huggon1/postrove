@@ -12,11 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  checkTier,
-  readChangedFiles,
-  verifyResults,
-} from "../../scripts/checks/ci.mjs";
+import { checkTier, verifyResults } from "../../scripts/checks/ci.mjs";
 
 const workflow = (name) =>
   load(
@@ -28,139 +24,59 @@ const workflow = (name) =>
 const script = fileURLToPath(
   new URL("../../scripts/checks/ci.mjs", import.meta.url),
 );
-const mainPR = { eventName: "pull_request", baseRef: "main" };
-const devPR = { eventName: "pull_request", baseRef: "dev" };
-const push = { eventName: "push", ref: "refs/heads/main" };
-const manual = { eventName: "workflow_dispatch", ref: "refs/heads/dev" };
-
-test("application changes and unavailable diffs retain event-based checks", () => {
-  for (const [event, expected] of [
-    [devPR, "quick"],
-    [mainPR, "full"],
-    [push, "quick"],
-    [{ ...push, ref: "refs/heads/dev" }, "quick"],
-    [manual, "full"],
-    [{ ...manual, ref: "refs/heads/feat/example" }, "full"],
-  ]) {
-    for (const changedFiles of [
-      undefined,
-      ["src/main/main.ts"],
-      ["docs/development.md", "package-lock.json"],
-    ])
-      assert.equal(checkTier({ ...event, changedFiles }), expected);
+test("dev checks once on Linux and main requires full coverage", () => {
+  const { on, jobs } = workflow("checks");
+  assert.deepEqual(on.pull_request.branches, ["dev", "main"]);
+  assert.equal(on.push, undefined);
+  assert.deepEqual(on.pull_request.types, [
+    "opened",
+    "synchronize",
+    "reopened",
+    "edited",
+  ]);
+  for (const name of ["pages", "speech-runtime"]) {
+    const triggers = workflow(name).on;
+    assert.deepEqual(triggers.pull_request.branches, ["main"]);
+    if (triggers.push) assert.deepEqual(triggers.push.branches, ["main"]);
   }
-  for (const event of [
-    { ...mainPR, baseRef: "other" },
-    { ...push, ref: "refs/tags/v1.2.3" },
-    { eventName: "unknown" },
-  ])
-    assert.throws(() => checkTier({ ...event, labels: ["ci:skip-app"] }));
-});
-
-test("documentation and homepage-only changes skip all application jobs", () => {
-  const files = [
-    "README.md",
-    "README.zh-CN.md",
-    "AGENTS.md",
-    "docs/product-spec.md",
-    "docs/releases/0.2.4.md",
-    "src/main/README.md",
-    "tests/README.md",
-    "tests/update-failures.md",
-    "website/main.js",
-    "website/styles.css",
-    "website/media/demo.mp4",
-    "scripts/homepage/build.mjs",
-    "assets/screenshots/topic-en.png",
-    "assets/film/postrove.mp4",
-    "assets/film/postrove-zh-CN.mp4",
-    "assets/film/captions-zh-CN.vtt",
-    "assets/film/poster.jpg",
-    "assets/film/teaser.webp",
-    "assets/film/teaser-zh-CN.webp",
-    "scripts/film/render.mjs",
-  ];
-  for (const event of [mainPR, devPR, push, manual]) {
-    for (const changedFiles of [[], files, ...files.map((file) => [file])])
-      assert.equal(checkTier({ ...event, changedFiles }), "static");
-  }
-});
-
-test("runtime Markdown, shared artwork, tooling, tests and unknown paths keep application checks", () => {
-  for (const file of [
-    "src/platforms/browser/skills/web-reading/SKILL.md",
-    "src/platforms/browser/prompts/search.md",
-    "src/renderer/App.tsx",
-    "assets/folio.webp",
-    "assets/postrove-icon.svg",
-    "assets/postrove-mark.svg",
-    "assets/new.png",
-    ".github/actions/dependencies/action.yml",
-    "package.json",
-    "package-lock.json",
-    "electron-builder.yml",
-    "scripts/checks/ci.mjs",
-    "scripts/app-build/app.mjs",
-    ".github/workflows/checks.yml",
-    ".github/workflows/pages.yml",
-    "tests/rules/homepage.test.mjs",
-    "tests/e2e/application.spec.ts",
-    "new-file.txt",
-  ]) {
-    const changedFiles = ["docs/development.md", "website/main.js", file];
-    assert.equal(checkTier({ ...mainPR, changedFiles }), "full", file);
-    assert.equal(checkTier({ ...devPR, changedFiles }), "quick", file);
-  }
-  const changedFiles = Array.from({ length: 350 }, (_, i) => `docs/${i}.md`);
-  changedFiles.push("src/main/main.ts");
-  assert.equal(checkTier({ ...mainPR, changedFiles }), "full");
-});
-
-test("PR overrides give full checks priority and apply only to PRs", () => {
-  for (const event of [mainPR, devPR]) {
-    for (const changedFiles of [
-      undefined,
-      ["website/main.js"],
-      ["src/main/main.ts"],
-    ]) {
-      assert.equal(
-        checkTier({ ...event, changedFiles, labels: ["ci:full"] }),
-        "full",
-      );
-      assert.equal(
-        checkTier({ ...event, changedFiles, labels: ["ci:skip-app"] }),
-        "static",
-      );
-      assert.equal(
-        checkTier({
-          ...event,
-          changedFiles,
-          labels: ["ci:skip-app", "ci:full"],
-        }),
-        "full",
-      );
-    }
-  }
-  assert.equal(checkTier({ ...push, labels: ["ci:full"] }), "quick");
-  assert.equal(checkTier({ ...manual, labels: ["ci:skip-app"] }), "full");
-  assert.equal(checkTier({ ...mainPR, labels: ["unrelated"] }), "full");
-});
-
-test("manual quick and full override automatic file detection", () => {
-  for (const scope of ["quick", "full"]) {
-    for (const changedFiles of [
-      undefined,
-      [],
-      ["website/main.js"],
-      ["src/main/main.ts"],
-    ])
-      assert.equal(checkTier({ ...manual, scope, changedFiles }), scope);
-  }
-  assert.equal(
-    checkTier({ ...manual, scope: "auto", changedFiles: ["README.md"] }),
+  assert.deepEqual(jobs.gate.needs, [
     "static",
+    "application",
+    "windows",
+    "windows_package",
+  ]);
+  assert.equal(
+    jobs.static.name,
+    "${{ github.base_ref == 'dev' && 'CI gate' || 'static' }}",
   );
-  assert.throws(() => checkTier({ ...manual, scope: "unknown" }));
+  assert.equal(
+    jobs.gate.name,
+    "${{ github.base_ref == 'dev' && 'Regression summary' || 'CI gate' }}",
+  );
+  assert.equal(jobs.gate.if, "always() && github.base_ref != 'dev'");
+  for (const [baseRef, expected] of [
+    ["dev", "static"],
+    ["main", "full"],
+  ]) {
+    assert.equal(checkTier({ eventName: "pull_request", baseRef }), expected);
+    assert.equal(
+      checkTier({ eventName: "pull_request", baseRef, scope: "quick" }),
+      expected,
+    );
+  }
+  assert.throws(() => checkTier({ eventName: "push" }));
+  assert.throws(() =>
+    checkTier({ eventName: "pull_request", baseRef: "unknown" }),
+  );
+});
+
+test("manual checks default to full and support explicit smoke runs", () => {
+  const manual = (scope) =>
+    checkTier({ eventName: "workflow_dispatch", scope });
+  assert.equal(manual(), "full");
+  assert.equal(manual("quick"), "quick");
+  assert.equal(manual("full"), "full");
+  assert.throws(() => manual("unknown"));
 });
 
 function repository(t) {
@@ -194,163 +110,6 @@ function repository(t) {
   git("update-ref", "refs/remotes/origin/main", base);
   return { cwd, git, write, commit, base };
 }
-
-test("Git diff covers every pushed commit and both sides of renames", (t) => {
-  const { cwd, git, write, commit, base } = repository(t);
-  write("docs/文档 with spaces.md");
-  const docs = commit();
-  let changedFiles = readChangedFiles(
-    { ...push, sha: docs, event: { before: base } },
-    cwd,
-  );
-  assert.deepEqual(changedFiles, ["docs/文档 with spaces.md"]);
-  assert.equal(checkTier({ ...push, changedFiles }), "static");
-
-  write("src/main.ts", "changed");
-  const application = commit();
-  write("website/index.html");
-  const homepage = commit();
-  changedFiles = readChangedFiles(
-    { ...push, sha: homepage, event: { before: docs } },
-    cwd,
-  );
-  assert.deepEqual(changedFiles, ["src/main.ts", "website/index.html"]);
-  assert.equal(checkTier({ ...push, changedFiles }), "quick");
-
-  git("mv", "src/main.ts", "docs/moved.md");
-  const renamed = commit();
-  changedFiles = readChangedFiles(
-    { ...push, sha: renamed, event: { before: homepage } },
-    cwd,
-  );
-  assert.deepEqual(changedFiles, ["docs/moved.md", "src/main.ts"]);
-  assert.equal(checkTier({ ...mainPR, changedFiles }), "full");
-  assert.throws(() =>
-    readChangedFiles(
-      { ...push, sha: application, event: { before: "0".repeat(40) } },
-      cwd,
-    ),
-  );
-});
-
-test("PR diff uses its base and tested merge result; manual auto compares with main", (t) => {
-  const { cwd, git, write, commit, base } = repository(t);
-  git("checkout", "-qb", "feature");
-  write("website/index.html");
-  const feature = commit();
-  git("checkout", "-q", "main");
-  write("src/main.ts", "base changed");
-  const currentBase = commit();
-  git(
-    "-c",
-    "user.name=CI",
-    "-c",
-    "user.email=ci@example.invalid",
-    "merge",
-    "--no-ff",
-    "-qm",
-    "fixture merge",
-    "feature",
-  );
-  const sha = git("rev-parse", "HEAD");
-  const changedFiles = readChangedFiles(
-    { ...mainPR, sha, event: { pull_request: { base: { sha: currentBase } } } },
-    cwd,
-  );
-  assert.deepEqual(changedFiles, ["website/index.html"]);
-  assert.equal(checkTier({ ...mainPR, changedFiles }), "static");
-  assert.deepEqual(
-    readChangedFiles({ ...manual, sha: feature, event: {} }, cwd),
-    ["website/index.html"],
-  );
-  assert.deepEqual(
-    readChangedFiles(
-      { ...manual, ref: "refs/heads/main", sha, event: {} },
-      cwd,
-    ),
-    ["website/index.html"],
-  );
-  assert.deepEqual(readChangedFiles({ ...manual, sha, event: {} }, cwd), [
-    "src/main.ts",
-    "website/index.html",
-  ]);
-  assert.deepEqual(
-    readChangedFiles({ ...push, sha, event: { before: sha } }, cwd),
-    [],
-  );
-  assert.throws(() =>
-    readChangedFiles({ ...mainPR, sha: base, event: {} }, cwd),
-  );
-});
-
-test("scope CLI connects GitHub events, labels, manual choices, fallback and outputs", (t) => {
-  const { cwd, write, commit, base } = repository(t);
-  write("website/index.html");
-  const sha = commit();
-  const eventPath = join(cwd, "event.json");
-  const output = join(cwd, "output");
-  const summary = join(cwd, "summary");
-  for (const [event, env, expected] of [
-    [{ before: base }, { GITHUB_EVENT_NAME: "push" }, "static"],
-    [
-      { pull_request: { base: { sha: base }, labels: [{ name: "ci:full" }] } },
-      { GITHUB_EVENT_NAME: "pull_request" },
-      "full",
-    ],
-    [
-      {
-        pull_request: {
-          base: { sha: base },
-          labels: [{ name: "ci:skip-app" }],
-        },
-      },
-      { GITHUB_EVENT_NAME: "pull_request" },
-      "static",
-    ],
-    [
-      { pull_request: { base: { sha: base }, labels: [] } },
-      { GITHUB_EVENT_NAME: "pull_request" },
-      "static",
-    ],
-    [
-      {},
-      { GITHUB_EVENT_NAME: "workflow_dispatch", CI_SCOPE: "quick" },
-      "quick",
-    ],
-    [{}, { GITHUB_EVENT_NAME: "workflow_dispatch", CI_SCOPE: "full" }, "full"],
-    [
-      {},
-      {
-        GITHUB_EVENT_NAME: "workflow_dispatch",
-        CI_SCOPE: "auto",
-        GITHUB_REF: "refs/heads/feature",
-      },
-      "static",
-    ],
-    [{ before: "0".repeat(40) }, { GITHUB_EVENT_NAME: "push" }, "quick"],
-  ]) {
-    writeFileSync(eventPath, JSON.stringify(event));
-    writeFileSync(output, "");
-    writeFileSync(summary, "");
-    execFileSync(process.execPath, [script, "scope"], {
-      cwd,
-      stdio: "pipe",
-      env: {
-        ...process.env,
-        GITHUB_EVENT_PATH: eventPath,
-        GITHUB_OUTPUT: output,
-        GITHUB_STEP_SUMMARY: summary,
-        GITHUB_BASE_REF: "main",
-        GITHUB_REF: "refs/heads/main",
-        GITHUB_SHA: sha,
-        CI_SCOPE: "",
-        ...env,
-      },
-    });
-    assert.equal(readFileSync(output, "utf8"), `tier=${expected}\n`);
-    assert.equal(readFileSync(summary, "utf8"), `Check scope: ${expected}\n`);
-  }
-});
 
 test("CI gate rejects failed, cancelled, missing and unexpectedly skipped required jobs", () => {
   for (const tier of ["static", "quick", "full"]) {

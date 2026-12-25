@@ -45,7 +45,7 @@ Run `npm run homepage:dev` and open [English](http://127.0.0.1:4317/postrove/) o
 
 `npm run homepage:build` renders both languages, the four-view desktop tour, the player and the press kit into `dist/homepage/`. [Content](../website/content.js) owns copy. [Artwork](../website/art.js) places the shared objects. The [film guide](../scripts/film/README.md) covers source frames, score, captions and rendering. Refresh screenshots before re-rendering the film. Regenerate the sixteen card images with `node scripts/homepage/posters.mjs` and rebuild the site to package both ZIP downloads. Inspect [the gallery](http://127.0.0.1:4317/postrove/cards.html) before committing.
 
-[Homepage CI](../.github/workflows/pages.yml) builds related PRs. Deployment uses main and the reviewed static files. App builds preserve the preview folder and the package includes only desktop outputs.
+[Homepage CI](../.github/workflows/pages.yml) builds related PRs to `main`. Deployment uses main and the reviewed static files. App builds preserve the preview folder and the package includes only desktop outputs.
 
 ## Create an installation package
 

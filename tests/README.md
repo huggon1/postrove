@@ -27,17 +27,16 @@ Keep deterministic state transitions, identity, schema, translation and filesyst
 
 ## CI scopes
 
-[Checks](../.github/workflows/checks.yml) always runs Linux shared checks and a final `CI gate`. [Scope selection](../scripts/checks/ci.mjs) reads the full diff, including both names on moves. When history is unavailable it keeps the event's application scope.
+[Checks](../.github/workflows/checks.yml) reports the Linux job directly as `CI gate` on dev PRs. Full and manual runs use a separate gate to aggregate results. [Scope selection](../scripts/checks/ci.mjs) follows the PR target. Labels and file paths cannot downgrade a promotion.
 
-| Change | Jobs |
+| Event | Jobs |
 | --- | --- |
-| Docs, READMEs, homepage, screenshots, film assets or film scripts alone | Static checks |
-| Other changes on dev PRs or pushes to dev or main | Static checks and macOS smoke |
-| Other changes on main PRs or automatic manual runs | Static checks, three macOS shards, Windows E2E, Windows package and installation |
+| PR to dev | TypeScript, documentation and rule tests on Linux |
+| PR to main | Linux checks, three macOS shards, Windows E2E, packaging and installation |
+| Manual quick | Linux checks and macOS smoke |
+| Manual auto or full | Same coverage as a PR to main |
 
-The smoke set includes search, comparison and draft retention. Full macOS runs partition the same test list across runners and save evidence for each shard. Windows keeps its ordered core and application projects. The separate Windows package job tests installation. The gate verifies selected jobs succeeded and other jobs were skipped.
-
-The PR label `ci:full` forces full checks and takes priority over `ci:skip-app`, which selects static checks. Label changes restart PR checks. Manual runs offer auto, quick and full. Branch pushes use their own diff. [Contribution workflow](../docs/contributing.md) describes which run permits a merge.
+Related main PRs also build the homepage and verify native Windows speech in separate workflows. Merges do not repeat Checks. Homepage deployment still runs on relevant main pushes. The gate verifies selected jobs succeeded and other jobs were skipped.
 
 ## Native update acceptance
 
