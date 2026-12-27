@@ -167,6 +167,8 @@ test("diagnosed metadata-only recapture preserves earlier speech, images and pro
   const fx = await fixture(t, async () => [++reads === 1 ? structuredClone(richer) : material("New metadata")]);
   const id = await fx.service.submit(url);
   const before = await settled(fx.service, id);
+  const expected = [richer.source!.evidence!.segments.map(s => s.text).join("\n"), richer.source!.markdown!];
+  assert.deepEqual(fx.translations, expected);
   await fx.service.retry(id);
   const after = await settled(fx.service, id);
   assert.equal(after.task.state, "failed");
@@ -174,7 +176,7 @@ test("diagnosed metadata-only recapture preserves earlier speech, images and pro
   assert.equal(after.task.source!.evidence!.segments.length, 10);
   assert.deepEqual(after.task.materials![0].chunks, before.task.materials![0].chunks);
   assert.equal(after.task.materials![0].summary, before.task.materials![0].summary);
-  assert.equal(fx.translations.length, 1);
+  assert.deepEqual(fx.translations, expected);
   assert.equal(fx.summaries.length, 1);
 });
 

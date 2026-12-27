@@ -13,6 +13,7 @@ test("reading collection follows a direct reference and captures its frame with 
     systems: string[] = [],
     navigated: string[] = [];
   let sequence = 0;
+  let loadedWebGuide = "";
   const observations: unknown[] = [];
   let referenceClicked = false,
     referenceAction: string | undefined;
@@ -26,6 +27,19 @@ test("reading collection follows a direct reference and captures its frame with 
       "Collect reading materials for https://article.example.test/",
     );
     const body = tools.at(-1);
+    if (
+      reference &&
+      tools.length === 1 &&
+      body?.readingSkill === "web-reading"
+    ) {
+      complete(res, {
+        name: "load_platform_skill",
+        id: `call-${sequence++}`,
+        args: { name: body.readingSkill },
+      });
+      return;
+    }
+    if (body?.skill === "web-reading") loadedWebGuide = body.content;
     observations.push({
       reference,
       tools: tools.length,
@@ -148,6 +162,8 @@ test("reading collection follows a direct reference and captures its frame with 
         (globalThis as any).collectReadingFixture(endpoint),
       endpoint,
     );
+    expect(loadedWebGuide).toContain("Read the supplied page");
+    expect(loadedWebGuide).toContain("page's own structure");
     expect(result.materials).toHaveLength(2);
     expect(result.failedClicks).toBe(1);
     expect(
@@ -349,6 +365,7 @@ for (const scenario of [
     agent,
   }, info) => {
     let sequence = 0;
+    let observedSkill: string | undefined;
     let bodyAttempted = false;
     let rejected = false;
     let freshSnapshot = false;
@@ -362,6 +379,7 @@ for (const scenario of [
       if (!tools.length)
         operation = { action: "navigate", value: scenario.sourceUrl };
       else if (!bodyAttempted) {
+        observedSkill = last.readingSkill;
         operation = {
           action: "capture",
           ref: last.elements.find((e: any) => e.tag === "BODY").ref,
@@ -430,6 +448,8 @@ for (const scenario of [
       ),
       contentType: "application/json",
     });
+    expect(observedSkill).toBe(`${scenario.platform}-reading`);
+    expect(result.materials[0].source.readingSkill).toBe(observedSkill);
     expect(bodyAttempted).toBe(true);
     expect(rejected).toBe(scenario.restricted);
     expect(freshSnapshot).toBe(scenario.restricted);

@@ -3,6 +3,7 @@ import {
   advisorRoutes,
   legacyAdvisor,
 } from "../../shared/advisor-contracts";
+import { readingSkillFor } from "./reading-guides";
 import { sourceEnhancement } from "../../shared/source-profiles";
 import type {
   SearchPeriod,
@@ -24,7 +25,7 @@ export function materialCollectionInstruction(
   browserUrl = url,
 ) {
   return `Collect reading materials for ${url}.
-Open ${browserUrl}; keep ${url} as the main material URL. Load the reading skill for the observed platform through load_platform_skill.
+Open ${browserUrl}; keep ${url} as the main material URL. Use load_platform_skill for the requested resource (initial match: ${readingSkillFor(browserUrl)}). After navigation use the observed readingSkill for that page, including redirects. A dedicated skill applies only to its supported resource. Use web-reading for every other page, including other pages on familiar sites. If a specialized tool cannot read visible content, use browser capture on the same resource and preserve actual coverage. Never substitute a related page, a different post or part, or a sign-in screen.
 
 Capture the accessible body in source order, including structure, images, code and links. Each material uses captures from its own page. Main sourceCaptureIds contains its body and images. Use author or main-body containers; site navigation, ads and unrelated replies stay outside these captures. Report actual coverage.
 

@@ -8,7 +8,7 @@ Follow a question through its sources. Keep the question, reply author and origi
 - At 936 px and above, use the sidebar for monthly topic history. Settings uses that space for categories. On smaller screens, move navigation to the top and history below the composer. Below 601 px, move navigation to the bottom and let documents fill the window.
 - Keep the new topic view focused on the composer. Recipients are editable before sending. A blocked or partial send must name the actual action. Never submit an unfinished IME composition. Preserve drafts across navigation.
 - Use one toolbar per document. A topic and a saved source share the workspace when at least 850 px remain after navigation. In less space the reader covers the thread. Keep both mounted so Back returns to the same answer. Compare shares the existing answers and their selections. Do not let a long title, link or code block widen a pane.
-- Reveal secondary reply controls on hover and keyboard focus. Keep them visible on touch screens. A successful read needs no status badge. Show running work, failures and recovery where they occur. Keep infrequent operations in a single menu, reachable by keyboard. Put only confirmation, search and editing flows in modal dialogs.
+- Reveal secondary reply controls on hover and keyboard focus. Keep them visible on touch screens. A successful read needs no status badge. Show running work, failures and recovery where they occur. Keep infrequent operations in a single menu, reachable by keyboard. Use modal dialogs for confirmation, search, editing and enlarged image previews.
 - Respect reduced motion. Preserve keyboard focus, Escape dismissal and focus return. Keep notifications clear of navigation.
 
 ## Review evidence
@@ -31,6 +31,9 @@ Follow a question through its sources. Keep the question, reply author and origi
 | A recipient is selected | Remove / 移除 plus the member name, EN or ZH on compact chips | Existing remove action and member language, spelled out in the accessible name |
 | Keyboard actions | ⌘ K or Ctrl K, ⌘ ↵ or Ctrl ↵ | Shortcuts for opening search and sending. Search works inside a thread or reader. Escape returns to the same view. Keep editing, confirmation and active collection dialogs undisturbed. The send title uses the current action. |
 | Demo source titles | Reading / 阅读 | Existing reading action opens the bundled article. A deleted local record disables its source. |
+| Two or more video chapters | Show chapter summaries only / 只看分段摘要, Expand all chapters / 展开全部正文 | Required actions to hide or restore the chapter bodies. Individual chapter titles operate their own disclosures. |
+| Standalone reading or reply image | Enlarge image / 放大图片 | Required accessible action and preview dialog name. The original alternative text identifies the picture. Close reuses the existing dismissal. |
+| First matching link in an answer | Collect / 收取, Collecting / 收取中, Reading / 阅读 | Reuse the existing source actions and their submission state for the same candidate. |
 | Multiple replies | Compare / 并排比较 | Required toggle between continuous reading and columns |
 | Source counts | 1 source, 1 source selected, Could not collect 1 source | Grammatical forms of existing count messages |
 | Other page headings, menu items, search categories, member and update states | Existing product strings in both locales | Same operation and state as before |

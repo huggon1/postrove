@@ -21,6 +21,8 @@ Run the first two commands and the affected cases for routine changes. Playwrigh
 - Source changes cross the [browser agent](e2e/browser-agent.spec.ts), [platform scenarios](e2e/platform-expansion.spec.ts) and [material collection](e2e/material-collection.spec.ts). Keep login, redirect, partial capture, retry and late-worker cases.
 - Use [reading recovery](e2e/reading-recovery.spec.ts) and [reader navigation](e2e/ui-reading-navigation.spec.ts) for saved content. Check visibility after deletion and restart. Read the [Windows failure record](windows-release-failures.md) before changing installation tests.
 
+- [Video reading](e2e/video-reading.spec.ts) exercises chapter controls, seeking, the original and narrow windows in both languages. [Reading cases](e2e/reading-cases.spec.ts) uses fictional saved renderings and a locally drawn card for macOS Vision. [Worker fidelity](e2e/reading-fidelity.spec.ts) exercises model requests through a fixture endpoint. Saved samples and scripted responses test layout and processing, not live model quality or platform availability.
+
 ## Service and contract scope
 
 Keep deterministic state transitions, identity, schema, translation and filesystem failures in [rules](rules/). Test a queue at admission and after cancellation or restart. Verify repeated delivery and out-of-order events. A synthetic response verifies the adapter contract. Live acceptance additionally needs the actual sign-in, content or release channel and explicit scope.

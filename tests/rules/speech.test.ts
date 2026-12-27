@@ -608,3 +608,23 @@ test("failed model verification and cancellation preserve an existing file and r
   );
   assert.deepEqual(await readdir(directory), ["model.bin"]);
 });
+
+test("short video titles provide local spelling context without reusing a different transcript", async (t) => {
+  const f = await fixture(t, 1);
+  const service = f.create();
+  const recognize = async (title: string) => {
+    const result = await service.transcribe({ ...f.request, title });
+    assert.equal(result.status, "completed");
+    return result.segments[0].text;
+  };
+  const first = await recognize("预览和导出");
+  assert.equal(await recognize("预览和导出"), first);
+  assert.notEqual(await recognize("另一个标题"), first);
+  const clean = await recognize("https://example.test/video");
+  assert.equal(await recognize("-option"), clean);
+  assert.equal(await recognize("x".repeat(81)), clean);
+  const calls = f.calls.filter((args) => args.includes("-oj"));
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0][calls[0].indexOf("--prompt") + 1], "预览和导出");
+  assert.equal(calls[2].includes("--prompt"), false);
+});

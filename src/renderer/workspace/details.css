@@ -151,3 +151,12 @@
   .finder [role=option] > small { width: 69px }
   .toast-stack { bottom: 76px }
 }
+
+.markdown img[role=button] { cursor: zoom-in }
+dialog.modal.image-preview { width: fit-content; max-width: 96vw; max-height: 95vh; padding: 0; overflow: auto }
+.image-preview .dialog-frame > img { display: block; max-width: 95vw; max-height: 94vh; object-fit: contain }
+.image-preview .dialog-frame > .icon-button { position: absolute; top: 8px; right: 8px; background: var(--surface); border-radius: 50% }
+.markdown :is(td,th) { vertical-align: top; min-width: 6em }
+.markdown :is(ul,ol) > li > p:last-child { margin-bottom: .4em }
+.markdown :is(h1,h2,h3,h4) { text-wrap: pretty }
+.reply-body .markdown { font-size: 16px; line-height: 1.8; max-width: 42em }

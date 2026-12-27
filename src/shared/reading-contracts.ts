@@ -1,3 +1,4 @@
+import { chapterSchema, coversRange, speechRangeSchema } from "./video-reading";
 import { z } from "zod";
 import { readingDiagnosticSchema } from "./reading-diagnostics";
 import { sourceSchema, webUrlSchema } from "./source-contracts";
@@ -16,6 +17,8 @@ export const readingMaterialSchema = z
           original: z.string(),
           translated: z.string(),
           complete: z.boolean(),
+          speech: speechRangeSchema.optional(),
+          chapters: z.array(chapterSchema).min(1).optional(),
         })
         .strict(),
     ),
@@ -27,6 +30,21 @@ export const readingMaterialSchema = z
   .strict()
   .refine((m) => !m.source || m.source.sourceUrl === m.url)
   .refine((m) => m.chunks.every((c, i) => c.index === i))
+  .refine((m) => {
+    const speech = m.chunks.flatMap((c) => (c.speech ? [c.speech] : []));
+    const segments = m.source?.evidence?.segments;
+    if (
+      speech.length &&
+      (!segments ||
+        !coversRange(speech, { first: 0, last: segments.length - 1 }))
+    )
+      return false;
+    return m.chunks.every(
+      (c) =>
+        !c.chapters ||
+        (c.speech && c.complete && coversRange(c.chapters, c.speech)),
+    );
+  })
   .refine(
     (m) =>
       m.state !== "completed" ||

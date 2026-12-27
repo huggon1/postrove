@@ -185,6 +185,8 @@ export const platformSchema = z.enum([
   "reddit",
   "web",
 ]);
+export const readingSkillSchema = z.templateLiteral([platformSchema, "-reading"]);
+export type ReadingSkill = z.infer<typeof readingSkillSchema>;
 export const imageHosts = [
   "raw.githubusercontent.com",
   "camo.githubusercontent.com",
@@ -211,6 +213,7 @@ export const sourceSchema = z
     resolvedSourceUrl: sourceUrlSchema.optional(),
     markdown: z.string().optional(),
     platform: platformSchema,
+    readingSkill: readingSkillSchema.optional(),
     title: z.string().max(500).optional(),
     sourceIdentity: z.string().max(300),
     sourceKey: z.string().max(300).optional(),
@@ -223,6 +226,7 @@ export const sourceSchema = z
             imageId: z.string().max(80),
             url: imageUrlSchema,
             alt: z.string().max(1000),
+            recognizedText: z.string().max(4000).optional(),
             cachedUrl: z
               .string()
               .regex(/^postrove-image:\/\/[a-f0-9]{64}$/)

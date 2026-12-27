@@ -1200,6 +1200,10 @@ for (const mode of [
           action: "navigate",
           value: "https://www.xiaohongshu.com/ai_chat",
         };
+      // A tool receipt can arrive without a new page snapshot. Refresh before
+      // looking up a control, without treating that receipt as a successful click.
+      else if (!last?.elements && !tools.some((t: any) => t.captureId))
+        operation = { action: "snapshot" };
       else if (
         !tools.some((t: any) =>
           t.elements?.some((e: any) => e.value === "Find original cited notes"),
