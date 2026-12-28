@@ -11,12 +11,17 @@ Follow a question through its sources. Keep the question, reply author and origi
 - Reveal secondary reply controls on hover and keyboard focus. Keep them visible on touch screens. A successful read needs no status badge. Show running work, failures and recovery where they occur. Keep infrequent operations in a single menu, reachable by keyboard. Use modal dialogs for confirmation, search, editing and enlarged image previews.
 - Respect reduced motion. Preserve keyboard focus, Escape dismissal and focus return. Keep notifications clear of navigation.
 
+Use a 23 px page title, 14 px row titles, and 12–13 px secondary text. Group settings rows with dividers. Keep row actions independent of the row link. Preserve 16–17 px article text while tightening the toolbar and heading space. Let language controls wrap below the identity on narrow screens.
+
 ## Review evidence
 
 [Content admission](../AGENTS.md#ui-content-admission) applies equally to visible text, tooltips, accessibility names and translations. Inspect rendered states in both languages. Keep review-only images in the test output directory.
 
 | Trigger | English and Chinese | Source |
 | --- | --- | --- |
+| Capability cards | Configured / 已配置, Setup needed / 待配置 | Existing setup states in the legend and button names. Use filled and hollow dots, retain all existing capability labels and open requirements directly. |
+| Member row | Connect / 连接平台, Manage settings / 管理配置 | Existing connection action used as the row button name and tooltip according to availability. The platform, status and language names reuse existing account information. |
+| Preferences | Speech to text / 语音转文字, Model · 190 MB / 模型 · 190 MB | Existing section title and resource size. Show missing resources, progress and recovery actions only in their corresponding installation states. |
 | First launch with no topics | Start your first topic / 发起第一个话题, Background models / 后台模型, Add a member / 添加成员, Start a topic / 发起话题 | Existing topic, member and model setup actions. Show only the missing setup steps. |
 | First launch and sample viewer | Open sample topic / 打开示例话题, Sample topic / 示例话题, Search the sample topic and sources / 搜索示例话题和来源 | Required action, separate viewer title and scope when search is limited to fictional records. The viewer has no file, collection or account actions. |
 | First topic artwork | Sample topic / 示例话题 | Existing sample action on the illustration. Escape returns focus to the illustration. |

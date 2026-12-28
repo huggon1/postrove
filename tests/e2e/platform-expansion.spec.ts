@@ -33,7 +33,7 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   await expect(members.locator(".shared-adapter-card")).toHaveCount(4);
   await expect(members.getByText("未连接", { exact: true })).toHaveCount(2);
   const gemini = members.locator(".shared-adapter-card").filter({
-    has: page.getByRole("heading", { name: "Gemini", exact: true }),
+    has: page.getByText("Gemini", { exact: true }),
   });
   await expect(gemini.getByText("已连接", { exact: true })).toBeVisible();
   await gemini
@@ -61,7 +61,7 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   await screenshot(page, "gemini-shared-configuration.png");
   await button(members, "返回成员列表").click();
   const reddit = members.locator(".shared-adapter-card").filter({
-    has: page.getByRole("heading", { name: "Reddit AI", exact: true }),
+    has: page.getByText("Reddit AI", { exact: true }),
   });
   await expect(reddit.getByText("访客模式", { exact: true })).toBeVisible();
   await expect(button(reddit, "连接平台")).toHaveCount(0);
@@ -113,7 +113,7 @@ test("new members share Gemini setup, enable Reddit guest use, and retain schedu
   });
   await expect(geminiConnection).toBeVisible();
   for (const label of ["中文专家", "英文专家", "已连接"])
-    await expect(geminiConnection).toContainText(label);
+    await expect(geminiConnection).toHaveAccessibleName(new RegExp(label));
   await expect(
     button(page, "Reddit AI Reddit 英文专家 访客模式"),
   ).toBeVisible();

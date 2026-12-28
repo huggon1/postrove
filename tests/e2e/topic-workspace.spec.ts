@@ -114,7 +114,7 @@ test("topic workspace connects experts, sends independently, reads and schedules
   const members = page.getByRole("dialog", { name: "我的成员", exact: true });
   await expect(
     members.getByRole("switch", { name: "Grok · 中文" }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await members
     .getByRole("button", { name: "连接平台", exact: false })
     .first()

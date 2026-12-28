@@ -49,7 +49,8 @@ test("settings and nested forms retain the approved layout through real controls
   await button(telegram, "关闭").click();
   await button(page, "AI 成员").click();
   await capture("members-settings-empty");
-  await button(page, "连接平台 AI").click();
+  await expect(page.locator(".settings-member-card")).toHaveCount(4);
+  await button(page, "管理成员").click();
   const members = page.locator(".member-modal");
   await capture("members-catalog");
   await members

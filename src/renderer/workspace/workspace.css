@@ -28,6 +28,7 @@
   --tint: light-dark(#ffebe3,#482e26);
   --display: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --page-title: 23px;
   --rail: clamp(214px,20vw,248px);
   --gutter: clamp(26px,4.4vw,80px);
   --ease: cubic-bezier(.2,.75,.25,1);
@@ -53,7 +54,7 @@ button[aria-expanded="true"] > .disclosure-caret { transform: rotate(180deg) }
 svg { flex: none; width: 19px; height: 19px; vertical-align: middle }
 label { cursor: pointer }
 input, textarea, select { min-width: 0; accent-color: var(--accent) }
-input, select { width: 100%; border: 1px solid var(--strong-line); border-radius: 8px; background: var(--surface); padding: 10px 12px }
+input, select { width: 100%; border: 1px solid var(--strong-line); border-radius: 8px; background: var(--surface); padding: 7px 10px }
 textarea { resize: vertical }
 input::placeholder, textarea::placeholder { color: var(--hint) }
 input:where([type="checkbox"]) { width: 17px; height: 17px; cursor: pointer; margin: 0; padding: 0; flex: none }
@@ -61,8 +62,8 @@ input:where([type="checkbox"]) { width: 17px; height: 17px; cursor: pointer; mar
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   min-height: 34px; border-radius: 8px; gap: 7px; padding: 6px 10px; font-size: 13px; font-weight: 550;
 }
-.primary, .secondary { min-height: 39px; padding: 8px 15px; border: var(--hairline); background: var(--surface) }
-.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; border-radius: 24px }
+.primary, .secondary { min-height: 34px; padding: 6px 12px; border: var(--hairline); background: var(--surface) }
+.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; border-radius: 8px }
 .primary:enabled:hover { background-color: light-dark(#393939,#ddd) }
 .primary:disabled { background: var(--accent-light); color: var(--hint); border-color: transparent; box-shadow: none; opacity: 1 }
 .full-width { width: 100% }
@@ -138,15 +139,15 @@ kbd { margin-left: auto; font: 11px/1.5 var(--mono); color: var(--muted); white-
 .one-column .main-column { max-width: 1090px }
 .page-heading, .page-heading > div:first-child, .filter-tabs, .composer-bottom, .recipient-chips, .compose-actions { display: flex; align-items: center }
 .page-heading, .composer-bottom { justify-content: space-between; gap: 16px }
-.page-heading { margin-bottom: 20px; min-height: 42px }
+.page-heading { margin-bottom: 16px; min-height: 36px }
 .page-heading > div:first-child { align-items: baseline; gap: 12px }
 .page-heading h1, .empty-state h2, .thread-question h1, .reader-article h1 {
-  font: 620 27px/1.22 var(--display); letter-spacing: -.035em; overflow-wrap: anywhere;
+  font: 620 var(--page-title)/1.22 var(--display); letter-spacing: -.035em; overflow-wrap: anywhere;
 }
 :lang(zh-CN):is(.page-heading h1,.empty-state h2,.thread-question h1,.reader-article h1) { font-weight: 600; letter-spacing: 0 }
 .heading-count { font: 13px var(--display); color: var(--muted); font-variant-numeric: tabular-nums }
 .filter-tabs { gap: 2px; align-self: center }
-.filter-tabs button { padding: 7px 12px; color: var(--muted); font-size: 13px; border-radius: 20px }
+.filter-tabs button { padding: 6px 12px; color: var(--muted); font-size: 13px; border-radius: 8px }
 .filter-tabs button:hover { background: var(--soft) }
 .filter-tabs button.on { background: var(--accent); color: var(--on-accent); font-weight: 550 }
 .composer {
@@ -220,13 +221,13 @@ kbd { margin-left: auto; font: 11px/1.5 var(--mono); color: var(--muted); white-
 .first-topic > div button:hover svg { transform: translateX(3px) }
 
 .loading-state, .empty-state { text-align: center; color: var(--muted); padding: 50px 0 }
-.empty-state > svg { color: var(--accent); width: 36px; height: 36px; margin-bottom: 15px }
-.empty-state h2 { color: var(--ink); font-size: 27px; letter-spacing: -.025em }
+.empty-state > svg { color: var(--accent); width: 30px; height: 30px; margin-bottom: 10px }
+.empty-state h2 { color: var(--ink); font-size: 19px; letter-spacing: -.025em }
 .first-topic { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 5% 20px 4px; text-align: left }
 .sample-folio { position: relative; width: min(43%,312px,41vh); border-radius: 16px }
 .sample-folio img { width: 100%; display: block; filter: drop-shadow(0 15px 12px #32285415); transition: transform .5s var(--ease) }
 .sample-folio:is(:hover,:focus-visible) img { transform: perspective(650px) translateY(-7px) rotateY(-11deg) rotate(-3deg) }
-.first-topic h2 { font: 590 clamp(27px,3.1vw,36px)/1.24 var(--display); margin-bottom: 24px; letter-spacing: -.035em }
+.first-topic h2 { font: 590 clamp(25px,2.8vw,31px)/1.3 var(--display); margin-bottom: 18px; letter-spacing: -.035em }
 .first-topic h2:lang(zh-CN) { font-weight: 600; letter-spacing: 0 }
 .main-column:has(.first-topic) .page-heading { margin-bottom: 4px; min-height: 26px }
 .main-column:has(.first-topic) .page-heading h1 { color: var(--muted); font: 560 14px/1.4 system-ui; letter-spacing: .01em }

@@ -1,6 +1,6 @@
 import { test, expect, button, field, screenshot } from "../support/desktop";
 
-// Copy admission: platform/current-capability matrix and grouped setup requirements
+// Copy admission: platform cards and grouped setup requirements
 // follow the approved capability demo and the requested status-to-setup dialog.
 // Account access appears as capabilities; setup details list required configuration.
 // Installer labels and feedback identify the
@@ -90,60 +90,36 @@ test("capability settings show real readiness and route missing speech setup in 
       await expect(
         page.getByRole("heading", { name: copy.capabilities, exact: true }),
       ).toBeVisible();
-      const table = page.locator(".capability-table");
-      await expect(table.locator("thead th")).toHaveCount(2);
-      await expect(table.locator("tbody tr")).toHaveCount(7);
-      await expect(table).not.toContainText("全部能力与要求");
+      const cards = page.locator(".capability-card");
+      await expect(cards).toHaveCount(7);
+      if (copy.language === "en")
+        await expect(page.locator(".capability-grid")).not.toContainText(
+          /[\u4e00-\u9fff]/,
+        );
+      await expect(cards.getByRole("button")).toHaveCount(22);
+      await expect(cards.locator("button.is-ready")).toHaveCount(0);
       await screenshot(page, `${copy.language}-${size}-capabilities.png`);
       for (const platform of copy.platforms) {
-        await button(page, platform).click();
-        const platformDialog = page.getByRole("dialog", {
-          name: platform,
-          exact: true,
-        });
-        await expect(platformDialog.locator("details")).toHaveCount(0);
-        await expect(
-          platformDialog.locator(".capability-requirement"),
-        ).toHaveCount(0);
-        await platformDialog
-          .locator(".capability-setup-status")
-          .first()
-          .click();
+        const card = page.getByRole("region", { name: platform, exact: true });
+        const point = card.getByRole("button").first();
+        await point.click();
+        await expect(page.getByRole("dialog")).toHaveCount(1);
         const requirements = page.locator(".capability-setup-modal");
         await expect(
           requirements.locator('[data-configuration="missing"]'),
         ).toContainText(copy.model);
         await button(requirements, copy.close).click();
-        await button(platformDialog, copy.close).click();
+        await expect(point).toBeFocused();
       }
-      await button(page, copy.platform).click();
-      const dialog = page.getByRole("dialog", {
+      const biliCard = page.getByRole("region", {
         name: copy.platform,
         exact: true,
       });
       await expect(
-        dialog.getByRole("heading", {
-          name: copy.transcription,
-          exact: true,
-        }),
-      ).toBeVisible();
-      await screenshot(page, `${copy.language}-${size}-platform.png`);
-      await expect(dialog.locator("details")).toHaveCount(0);
-      await expect(dialog.locator(".capability-requirement")).toHaveCount(0);
-      await expect(
-        dialog.getByRole("heading", {
-          name: copy.accountCaptions,
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        dialog.getByRole("heading", {
-          name: copy.accountTranscription,
-          exact: true,
-        }),
+        button(biliCard, copy.accountTranscription + " · " + copy.needed),
       ).toBeVisible();
       // Even a group with no extra component needs the shared background model.
-      await button(dialog, `${copy.video} · ${copy.needed}`).click();
+      await button(biliCard, `${copy.video} · ${copy.needed}`).click();
       const videoSetup = page.getByRole("dialog", {
         name: copy.video,
         exact: true,
@@ -158,8 +134,10 @@ test("capability settings show real readiness and route missing speech setup in 
         page.getByRole("heading", { name: copy.model, exact: true }),
       ).toBeVisible();
       await button(page, copy.capabilities).click();
-      await button(page, copy.platform).click();
-      await button(dialog, `${copy.accountCaptions} · ${copy.needed}`).click();
+      await button(
+        biliCard,
+        `${copy.accountCaptions} · ${copy.needed}`,
+      ).click();
       const accountSetup = page.getByRole("dialog", {
         name: copy.accountCaptions,
         exact: true,
@@ -168,8 +146,11 @@ test("capability settings show real readiness and route missing speech setup in 
         accountSetup.locator('[data-configuration="missing"]'),
       ).toContainText(copy.account);
       await expect(button(accountSetup, copy.connect)).toBeVisible();
+      await expect(
+        accountSetup.locator(".platform-account-actions"),
+      ).toHaveCount(0);
       await button(accountSetup, copy.close).click();
-      const status = button(dialog, `${copy.transcription} · ${copy.needed}`);
+      const status = button(biliCard, `${copy.transcription} · ${copy.needed}`);
       await status.click();
       const setup = page.getByRole("dialog", {
         name: copy.transcription,
@@ -184,12 +165,19 @@ test("capability settings show real readiness and route missing speech setup in 
       await expect(status).toBeFocused();
       await status.click();
       await button(setup, copy.install).click();
-      await expect(dialog).toHaveCount(0);
+      await expect(biliCard).toHaveCount(0);
       await expect(
         page.getByRole("heading", { name: copy.speech, exact: true }),
       ).toBeVisible();
       const speech = page.locator(".speech-install-card");
       await expect(speech).not.toHaveAttribute("data-install-state", "loading");
+      await expect(speech).toBeFocused();
+      const nav = page.locator(".settings-nav");
+      await expect(button(nav, copy.preferences)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(button(nav, copy.speech)).toHaveCount(0);
       await expect(speech).toContainText("Whisper small");
       await expect(speech).toContainText("190 MB");
       await expect(speech.getByRole("button")).toHaveCount(1);
@@ -212,8 +200,8 @@ test("capability settings show real readiness and route missing speech setup in 
     }));
   });
   await button(page, "Capabilities").click();
-  await button(page, "GitHub").click();
-  const github = page.getByRole("dialog", { name: "GitHub", exact: true });
+
+  const github = page.getByRole("region", { name: "GitHub", exact: true });
   await button(github, "Repository README · Configured").click();
   const configured = page.locator(".capability-setup-modal");
   await expect(

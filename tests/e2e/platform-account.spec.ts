@@ -321,7 +321,6 @@ test("connection settings display account names and home icons in both languages
         zh ? "关闭" : "Close",
       ).click();
       await button(page, zh ? "能力地图" : "Capabilities").click();
-      await button(page, "Bilibili").click();
       await page
         .getByRole("button", {
           name: new RegExp(
@@ -337,10 +336,6 @@ test("connection settings display account names and home icons in both languages
       ).click();
       await screenshot(page, `${language}-${size}-bilibili.png`);
       await button(requirement, zh ? "关闭" : "Close").click();
-      await button(
-        page.getByRole("dialog").last(),
-        zh ? "关闭" : "Close",
-      ).click();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
