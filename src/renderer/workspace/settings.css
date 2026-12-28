@@ -35,7 +35,7 @@
 .preference-group,
 .application-updates,
 .update-toast,
-.capability-table-wrap {
+.capability-card {
   border: var(--hairline);
   border-radius: 12px;
   background: var(--surface);
@@ -1410,82 +1410,26 @@
 }
 
 /* Capability and speech settings. */
-.capability-table-wrap {
-  overflow: hidden;
-}
-.capability-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-.capability-table th {
-  text-align: left;
-}
-.capability-table thead th {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  padding: 10px 16px;
-  background: var(--soft);
-}
-.capability-table th:first-child {
-  width: 29%;
-}
-.capability-table tbody tr {
-  cursor: pointer;
-  border-top: var(--hairline);
-}
-.capability-table tbody tr:hover {
-  background: var(--soft);
-}
-.capability-table td {
-  padding: 10px 16px;
-}
-.capability-platform {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 11px 16px;
-  text-align: left;
-  font-size: 13px;
-  font-weight: 550;
-}
-.capability-mark {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-  background: var(--accent-light);
-  color: var(--muted);
-  flex: none;
-  font-size: 15px;
-}
-.capability-mark.xiaohongshu {
-  background: #fff0f2;
-  color: #df4a62;
-}
-.capability-mark.youtube {
-  background: #fff1f1;
-  color: #e65353;
-  font-size: 12px;
-}
-.capability-mark.reddit {
-  background: #fff3ec;
-  color: #dc7645;
-}
-.capability-points {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  font-size: 12px;
-  color: var(--positive);
-  line-height: 1.8;
-}
-.capability-empty {
-  color: var(--muted);
-}
+
+.capability-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,292px),1fr));gap:12px}
+.capability-card {padding:14px 16px 16px;min-width:0}
+.capability-card h3 {display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;margin-bottom:12px}
+.capability-mark {display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--soft);flex:none}
+.capability-mark svg {width:19px;height:19px}
+.capability-mark.xiaohongshu {background:#ff2746;color:white}
+.capability-mark.xiaohongshu svg {width:25px;height:25px}
+.capability-mark.youtube {color:#f03;background:light-dark(#fff1f1,#472427)}
+.capability-mark.reddit {color:#ff4500;background:light-dark(#fff1eb,#462c24)}
+.capability-mark.bilibili {color:light-dark(#0789bd,#60cbff);background:light-dark(#e8f7ff,#203745)}
+.capability-key,.capability-points {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.capability-key {font-size:12px;color:var(--muted);column-gap:14px;justify-content:flex-end}
+.capability-key span,.capability-points button {display:inline-flex;align-items:center;gap:6px}
+.capability-key span::before,.capability-points button::before {content:"";width:7px;height:7px;border:1px solid var(--hint);box-sizing:border-box;border-radius:50%;flex:none}
+.capability-key .is-ready::before,.capability-points .is-ready::before {background:var(--positive);border-color:var(--positive)}
+.capability-points button {color:var(--muted);background:var(--soft);border-radius:6px;font-size:12px;min-height:28px;padding:4px 9px;text-align:start;overflow-wrap:anywhere;max-width:100%}
+.capability-points .is-ready {background:var(--positive-bg);color:var(--body)}
+.capability-points button:hover {box-shadow:inset 0 0 0 1px var(--focus-edge);color:var(--ink)}
+@media(max-width:600px){.capability-points button {min-height:34px}.settings-section-head:has(.capability-key){flex-wrap:wrap;gap:8px}}
 .capability-modal {
   width: 620px;
 }
@@ -1512,19 +1456,6 @@
   font-size: 14px;
   font-weight: 550;
   line-height: 1.7;
-}
-.capability-setup-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--accent);
-  font-size: 12px;
-  flex: none;
-  padding: 6px 0 6px 10px;
-}
-.capability-setup-status svg {
-  width: 14px;
-  height: 14px;
 }
 .capability-requirements {
   display: grid;
@@ -1563,27 +1494,6 @@
   font-size: 12px;
 }
 @media (max-width: 600px) {
-  .capability-table th:first-child {
-    width: 38%;
-  }
-  .capability-table thead th,
-  .capability-table td {
-    padding: 15px 13px;
-  }
-  .capability-platform {
-    gap: 9px;
-    padding: 19px 13px;
-    font-size: 12px;
-  }
-  .capability-mark {
-    width: 27px;
-    height: 27px;
-    border-radius: 9px;
-    font-size: 13px;
-  }
-  .capability-points {
-    gap: 5px 10px;
-  }
   .capability-detail {
     padding: 2px 23px 25px;
   }

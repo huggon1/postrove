@@ -19,6 +19,7 @@ Use a 23 px page title, 14 px row titles, and 12–13 px secondary text. Group s
 
 | Trigger | English and Chinese | Source |
 | --- | --- | --- |
+| Capability cards | Configured / 已配置, Setup needed / 待配置 | Existing setup states in the legend and button names. Use filled and hollow dots, retain all existing capability labels and open requirements directly. |
 | Member row | Connect / 连接平台, Manage settings / 管理配置 | Existing connection action used as the row button name and tooltip according to availability. The platform, status and language names reuse existing account information. |
 | Preferences | Speech to text / 语音转文字, Model · 190 MB / 模型 · 190 MB | Existing section title and resource size. Show missing resources, progress and recovery actions only in their corresponding installation states. |
 | First launch with no topics | Start your first topic / 发起第一个话题, Background models / 后台模型, Add a member / 添加成员, Start a topic / 发起话题 | Existing topic, member and model setup actions. Show only the missing setup steps. |

@@ -1,6 +1,6 @@
 import { useSnapshot } from "../use-snapshot";
 import { useState } from "react";
-import { ArrowRight, Check } from "@phosphor-icons/react";
+import { Globe, Check } from "@phosphor-icons/react";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
 import type { CapabilityView } from "../../shared/capability-contracts";
@@ -17,6 +17,37 @@ import {
   type CapabilityPlatform,
   type CapabilityRequirement,
 } from "../workspace/capability-groups";
+
+import {
+  siX,
+  siXiaohongshu,
+  siYoutube,
+  siReddit,
+  siBilibili,
+  siGithub,
+} from "simple-icons";
+
+const logos = {
+  x: siX,
+  xiaohongshu: siXiaohongshu,
+  youtube: siYoutube,
+  reddit: siReddit,
+  bilibili: siBilibili,
+  github: siGithub,
+};
+function PlatformMark({ id }: { id: CapabilityPlatform["id"] }) {
+  return (
+    <span className={"capability-mark " + id} aria-hidden="true">
+      {id === "web" ? (
+        <Globe />
+      ) : (
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d={logos[id].path} />
+        </svg>
+      )}
+    </span>
+  );
+}
 
 export function CapabilitySettings({
   workspace,
@@ -91,8 +122,7 @@ export function CapabilitySettings({
       }
       return;
     }
-    setGroupName(undefined);
-    setSelected(undefined);
+    closePlatform();
     if (requirement.id === "model") onSection("models");
     else if (requirement.id === "speech") {
       onSection("preferences");
@@ -141,9 +171,14 @@ export function CapabilitySettings({
                   </small>
                 )}
             </span>
-            {requirement.id === "account" && selected?.id === "bilibili" && (
-              <PlatformHomeButton connectionId="bilibili" onError={setError} />
-            )}
+            {requirement.ready &&
+              requirement.id === "account" &&
+              selected?.id === "bilibili" && (
+                <PlatformHomeButton
+                  connectionId="bilibili"
+                  onError={setError}
+                />
+              )}
             {requirement.ready ? (
               <Check className="is-ready" aria-label={t("已配置")} />
             ) : (
@@ -174,125 +209,86 @@ export function CapabilitySettings({
   }
   return (
     <>
-      <SectionHeading title={t("能力地图")} />
-      {error && (
-        <p className="inline-error" role="alert">
-          {error}
-        </p>
-      )}
-      {Object.values(platformStatus).some((item) => item.state === "error") &&
+      <SectionHeading
+        title={t("能力地图")}
+        action={
+          <div className="capability-key">
+            <span className="is-ready">{t("已配置")}</span>
+            <span>{t("待配置")}</span>
+          </div>
+        }
+      />
+
+      {(error ||
+        Object.values(platformStatus).some((item) => item.state === "error")) &&
         !selected && (
           <div className="platform-status-feedback">
             <p className="inline-error" role="alert">
-              {t("状态读取失败")}
+              {error || t("状态读取失败")}
             </p>
             <button className="text-button" onClick={reloadStatus}>
               {t("重新加载")}
             </button>
           </div>
         )}
-      {!view ? (
+      {!view && !error ? (
         <p role="status">{t("正在读取…")}</p>
       ) : (
-        <div className="capability-table-wrap">
-          <table className="capability-table">
-            <thead>
-              <tr>
-                <th>{t("平台")}</th>
-                <th>{t("当前能力")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {capabilityPlatforms.map((platform) => {
-                const groups = capabilityGroups(
-                  platform,
-                  view,
-                  !!signedIn(platform),
-                  workspace.members?.enabled || [],
-                );
-                const ready = groups.filter((group) => group.ready);
-                return (
-                  <tr key={platform.id} onClick={() => setSelected(platform)}>
-                    <th scope="row">
+        view && (
+          <div className="capability-grid">
+            {capabilityPlatforms.map((platform) => {
+              const groups = capabilityGroups(
+                platform,
+                view,
+                !!signedIn(platform),
+                workspace.members?.enabled || [],
+              );
+              return (
+                <section
+                  key={platform.id}
+                  className="capability-card"
+                  aria-label={t(platform.name)}
+                >
+                  <h3>
+                    <PlatformMark id={platform.id} />
+                    {t(platform.name)}
+                  </h3>
+                  <div className="capability-points">
+                    {groups.map((group) => (
                       <button
-                        className="capability-platform"
-                        onClick={() => setSelected(platform)}
+                        key={group.name}
+                        className={group.ready ? "is-ready" : ""}
+                        aria-label={
+                          t(group.name) +
+                          " · " +
+                          t(group.ready ? "已配置" : "待配置")
+                        }
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setSelected(platform);
+                          setGroupName(group.name);
+                        }}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`capability-mark ${platform.id}`}
-                        >
-                          {platform.mark}
-                        </span>
-                        <span>{t(platform.name)}</span>
+                        {t(group.name)}
                       </button>
-                    </th>
-                    <td>
-                      <div className="capability-points">
-                        {ready.length ? (
-                          ready.map((group) => (
-                            <span key={group.name}>{t(group.name)}</span>
-                          ))
-                        ) : (
-                          <span className="capability-empty">
-                            {t("待配置")}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {selected && (
-        <Modal
-          label={t(selected.name)}
-          className="connection-modal capability-modal"
-          onClose={closePlatform}
-        >
-          <ModalHeader title={t(selected.name)} onClose={closePlatform} />
-          <div className="capability-detail">
-            {(error || accountReadError) && (
-              <div className="platform-status-feedback">
-                <p className="inline-error" role="alert">
-                  {error || accountReadError}
-                </p>
-                <button className="text-button" onClick={reloadStatus}>
-                  {t("重新加载")}
-                </button>
-              </div>
-            )}
-            {selectedGroups.map((group) => (
-              <section className="capability-group" key={group.name}>
-                <div className="capability-group-head">
-                  <h3>{t(group.name)}</h3>
-                  <button
-                    className={`capability-setup-status ${group.ready ? "is-ready" : ""}`}
-                    aria-label={`${t(group.name)} · ${t(group.ready ? "已配置" : "待配置")}`}
-                    aria-haspopup="dialog"
-                    onClick={() => setGroupName(group.name)}
-                  >
-                    {t(group.ready ? "已配置" : "待配置")}
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                </div>
-              </section>
-            ))}
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
-        </Modal>
+        )
       )}
       {selected && selectedGroup && (
         <Modal
           label={t(selectedGroup.name)}
           className="connection-modal capability-modal capability-setup-modal"
-          onClose={() => setGroupName(undefined)}
+          onClose={closePlatform}
         >
           <ModalHeader
-            title={t(selectedGroup.name)}
-            onClose={() => setGroupName(undefined)}
+            leading={<PlatformMark id={selected.id} />}
+            title={t(selected.name) + " · " + t(selectedGroup.name)}
+            onClose={closePlatform}
           />
           <div className="capability-detail">
             {[false, true].map((ready) => {

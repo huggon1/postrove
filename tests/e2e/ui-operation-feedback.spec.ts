@@ -213,17 +213,18 @@ test("account and speech read failures retain recovery controls and expert disab
       );
       await page.keyboard.press("Escape");
       await button(page, "能力地图").click();
-      await page.locator(".capability-platform").first().click();
-      await page.locator(".capability-setup-status").first().click();
+      await page.locator(".capability-points button").first().click();
       const requirements = page.getByRole("dialog").last();
       await expect(requirements.getByRole("alert")).toHaveText("状态读取失败");
       await setFailure("failAccounts", false);
       await button(requirements, "重新加载").click();
       await expect(requirements.getByRole("alert")).toHaveCount(0);
       await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await button(page, "Bilibili").click();
-      await page.locator(".capability-setup-status").last().click();
+      await page
+        .getByRole("region", { name: "Bilibili" })
+        .getByRole("button")
+        .last()
+        .click();
       const biliRequirements = page.getByRole("dialog").last();
       await expect(biliRequirements).toContainText(
         "Fictional Bilibili account",
@@ -236,7 +237,7 @@ test("account and speech read failures retain recovery controls and expert disab
         "Fictional Bilibili account",
       );
       await page.keyboard.press("Escape");
-      const biliPlatform = page.getByRole("dialog").last();
+      const biliPlatform = page.locator(".settings-content");
       await expect(biliPlatform.getByRole("alert")).toHaveText("状态读取失败");
       await setFailure("failBilibili", false);
       await button(biliPlatform, "重新加载").click();

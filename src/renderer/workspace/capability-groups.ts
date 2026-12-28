@@ -8,17 +8,15 @@ import {
 import type { CapabilityView } from "../../shared/capability-contracts";
 import { sourceProfiles } from "../../shared/source-profiles";
 
-const marks = { x: "𝕏", xiaohongshu: "红", youtube: "▶", reddit: "r" };
 export const capabilityPlatforms = [
   ...advisorRoutes.map(({ platform: id, connectionId: connection }) => ({
     id,
     connection,
     name: sourceProfiles[id].name,
-    mark: marks[id],
   })),
-  { id: "github", name: "GitHub", mark: "⌘" },
-  { id: "bilibili", name: "Bilibili", mark: "哔" },
-  { id: "web", name: "其他网页", mark: "↗" },
+  { id: "github", name: "GitHub" },
+  { id: "bilibili", name: "Bilibili" },
+  { id: "web", name: "其他网页" },
 ] as const;
 export type CapabilityPlatform = (typeof capabilityPlatforms)[number];
 export interface CapabilityRequirement {
