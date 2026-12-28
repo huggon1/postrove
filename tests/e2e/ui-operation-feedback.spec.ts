@@ -243,7 +243,7 @@ test("account and speech read failures retain recovery controls and expert disab
       await expect(biliPlatform.getByRole("alert")).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
-    await button(page, english ? "Speech to text" : "语音转文字").click();
+    await button(page, english ? "Preferences" : "偏好设置").click();
     const speech = page.locator(".speech-install-card");
     await expect(speech.getByRole("status")).toHaveText(
       english ? "Read failed" : "读取失败",

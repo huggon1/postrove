@@ -1,9 +1,9 @@
 .settings-nav {
-  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin;
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
   white-space: nowrap; padding-bottom: 9px; margin-bottom: 15px;
 }
 .settings-nav button {
-  flex: none; display: flex; align-items: center; gap: 7px; padding: 10px 12px;
+  flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 12px;
   font-size: 13px; color: var(--muted); border-radius: 8px; text-align: left;
 }
 .settings-nav svg { width: 17px; height: 17px }
@@ -11,15 +11,15 @@
 .settings-nav button[aria-current] { background: var(--accent-light); color: var(--ink); font-weight: 550 }
 .settings-section-head {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 16px; padding: 7px 0 20px; min-height: 60px;
+  gap: 16px; padding: 0 0 16px; min-height: 52px;
 }
-.settings-section-head h2 { font-size: 20px; letter-spacing: -.025em; font-weight: 600 }
+.settings-section-head h2 { font-size: var(--page-title); letter-spacing: -.025em; font-weight: 600 }
 @media (min-width: 936px) {
   .page[data-page=settings] .main-column { max-width: 850px }
   .topbar:not(.collapsed) + .page .settings-nav {
     position: fixed; z-index: 6; inset: 267px auto 113px 0; width: var(--rail);
     padding: 8px 15px; margin: 0; flex-direction: column; gap: 2px;
-    overflow: auto; -webkit-app-region: no-drag;
+    overflow: auto; scrollbar-width: thin; -webkit-app-region: no-drag;
   }
   .settings-nav button:hover { background: var(--hover) }
   .settings-nav button[aria-current] { background: var(--selected) }
@@ -28,25 +28,19 @@
   .topbar:not(.collapsed) + .page .settings-nav { top: 225px }
 }
 /* The same card surface across settings pages. */
-.inbox-card,
-.settings-member-card,
+.inbox-connections,
+.settings-members,
 .settings-empty,
 .model-connection-card,
 .preference-group,
 .application-updates,
 .update-toast,
-.capability-table-wrap,
-.speech-install-card {
+.capability-table-wrap {
   border: var(--hairline);
   border-radius: 12px;
   background: var(--surface);
 }
 
-.inbox-connections {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 21px;
-}
 .connection-pill {
   display: inline-flex;
   align-items: center;
@@ -67,17 +61,17 @@
   width: 820px;
 }
 .connection-modal .modal-top {
-  padding: 13px 24px;
-  min-height: 62px;
+  padding: 9px 20px;
+  min-height: 54px;
 }
 .member-detail {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
-  min-height: 450px;
+  min-height: 364px;
   overflow: auto;
 }
 .connection-identity {
-  padding: 37px 28px;
+  padding: 24px 20px;
   background: var(--sidebar);
   display: flex;
   align-items: flex-start;
@@ -85,14 +79,14 @@
   border-right: var(--hairline);
 }
 .connection-identity > .avatar {
-  height: 64px;
-  width: 64px;
-  font-size: 28px;
+  height: 48px;
+  width: 48px;
+  font-size: 22px;
   border-radius: 12px;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 .connection-identity h3 {
-  font-size: 23px;
+  font-size: 19px;
   font-weight: 600;
   margin-bottom: 8px;
 }
@@ -104,22 +98,21 @@
   height: 1px;
   background: var(--line);
   width: 100%;
-  margin: 28px 0 21px;
+  margin: 18px 0 16px;
 }
 .connection-identity .identity-status {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
-  line-height: 1.7;
+  font-size: 12px;
+  line-height: 1.6;
 }
-.shared-adapter-card > header > button svg,
 .identity-status svg {
   width: 14px;
   height: 14px;
 }
 .member-workspace {
-  padding: 32px 36px;
+  padding: 22px 24px;
   min-width: 0;
 }
 
@@ -130,45 +123,9 @@
 /* One platform-AI configuration supplies its language experts. */
 .shared-member-catalog {
   overflow: auto;
-  padding: 5px 28px 18px;
+  padding: 4px 20px 12px;
   display: grid;
   background: var(--surface);
-}
-.shared-adapter-card { padding: 15px 0 }
-.shared-adapter-card + .shared-adapter-card { border-top: var(--hairline) }
-.shared-adapter-card > header {
-  display: grid;
-  grid-template-columns: 43px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 13px;
-  margin: 0 0 12px;
-}
-.shared-adapter-card > header .avatar {
-  width: 43px;
-  height: 43px;
-  border-radius: 8px;
-  font-size: 19px;
-}
-.adapter-heading h3 {
-  font-size: 17px;
-  font-weight: 620;
-}
-.adapter-heading p {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 5px 0 0;
-}
-.shared-adapter-card > header > button {
-  font-size: 12px;
-  min-height: 36px;
-  padding: 8px 12px;
-  white-space: nowrap;
-}
-.shared-adapter-card > header > button.primary { background: var(--accent-light); color: var(--accent) }
-.shared-adapter-card > header > button.primary:hover { background: var(--accent); color: var(--on-accent) }
-.shared-adapter-card .connection-pill {
-  margin-right: 6px;
-  white-space: nowrap;
 }
 .expert-picker-label {
   display: block;
@@ -214,10 +171,6 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.expert-option small {
-  font-size: 11px;
-  color: var(--muted);
-}
 .expert-language-symbol {
   display: grid;
   place-items: center;
@@ -262,7 +215,7 @@
   gap: 18px;
 }
 .member-workspace > .expert-route-list {
-  margin: 25px 0 18px;
+  margin: 16px 0;
 }
 .role-language-route {
   display: grid;
@@ -297,54 +250,17 @@
   height: 15px;
   color: var(--strong-line);
 }
-.settings-members > button strong,
 .aside-person strong {
   line-height: 1.6;
 }
 @media (max-width: 600px) {
-  .shared-member-catalog {
-    padding: 22px 17px 30px;
-    gap: 17px;
-  }
-  .shared-adapter-card {
-    padding: 19px 16px;
-    border-radius: 12px;
-  }
-  .shared-adapter-card > header {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
-    column-gap: 11px;
-    row-gap: 8px;
-    margin-bottom: 23px;
-  }
-  .shared-adapter-card > header .avatar {
-    height: 36px;
-    width: 36px;
-    font-size: 16px;
-  }
-  .adapter-heading h3 {
-    font-size: 16px;
-  }
-  .shared-adapter-card > header > button {
-    font-size: 11px;
-    grid-column: 3;
-    grid-row: 1;
-    padding: 8px 10px;
-    gap: 5px;
-  }
-  .shared-adapter-card .connection-pill {
-    grid-column: 2/4;
-    grid-row: 2;
-    font-size: 11px;
-  }
+  .shared-member-catalog { padding: 0 16px 16px }
   .expert-options {
     gap: 8px;
   }
   .expert-option {
     padding: 13px 10px;
     gap: 8px;
-  }
-  .expert-option small {
-    font-size: 9px;
   }
   .expert-language-symbol {
     width: 26px;
@@ -374,10 +290,10 @@
   min-width: 0;
 }
 .small-primary {
-  min-height: 38px;
-  padding: 9px 14px;
-  font-size: 12px;
-  border-radius: 22px;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: 8px;
 }
 .modal-title {
   display: flex;
@@ -390,26 +306,6 @@
 }
 .modal-title > .icon-button {
   margin-left: -5px;
-}
-.inbox-connections > section {
-  min-width: 0;
-}
-.inbox-card {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 27px 26px 0;
-  text-align: left;
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s;
-}
-.inbox-card:hover {
-  box-shadow: 0 14px 32px #0000000c;
-  transform: translateY(-2px);
 }
 .channel-symbol {
   display: grid;
@@ -428,118 +324,10 @@
 .channel-symbol.feishu {
   background: light-dark(#eff1ff, #292f46);
 }
-.inbox-card h3 {
-  font-size: 23px;
-  font-weight: 620;
-  letter-spacing: -0.5px;
-  margin: 0 0 12px;
-}
-.inbox-card .connection-pill {
-  margin-bottom: 12px;
-}
-.inbox-identity {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 10px;
-  overflow-wrap: anywhere;
-}
-.inbox-card-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  border-top: var(--hairline);
-  color: var(--accent);
-  font-size: 12px;
-  padding: 19px 0;
-  margin-top: auto;
-  gap: 18px;
-}
 .secret-input svg,
 .inbox-card-bottom svg {
   width: 17px;
   height: 17px;
-}
-/* The row owns the surface. The two account actions sit beside its main button. */
-.settings-members {
-  display: grid;
-  gap: 14px;
-}
-.settings-member-card {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding-right: 16px;
-}
-.settings-member-card > button:first-child {
-  flex: 1;
-  gap: 16px;
-}
-.settings-members > button,
-.settings-member-card > button:first-child {
-  display: flex;
-  align-items: center;
-  border-radius: 12px;
-  padding: 23px;
-  text-align: left;
-  min-width: 0;
-}
-.settings-members > button:hover,
-.settings-member-card:hover {
-  border-color: var(--strong-line);
-}
-.settings-member-card > button:first-child > span:nth-child(2) {
-  display: grid;
-  gap: 5px;
-  flex: 1;
-  min-width: 0;
-}
-.settings-members strong {
-  font-size: 14px;
-  font-weight: 550;
-}
-.settings-members small {
-  font-size: 12px;
-  color: var(--muted);
-}
-.settings-members > button > svg:last-child,
-.settings-member-card > button:first-child > svg:last-child {
-  width: 17px;
-  height: 17px;
-  color: var(--muted);
-  margin-left: auto;
-}
-.settings-expert-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.settings-expert-tags:empty {
-  display: none;
-}
-.settings-expert-tags i {
-  font-size: 11px;
-  font-style: normal;
-  padding: 4px 7px;
-  border-radius: 6px;
-  background: var(--accent-light);
-  color: var(--muted);
-}
-.settings-members > .add-member-card {
-  color: var(--muted);
-  border: 1px dashed var(--line);
-  background: var(--soft);
-  gap: 14px;
-}
-.add-connection-symbol {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 43px;
-  border-radius: 8px;
-  background: var(--line);
 }
 .settings-empty {
   display: flex;
@@ -547,7 +335,7 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: 45px 24px;
+  padding: 32px 20px;
 }
 .settings-empty > svg {
   width: 32px;
@@ -565,7 +353,7 @@
   grid-auto-columns: 1fr;
   list-style: none;
   padding: 0;
-  margin: 0 0 30px;
+  margin: 0 0 20px;
   gap: 14px;
 }
 .setup-steps li {
@@ -680,10 +468,6 @@
   margin-top: 24px;
   flex-wrap: wrap;
 }
-.config-actions.vertical {
-  align-items: stretch;
-  flex-direction: column;
-}
 .platform-account-notice {
   display: flex;
   align-items: flex-start;
@@ -716,8 +500,8 @@
 .config-field {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  margin-top: 20px;
+  gap: 6px;
+  margin-top: 16px;
   min-width: 0;
 }
 .config-field > :is(span, label) {
@@ -733,14 +517,14 @@
   background: var(--surface);
   border: var(--hairline);
   border-radius: 8px;
-  padding: 12px 14px;
+  padding: 7px 10px;
   width: 100%;
   font-size: 13px;
   line-height: 1.6;
   color: var(--ink);
 }
 .config-field :is(input, select) {
-  min-height: 44px;
+  min-height: 36px;
 }
 .config-field :is(input, select, textarea):focus {
   outline: none;
@@ -758,7 +542,7 @@
 }
 :is(.compact-body, .model-workspace, .setup-stage) > .full-width,
 .config-field + .full-width {
-  margin-top: 26px;
+  margin-top: 18px;
 }
 .secret-input {
   position: relative;
@@ -776,7 +560,7 @@
 }
 .connection-modal .full-width {
   font-size: 12px;
-  min-height: 44px;
+  min-height: 36px;
 }
 .setup-footer {
   display: flex;
@@ -784,8 +568,8 @@
   justify-content: space-between;
   gap: 16px;
   border-top: var(--hairline);
-  margin-top: 28px;
-  padding-top: 17px;
+  margin-top: 20px;
+  padding-top: 12px;
 }
 .setup-footer > .text-button:last-child {
   margin-left: auto;
@@ -850,7 +634,7 @@
 }
 .model-workspace,
 .bot-workspace {
-  padding: 30px 44px;
+  padding: 20px 24px;
   overflow: auto;
   min-height: 0;
   overscroll-behavior: contain;
@@ -862,7 +646,7 @@
   margin: 0;
 }
 .setup-stage h3 {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.5px;
   line-height: 1.5;
@@ -1108,8 +892,8 @@
 .model-connection-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding: 20px;
+  gap: 12px;
+  padding: 16px;
 }
 .model-connection-card.current {
   border-color: var(--strong-line);
@@ -1262,14 +1046,14 @@
 
 /* Preferences and updates. */
 .preference-group {
-  padding: 0 25px;
+  padding: 0 16px;
 }
 .preference-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 23px 0;
+  padding: 12px 0;
   border-bottom: var(--hairline);
   font-size: 13px;
 }
@@ -1295,13 +1079,13 @@
   background: var(--soft);
 }
 .application-updates {
-  padding: 26px;
+  padding: 18px;
 }
 .application-updates .update-heading {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 .update-heading img {
   border-radius: 8px;
@@ -1469,61 +1253,13 @@
     width: 15px;
   }
   .settings-section-head {
-    padding: 12px 0 22px;
+    padding: 4px 0 12px;
   }
   .settings-section-head h2 {
     font-size: 23px;
   }
   .settings-section-head .small-primary {
     padding: 9px 12px;
-  }
-  .inbox-connections {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
-  .inbox-card {
-    display: grid;
-    grid-template-columns: 48px minmax(0, 1fr);
-    padding: 22px 22px 0;
-    column-gap: 17px;
-  }
-  .inbox-card .channel-symbol {
-    width: 48px;
-    height: 48px;
-    grid-row: 1/4;
-    margin: 0 0 20px;
-  }
-  .inbox-card .channel-symbol svg {
-    width: 26px;
-    height: 26px;
-  }
-  .inbox-card h3 {
-    font-size: 21px;
-    margin-bottom: 9px;
-  }
-  .inbox-card .connection-pill {
-    margin-bottom: 9px;
-  }
-  .inbox-card-bottom {
-    grid-column: 1/-1;
-    margin-top: 10px;
-    padding: 17px 0;
-  }
-  .inbox-identity {
-    grid-column: 2;
-  }
-  .settings-members > button {
-    padding: 20px 17px;
-  }
-  .settings-members > button,
-  .settings-member-card > button:first-child {
-    flex-wrap: wrap;
-  }
-  .settings-members .connection-pill {
-    font-size: 11px;
-  }
-  .settings-members strong {
-    font-size: 13px;
   }
   .connection-modal {
     height: 100dvh;
@@ -1689,7 +1425,7 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
-  padding: 17px 23px;
+  padding: 10px 16px;
   background: var(--soft);
 }
 .capability-table th:first-child {
@@ -1703,14 +1439,14 @@
   background: var(--soft);
 }
 .capability-table td {
-  padding: 19px 23px;
+  padding: 10px 16px;
 }
 .capability-platform {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 21px 23px;
+  padding: 11px 16px;
   text-align: left;
   font-size: 13px;
   font-weight: 550;
@@ -1754,11 +1490,11 @@
   width: 620px;
 }
 .capability-detail {
-  padding: 5px 29px 25px;
+  padding: 4px 20px 16px;
   overflow: auto;
 }
 .capability-group {
-  padding: 23px 0;
+  padding: 12px 0;
   border-bottom: var(--hairline);
 }
 .speech-install-head,
@@ -1811,47 +1547,6 @@
   width: 16px;
   height: 16px;
 }
-.speech-install-card {
-  padding: 25px;
-  max-width: 640px;
-}
-.speech-install-head {
-  font-size: 14px;
-}
-.speech-install-head strong {
-  font-weight: 550;
-}
-.speech-install-head > span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.speech-install-resources {
-  margin: 23px 0 0;
-}
-.speech-install-resources > div {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 20px 0;
-  border-top: var(--hairline);
-}
-.speech-install-resources dt {
-  font-size: 13px;
-  flex: 1;
-  color: var(--muted);
-}
-.speech-install-resources dt small {
-  display: block;
-  font-size: 12px;
-  margin-top: 7px;
-}
-.speech-install-resources dd {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
 .speech-install-progress {
   margin: 12px 0;
 }
@@ -1862,7 +1557,7 @@
 .speech-install-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 23px;
+  margin-top: 8px;
 }
 .speech-install-actions button {
   font-size: 12px;
@@ -1892,12 +1587,6 @@
   .capability-detail {
     padding: 2px 23px 25px;
   }
-  .speech-install-card {
-    padding: 20px;
-  }
-  .speech-install-resources > div {
-    gap: 12px;
-  }
 }
 
 .platform-account-name {
@@ -1913,17 +1602,6 @@
   display: block;
 }
 @media (max-width: 660px) {
-  .settings-member-card {
-    padding-right: 8px;
-  }
-  .settings-member-card > button:first-child {
-    padding: 18px 10px;
-    gap: 10px;
-  }
-  .settings-member-card .connection-pill {
-    display: none;
-  }
-
   .connection-identity > h3 {
     grid-column: 2;
     grid-row: 1;
@@ -1984,4 +1662,68 @@
   cursor: pointer;
   font-size: 13px;
   padding: 8px 0;
+}
+
+/* A full row opens details. Independent switches and account tools stay above its hit area. */
+.settings-members, .inbox-connections { padding-inline: 16px }
+.settings-member-card + .settings-member-card,
+.shared-adapter-card + .shared-adapter-card,
+.inbox-connections > section + section { border-top: var(--hairline) }
+.member-row, .inbox-card {
+  display: flex; align-items: center; gap: 12px; min-height: 64px;
+  width: 100%; position: relative; padding: 10px 0; text-align: left;
+}
+.member-row-main { display:flex; align-items:center; gap:12px; min-width:0; flex:1; text-align:left }
+.member-row-main::after { content:""; position:absolute; inset:0 }
+.member-row-main:active:enabled { transform:none }
+.member-row .avatar, .inbox-card .channel-symbol { width:34px; height:34px; flex:none; margin:0; border-radius:9px }
+.inbox-card .channel-symbol svg { width:20px; height:20px }
+.member-name { min-width:0; display:grid; gap:2px }
+.member-name strong, .inbox-card h3, .speech-install-head h3 { font-size:14px; font-weight:600 }
+.member-name small, .inbox-identity, .speech-install-head small { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+.member-row .connection-pill { white-space:nowrap; min-width:5em; justify-content:flex-end }
+.member-chevron, .inbox-card-bottom svg { width:16px; height:16px; color:var(--muted); flex:none }
+.member-row:has(.member-row-main:hover) .member-chevron, .inbox-card:hover .inbox-card-bottom svg { color:var(--ink); transform:translateX(2px) }
+.member-row-main:focus-visible { outline: none }
+.member-row-main:focus-visible::after { outline: 2px solid var(--accent); border-radius:8px }
+.member-row:has(.member-row-main:hover), .inbox-card:hover { background:var(--soft); box-shadow:8px 0 var(--soft), -8px 0 var(--soft) }
+.member-languages, .member-languages .expert-options { display:flex; flex-wrap:wrap; gap:6px }
+.member-languages:empty, .member-languages:not(:has(.expert-option, .enabled-language)), .member-languages .expert-picker-label, .member-languages .expert-language-symbol { display:none }
+.enabled-language { color:var(--muted); background:var(--soft); font-size:12px; border-radius:6px; padding:3px 7px }
+.member-languages .expert-option, .member-row .platform-account-actions { position:relative; z-index:1 }
+.member-languages .expert-option { padding:5px 8px; min-height:32px; gap:6px }
+.member-languages .expert-option-check { width:16px; height:16px }
+.member-languages .expert-option[aria-checked=true] b { color:var(--ink) }
+.member-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.member-actions .platform-account-notice, .member-actions .inline-error { flex-basis:100% }
+.inbox-card { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; row-gap:2px }
+.inbox-identity { grid-column:2; grid-row:2 }
+.inbox-card-bottom { display:flex; align-items:center; gap:8px; color:var(--body); font-size:13px }
+.speech-install-card { padding:14px 0; scroll-margin:16px }
+.speech-install-head { gap:12px; justify-content:flex-start }
+.speech-install-head > svg { width:18px; height:18px; color:var(--muted); flex:none }
+.speech-install-head > span { margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap }
+.speech-install-head small { display:block; margin-top:3px }
+.speech-install-card .inline-error { margin-top:8px; font-size:13px }
+@media (max-width:720px) {
+  .member-row { flex-wrap:wrap; gap:8px }
+  .member-row-main { gap:8px }
+  .member-languages { order:5; flex-basis:100%; padding-left:42px }
+  .settings-members, .inbox-connections { padding-inline:12px }
+  .inbox-card { gap:6px 8px; grid-template-columns:auto 1fr auto }
+  .inbox-card .connection-pill { grid-column:2; grid-row:2 }
+  .inbox-card-bottom, .inbox-card .channel-symbol { grid-row:1/3 }
+  .inbox-card-bottom { grid-column:3 }
+  .inbox-identity { grid-row:3; grid-column:2/-1 }
+}
+
+@media (min-width: 601px) {
+  .speech-install-card { display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:16px }
+  .speech-install-actions { grid-column:2; grid-row:1; margin:0 }
+  .speech-install-progress, .speech-install-card .inline-error { grid-column:1/-1 }
+}
+@media (max-width: 480px) {
+  .settings-member-card .member-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto }
+  .settings-member-card .member-languages { grid-row:2; grid-column:1; padding:0 }
+  .settings-member-card .platform-account-actions { grid-row:2; grid-column:2/-1; justify-self:end }
 }

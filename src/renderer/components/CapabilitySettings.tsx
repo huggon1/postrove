@@ -94,8 +94,14 @@ export function CapabilitySettings({
     setGroupName(undefined);
     setSelected(undefined);
     if (requirement.id === "model") onSection("models");
-    else if (requirement.id === "speech") onSection("speech");
-    else if (requirement.id === "reader") onSection("about");
+    else if (requirement.id === "speech") {
+      onSection("preferences");
+      requestAnimationFrame(() => {
+        const row = document.getElementById("speech-settings");
+        row?.scrollIntoView({ block: "nearest" });
+        row?.focus({ preventScroll: true });
+      });
+    } else if (requirement.id === "reader") onSection("about");
     else onMember("connection" in selected ? selected.connection : undefined);
   }
   const accountReadError =

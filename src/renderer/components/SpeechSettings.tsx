@@ -4,7 +4,7 @@ import { bridge } from "../bridge";
 import { t } from "../i18n";
 import type { SpeechInstallView } from "../../shared/capability-contracts";
 import type { SpeechIssueCode } from "../../shared/speech-contracts";
-import { SectionHeading } from "../workspace/forms";
+import { Microphone } from "@phosphor-icons/react";
 
 const activeStates = new Set(["preparing", "downloading", "verifying"]);
 const errors: Partial<Record<SpeechIssueCode, string>> = {
@@ -18,14 +18,6 @@ const errors: Partial<Record<SpeechIssueCode, string>> = {
   storage_failed: "模型保存失败，请检查磁盘空间",
 };
 export function SpeechSettings() {
-  return (
-    <>
-      <SectionHeading title={t("语音转文字")} />
-      <SpeechInstallCard />
-    </>
-  );
-}
-export function SpeechInstallCard() {
   const [view, setView] = useState<SpeechInstallView>();
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
@@ -94,6 +86,8 @@ export function SpeechInstallCard() {
   const progress = Math.floor((downloaded / total) * 100);
   return (
     <section
+      id="speech-settings"
+      tabIndex={-1}
       className="speech-install-card"
       aria-label={t("本地转写")}
       data-install-state={
@@ -101,7 +95,27 @@ export function SpeechInstallCard() {
       }
     >
       <div className="speech-install-head">
-        <strong>{t("本地转写")}</strong>
+        <Microphone />
+        <div>
+          <h3>{t("语音转文字")}</h3>
+          {view && view.state !== "ready" && (
+            <small>
+              {view.state === "downloading" ? (
+                `${progress}% · ${(downloaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB`
+              ) : view.readiness.runtime === "unsupported" ? (
+                t("当前系统暂未提供")
+              ) : view.readiness.runtime === "invalid" ? (
+                t("校验失败")
+              ) : view.readiness.runtime !== "ready" ? (
+                <>
+                  Whisper small · {t("模型 · 190 MB")} · {t("组件缺失")}
+                </>
+              ) : (
+                <>Whisper small · {t("模型 · 190 MB")}</>
+              )}
+            </small>
+          )}
+        </div>
         <span
           className={view?.state === "ready" ? "is-ready" : ""}
           role="status"
@@ -109,42 +123,6 @@ export function SpeechInstallCard() {
           {t(status)}
         </span>
       </div>
-      <dl className="speech-install-resources">
-        <div>
-          <dt>{t("转写组件")}</dt>
-          <dd>
-            {!view
-              ? "—"
-              : t(
-                  view.readiness.runtime === "ready"
-                    ? "已就绪"
-                    : view.readiness.runtime === "unsupported"
-                      ? "当前系统暂未提供"
-                      : view.readiness.runtime === "invalid"
-                        ? "校验失败"
-                        : "组件缺失",
-                )}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            Whisper small<small>{t("模型 · 190 MB")}</small>
-          </dt>
-          <dd>
-            {view?.state === "downloading"
-              ? `${progress}% · ${(downloaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB`
-              : t(
-                  view?.state === "verifying"
-                    ? "校验中"
-                    : view?.readiness.model === "ready"
-                      ? "已就绪"
-                      : view?.readiness.model === "invalid"
-                        ? "校验失败"
-                        : "待下载",
-                )}
-          </dd>
-        </div>
-      </dl>
       {active && (
         <div className="speech-install-progress">
           {view.state === "downloading" ? (
@@ -176,7 +154,7 @@ export function SpeechInstallCard() {
           </button>
         </div>
       )}
-      {view && view.state !== "ready" && (
+      {view && !readError && view.state !== "ready" && (
         <div className="speech-install-actions">
           <button
             className={active ? "secondary" : "primary"}

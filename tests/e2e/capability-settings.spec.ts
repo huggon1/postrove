@@ -190,6 +190,13 @@ test("capability settings show real readiness and route missing speech setup in 
       ).toBeVisible();
       const speech = page.locator(".speech-install-card");
       await expect(speech).not.toHaveAttribute("data-install-state", "loading");
+      await expect(speech).toBeFocused();
+      const nav = page.locator(".settings-nav");
+      await expect(button(nav, copy.preferences)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(button(nav, copy.speech)).toHaveCount(0);
       await expect(speech).toContainText("Whisper small");
       await expect(speech).toContainText("190 MB");
       await expect(speech.getByRole("button")).toHaveCount(1);

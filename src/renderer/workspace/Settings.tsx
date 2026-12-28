@@ -1,9 +1,6 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowRight,
   SquaresFour,
-  Microphone,
-  Plus,
   Desktop,
   GearSix,
   Globe,
@@ -18,15 +15,11 @@ import { TelegramSettings } from "../components/TelegramSettings";
 import { FeishuSettings } from "../components/FeishuSettings";
 import { bridge } from "../bridge";
 import { selectLanguage, t } from "../i18n";
-import { Avatar } from "./ui";
+import { MemberRow, memberConnections } from "./Members";
 import { SectionHeading } from "./forms";
 import { PlatformHomeButton } from "./PlatformHomeButton";
-import { usePlatformStatus, platformStatusLabel } from "./use-platform-status";
-import {
-  advisors,
-  advisorById,
-  platformConnections,
-} from "../../shared/advisor-contracts";
+import { usePlatformStatus } from "./use-platform-status";
+import { advisors } from "../../shared/advisor-contracts";
 import type { Workspace } from "./use-workspace";
 import type { ReactNode } from "react";
 
@@ -35,7 +28,6 @@ const sections = [
   { id: "connections", label: "收件连接", icon: LinkSimple },
   { id: "members", label: "AI 成员", icon: Users },
   { id: "models", label: "后台模型", icon: Sparkle },
-  { id: "speech", label: "语音转文字", icon: Microphone },
   { id: "preferences", label: "偏好设置", icon: GearSix },
   { id: "about", label: "关于", icon: Globe },
 ] as const;
@@ -59,6 +51,12 @@ export function Settings({
   onReading(): void;
   updateSection: ReactNode;
 }) {
+  const navigation = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    navigation.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [section, workspace.preferences.language]);
   const [error, setError] = useState("");
   const [homeError, setHomeError] = useState("");
   const [platformStatus, , reloadStatus] = usePlatformStatus(
@@ -83,7 +81,7 @@ export function Settings({
   }
   return (
     <div className="settings-layout">
-      <nav className="settings-nav" aria-label={t("设置分类")}>
+      <nav ref={navigation} className="settings-nav" aria-label={t("设置分类")}>
         {sections.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -106,7 +104,6 @@ export function Settings({
             onMember={onMember}
           />
         )}
-        {section === "speech" && <SpeechSettings />}
         {section === "connections" && (
           <>
             <SectionHeading title={t("收件连接")} />
@@ -165,83 +162,46 @@ export function Settings({
               </p>
             )}
             <div className="settings-members">
-              {platformConnections
-                .map((connection) => ({
-                  ...advisorById(connection.advisorId),
-                  source: connection.source,
-                }))
-                .filter(
-                  (connection) =>
-                    platformStatus[connection.connectionId]?.signedIn ||
-                    workspace.members?.enabled.some(
-                      (id) =>
-                        advisors.find((advisor) => advisor.id === id)
-                          ?.connectionId === connection.connectionId,
-                    ),
-                )
-                .map((connection) => (
+              {memberConnections.map((connection) => {
+                const status = platformStatus[connection.connectionId];
+                return (
                   <div
                     className="settings-member-card"
                     key={connection.connectionId}
                   >
-                    <button onClick={() => onMember(connection.connectionId)}>
-                      <Avatar id={connection.id} languageBadge={false} />
-                      <span>
-                        <strong>{t(connection.name)}</strong>
-                        <small>{t(connection.source)}</small>
-                        {platformStatus[connection.connectionId]?.signedIn && (
-                          <small className="platform-account-name">
-                            {platformStatus[connection.connectionId].account
-                              ?.name || t("账号名称待识别")}
-                          </small>
-                        )}
-                        <span className="settings-expert-tags">
-                          {advisors
-                            .filter(
-                              (advisor) =>
-                                advisor.connectionId ===
-                                  connection.connectionId &&
-                                workspace.members?.enabled.includes(advisor.id),
-                            )
-                            .map((advisor) => (
-                              <i key={advisor.id}>
-                                {t(
-                                  advisor.language === "en"
-                                    ? "英文专家"
-                                    : "中文专家",
-                                )}
-                              </i>
-                            ))}
-                        </span>
-                      </span>
-                      <span
-                        data-state={
-                          platformStatus[connection.connectionId]?.state ??
-                          "loading"
-                        }
-                        className={`connection-pill ${platformStatus[connection.connectionId]?.state === "ready" && platformStatus[connection.connectionId]?.signedIn ? "connected" : ""}`}
-                      >
-                        <i />
-                        {platformStatusLabel(
-                          connection.connectionId,
-                          platformStatus[connection.connectionId],
-                        )}
-                      </span>
-                      <ArrowRight />
-                    </button>
-                    <PlatformHomeButton
-                      connectionId={connection.connectionId}
-                      onError={setHomeError}
-                    />
+                    <MemberRow
+                      overview
+                      connection={connection}
+                      status={status}
+                      onOpen={() => onMember(connection.connectionId)}
+                      tools={
+                        status?.signedIn && (
+                          <PlatformHomeButton
+                            connectionId={connection.connectionId}
+                            onError={setHomeError}
+                          />
+                        )
+                      }
+                    >
+                      {advisors
+                        .filter(
+                          (advisor) =>
+                            advisor.connectionId === connection.connectionId &&
+                            workspace.members?.enabled.includes(advisor.id),
+                        )
+                        .map((advisor) => (
+                          <span className="enabled-language" key={advisor.id}>
+                            {t(
+                              advisor.language === "en"
+                                ? "英文专家"
+                                : "中文专家",
+                            )}
+                          </span>
+                        ))}
+                    </MemberRow>
                   </div>
-                ))}
-              <button className="add-member-card" onClick={() => onMember()}>
-                <span className="add-connection-symbol">
-                  <Plus />
-                </span>
-                <strong>{t("连接平台 AI")}</strong>
-                <ArrowRight />
-              </button>
+                );
+              })}
             </div>
           </>
         )}
@@ -312,6 +272,7 @@ export function Settings({
                   <option value="visible">{t("显示窗口")}</option>
                 </select>
               </label>
+              <SpeechSettings />
             </div>
             {error && (
               <p className="inline-error" role="alert">

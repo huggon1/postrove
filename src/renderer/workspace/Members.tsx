@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useId, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,13 +27,89 @@ import { t, tf } from "../i18n";
 import { Avatar, IconButton, Modal, ModalHeader, advisorName } from "./ui";
 import { ConfirmDialog, Feedback, SetupSteps } from "./forms";
 import { PlatformHomeButton } from "./PlatformHomeButton";
-import { usePlatformStatus, platformStatusLabel } from "./use-platform-status";
+import {
+  usePlatformStatus,
+  platformStatusLabel,
+  type PlatformStatus,
+} from "./use-platform-status";
 import type { Workspace } from "./use-workspace";
 
-const connections = platformConnections.map((connection) => ({
+export const memberConnections = platformConnections.map((connection) => ({
   ...advisorById(connection.advisorId),
   source: connection.source,
 }));
+export function MemberRow({
+  connection,
+  status,
+  children,
+  tools,
+  overview,
+  onOpen,
+}: {
+  connection: (typeof memberConnections)[number];
+  status?: PlatformStatus;
+  children?: ReactNode;
+  tools?: ReactNode;
+  overview?: boolean;
+  onOpen(): void;
+}) {
+  const identity = useId();
+  const action =
+    status?.state === "ready" &&
+    !status.signedIn &&
+    !allowsGuest(connection.connectionId)
+      ? "连接平台"
+      : "管理配置";
+  return (
+    <header className="member-row">
+      <button
+        className="member-row-main"
+        aria-label={t(action)}
+        aria-labelledby={
+          overview
+            ? `${identity} ${identity}-languages ${identity}-status`
+            : undefined
+        }
+        aria-describedby={overview ? undefined : identity}
+        title={t(action)}
+        onClick={onOpen}
+      >
+        <Avatar id={connection.id} languageBadge={false} />
+        <span className="member-name" id={identity}>
+          <strong>{t(connection.name)}</strong>
+          <small>
+            {t(connection.source)}
+            {status?.account?.name && (
+              <>
+                {" "}
+                ·{" "}
+                <span className="platform-account-name">
+                  {status.account.name}
+                </span>
+              </>
+            )}
+          </small>
+        </span>
+      </button>
+      <div className="member-languages" id={`${identity}-languages`}>
+        {children}
+      </div>
+      <span
+        id={`${identity}-status`}
+        data-state={status?.state ?? "loading"}
+        className={
+          `connection-pill ` +
+          (status?.state === "ready" && status.signedIn ? "connected" : "")
+        }
+      >
+        <i />
+        {platformStatusLabel(connection.connectionId, status)}
+      </span>
+      {tools}
+      <ArrowRight className="member-chevron" aria-hidden="true" />
+    </header>
+  );
+}
 export function Members({
   workspace,
   onClose,
@@ -51,7 +127,9 @@ export function Members({
     [error, setError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [disconnect, setDisconnect] = useState(false);
-  const current = connections.find((item) => item.connectionId === selected);
+  const current = memberConnections.find(
+    (item) => item.connectionId === selected,
+  );
   async function action(kind: "login" | "check" | "logout" | "home") {
     if (!current) return false;
     setBusy(true);
@@ -129,6 +207,12 @@ export function Members({
                   const active = workspace.members?.enabled.includes(
                     advisor.id,
                   );
+                  if (
+                    !active &&
+                    !allowsGuest(connection.connectionId) &&
+                    !status[connection.connectionId]?.signedIn
+                  )
+                    return null;
                   return (
                     <button
                       key={advisor.id}
@@ -172,7 +256,7 @@ export function Members({
   const connected = !!current && status[current.connectionId]?.signedIn;
   const guest = current && !connected && allowsGuest(current.connectionId);
   const accountActions = current && (
-    <div className="config-actions vertical">
+    <div className="config-actions member-actions">
       {!connected && (
         <div className="platform-account-notice" role="note">
           <Info aria-hidden="true" />
@@ -194,7 +278,7 @@ export function Members({
         <ArrowUpRight />
       </button>
       <button
-        className="secondary"
+        className="text-button"
         disabled={busy}
         onClick={() => void action("check")}
       >
@@ -258,57 +342,21 @@ export function Members({
       />
       {!current ? (
         <div className="member-catalog shared-member-catalog">
-          {connections.map((connection) => (
+          {memberConnections.map((connection) => (
             <section
               key={connection.connectionId}
               className="adapter-group shared-adapter-card"
             >
-              <header>
-                <Avatar id={connection.id} languageBadge={false} />
-                <div className="adapter-heading">
-                  <h3>{t(connection.name)}</h3>
-                  <p>{t(connection.source)}</p>
-                  {status[connection.connectionId]?.account && (
-                    <p className="platform-account-name">
-                      {status[connection.connectionId].account?.name}
-                    </p>
-                  )}
-                </div>
-                <span
-                  data-state={
-                    status[connection.connectionId]?.state ?? "loading"
-                  }
-                  className={`connection-pill ${status[connection.connectionId]?.state === "ready" && status[connection.connectionId]?.signedIn ? "connected" : ""}`}
-                >
-                  <i />
-                  {platformStatusLabel(
-                    connection.connectionId,
-                    status[connection.connectionId],
-                  )}
-                </span>
-                <button
-                  className={
-                    status[connection.connectionId]?.signedIn ||
-                    allowsGuest(connection.connectionId)
-                      ? "secondary"
-                      : "primary"
-                  }
-                  onClick={() => {
-                    setSelected(connection.connectionId);
-                    setError("");
-                  }}
-                >
-                  {t(
-                    status[connection.connectionId]?.state !== "ready" ||
-                      status[connection.connectionId]?.signedIn ||
-                      allowsGuest(connection.connectionId)
-                      ? "管理配置"
-                      : "连接平台",
-                  )}
-                  <ArrowRight />
-                </button>
-              </header>
-              {choices(connection)}
+              <MemberRow
+                connection={connection}
+                status={status[connection.connectionId]}
+                onOpen={() => {
+                  setSelected(connection.connectionId);
+                  setError("");
+                }}
+              >
+                {choices(connection)}
+              </MemberRow>
               {status[connection.connectionId]?.state === "error" && (
                 <div className="platform-status-feedback">
                   <p className="inline-error" role="alert">

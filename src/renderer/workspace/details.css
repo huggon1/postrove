@@ -14,12 +14,12 @@
 .receipt-row, .receipt-actions, .selection-bar, .reader-toolbar,
 .reader-meta, .source-tile, .thread-end, .receipt-reason, .topic-connection-feedback,
 .reply-error, .reply-waiting, .workspace-error, .toast { display: flex; align-items: center; gap: 10px }
-.modal-top { min-height: 58px; flex: none; padding: 11px 19px 11px 26px; border-bottom: var(--hairline) }
+.modal-top { min-height: 52px; flex: none; padding: 8px 14px 8px 20px; border-bottom: var(--hairline) }
 .modal-top h2 { font-size: 16px; letter-spacing: -.02em; font-weight: 620 }
 .modal-header-actions { gap: 4px }
 .modal-title { min-width: 0 }
 .compact-modal { width: 460px }
-.compact-body { padding: 22px 26px 26px; overflow: auto }
+.compact-body { padding: 16px 20px 20px; overflow: auto }
 .compact-body > .config-field:first-child { margin-top: 0 }
 .toast { padding: 10px 15px; border-radius: 10px; background: #202020; color: white; box-shadow: 0 4px 14px #13132422 }
 .toast > svg { color: #a6ebca }
@@ -32,13 +32,13 @@
 .topic-connection-feedback button, .workspace-error button { color: inherit }
 .thread-connection-feedback, .thread-action-error { margin: 4px 24px }
 .finder { margin: min(13vh,105px) auto auto; width: 650px; max-height: min(580px,75dvh); border-radius: 14px }
-.find-input { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: var(--hairline); color: var(--muted) }
-.find-input input { font-size: 17px; outline: none; border: 0; background: transparent; color: var(--ink); padding-inline: 4px }
+.find-input { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: var(--hairline); color: var(--muted) }
+.find-input input { font-size: 16px; outline: none; border: 0; background: transparent; color: var(--ink); padding-inline: 4px }
 .finder #results { overflow-y: auto; padding: 7px }
 .finder [role=option] { width: 100%; display: flex; align-items: center; gap: 10px; border-radius: 8px; text-align: left; padding: 12px }
 .finder [aria-selected=true] { background: var(--accent-light); color: var(--ink) }
 .finder [role=option]:hover { background: var(--soft) }
-.finder [role=option] > small { width: 110px; flex: none; font-size: 12px; color: var(--muted) }
+.finder [role=option] > small { width: 84px; flex: none; font-size: 12px; color: var(--muted) }
 .finder [role=option] span, .finder [role=option] span small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .finder [role=option] span small { color: var(--muted); margin-top: 2px }
 .finder [role=option] svg { width: 16px; margin-left: auto }
@@ -66,11 +66,11 @@
 /* Library and document typesetting */
 .library-search {
   display: flex; align-items: center; gap: 8px; max-width: 100%; border-block: var(--hairline);
-  margin-bottom: 26px; padding: 7px 3px; color: var(--muted);
+  margin-bottom: 20px; padding: 5px 3px; color: var(--muted);
 }
 .library-search:focus-within { color: var(--accent); border-bottom-color: currentColor }
 .library-search input { border: 0; outline: none; background: transparent; color: var(--ink); padding-inline: 6px }
-.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(256px,100%),1fr)); gap: 32px 22px }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(256px,100%),1fr)); gap: 24px 20px }
 .reading-card { display: flex; flex-direction: column; min-width: 0; transition: transform .24s var(--ease) }
 .reading-card:hover { transform: translateY(-2px) }
 .reading-cover { width: 100%; text-align: start; overflow: hidden; position: relative; color: var(--muted) }
@@ -86,15 +86,15 @@
 .reading-card:not(:has(img:not([hidden]))) {
   .reading-origin { display: flex; align-items: center; gap: 8px }
   .reading-origin::before { content: ""; width: 7px; height: 11px; background: var(--orange); clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%) }
-  h2 { font-size: 22px }
+  h2 { font-size: 19px }
   .reading-card-body > p { -webkit-line-clamp: 6; font-size: 14px; line-height: 1.75 }
 }
-.reading-card-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 15px 2px 0 }
+.reading-card-body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 12px 2px 0 }
 .reading-card-title { align-self: start; text-align: left }
-.reading-card-title h2 { font-size: 18px; font-weight: 620; line-height: 1.35; letter-spacing: -.02em }
+.reading-card-title h2 { font-size: 17px; font-weight: 620; line-height: 1.35; letter-spacing: -.02em }
 .reading-card-body > p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.65; font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
 .reading-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 3px; border-top: var(--hairline); color: var(--muted); font-size: 12px; flex-wrap: wrap }
-.reading-card-footer time { font-size: 11px }
+.reading-card-footer time { font-size: 12px }
 .reading-card-footer .icon-button:hover { color: var(--danger) }
 .reader-controls { border-bottom: var(--hairline); background: var(--paper); padding: 8px clamp(14px,3vw,36px); max-height: 39%; overflow: auto; flex: none }
 .reader-receipt { margin: 9px 0 3px; background: var(--surface); border: var(--hairline) }
@@ -126,14 +126,14 @@
 .markdown svg { width: auto; height: auto; max-width: 100% }
 
 /* Schedule index */
-.schedule-card { display: grid; grid-template-columns: 110px 1fr auto; align-items: start; gap: 22px; padding: 24px 0; border-top: var(--hairline) }
+.schedule-card { display: grid; grid-template-columns: 110px 1fr auto; align-items: start; gap: 16px; padding: 16px 0; border-top: var(--hairline) }
 .schedule-time { display: grid; gap: 4px; color: var(--accent) }
 .schedule-time > svg { width: 18px }
-.schedule-time > strong { font-size: 24px; font-weight: 520; font-variant-numeric: tabular-nums }
+.schedule-time > strong { font-size: 21px; font-weight: 520; font-variant-numeric: tabular-nums }
 .schedule-card.paused .schedule-time { color: var(--muted) }
 .schedule-time > span, .schedule-name, .schedule-zone, .schedule-content > p { font-size: 12px; color: var(--muted) }
 .schedule-content { min-width: 0; overflow-wrap: anywhere }
-.schedule-content h2 { font-size: 19px; margin-bottom: 7px }
+.schedule-content h2 { font-size: 16px; margin-bottom: 7px }
 .schedule-recipients, .schedule-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
 .schedule-recipients { margin-bottom: 12px }
 .schedule-switch { margin-top: 0 }
